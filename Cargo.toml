@@ -1,0 +1,21 @@
+
+[package]
+name = "neo_forum"
+version = "0.1.0"
+edition = "2021"
+description = "A fast, single-binary classic high-density forum engine built in Rust, Axum, Askama, and SQLite FTS5."
+license = "MIT"
+repository = "https://github.com/karacocukk/neoforum"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+askama = "0.12"
+rusqlite = { version = "0.32", features = ["bundled"] }
+pulldown-cmark = "0.12"
+ammonia = "4"
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }
+tower-http = { version = "0.6", features = ["fs", "compression-gzip", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -1,0 +1,68 @@
+{% extends "layout.html" %}
+
+{% block title %}Post thread | NeoForum{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+  <a href="/">Forums</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>Post thread</span>
+</nav>
+
+<div class="page-head">
+  <h1>Post thread</h1>
+</div>
+
+<div class="mr-board form-panel">
+  <form method="post" action="/new" class="thread-form">
+    <div class="form-grid-2">
+      <div class="form-field">
+        <label for="category_id">Forum</label>
+        <select id="category_id" name="category_id" required>
+          {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if cat.id == selected_category_id %}selected{% endif %}>{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-field">
+        <label for="prefix">Prefix (optional)</label>
+        <select id="prefix" name="prefix">
+          <option value="">No prefix</option>
+          <option value="Question">Question</option>
+          <option value="Benchmarks">Benchmarks</option>
+          <option value="MacBook Neo">MacBook Neo</option>
+          <option value="macOS 27">macOS 27</option>
+          <option value="Rust">Rust</option>
+          <option value="Wiki">Wiki</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-field">
+      <label for="title">Thread title</label>
+      <input type="text" id="title" name="title" placeholder="Clear, descriptive title..." required minlength="4" maxlength="160" />
+    </div>
+
+    <div class="form-field">
+      <label for="author_name">Username</label>
+      <input type="text" id="author_name" name="author_name" value="karacocukk" required maxlength="32" />
+    </div>
+
+    <div class="form-field">
+      <label for="body">Message</label>
+      <textarea id="body" name="body" rows="10" placeholder="Write your post using Markdown..." required minlength="4"></textarea>
+    </div>
+
+    <label class="checkbox-row">
+      <input type="checkbox" name="is_wiki" />
+      <span>Mark first post as a community WikiPost</span>
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn-mr-primary">Post thread</button>
+      <a href="/" class="toolbar-btn">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

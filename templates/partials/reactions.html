@@ -1,0 +1,14 @@
+<div id="reactions-{{ post_id }}" class="reaction-summary-wrap">
+  {% if total_reactions > 0 %}
+  <div class="reaction-summary-bar">
+    <span class="reaction-icons">
+      {% for r in reactions %}
+      {% if r.count > 0 %}
+      <span class="reaction-bubble bubble-{{ r.kind }}" title="{{ r.label }}: {{ r.count }}">{{ r.emoji }}</span>
+      {% endif %}
+      {% endfor %}
+    </span>
+    <span class="reaction-names">{{ reaction_summary }}</span>
+  </div>
+  {% endif %}
+</div>

@@ -1,0 +1,146 @@
+<article id="post-{{ post.id }}" class="post-card">
+  <aside class="post-author-col">
+    <div class="post-avatar" style="background: {{ post.author_color }};" aria-hidden="true">{{ post.author_initials }}</div>
+    <div class="post-author-info">
+      <div class="post-author-name">{{ post.author_name }}</div>
+      <div class="post-author-role">{{ post.author_role }}</div>
+      {% if post.is_op %}
+      <div class="op-badge">Original poster</div>
+      {% endif %}
+    </div>
+    <dl class="author-meta">
+      <div><dt>Joined</dt><dd>{{ post.author_joined }}</dd></div>
+      <div><dt>Messages</dt><dd>{{ post.author_posts }}</dd></div>
+    </dl>
+  </aside>
+
+  <div class="post-content-col">
+    <header class="post-head">
+      <time class="post-time" title="{{ post.created_exact }}">{{ post.created_ago }}</time>
+      <div class="post-head-right">
+        {% if post.is_recent %}
+        <span class="post-new-badge">New</span>
+        {% endif %}
+        <button type="button" class="post-util-btn" onclick="copyPostLink('#post-{{ post.id }}', this)" aria-label="Share post link" title="Copy link">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="18" cy="5" r="3"></circle>
+            <circle cx="6" cy="12" r="3"></circle>
+            <circle cx="18" cy="19" r="3"></circle>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+          </svg>
+        </button>
+        <button type="button" class="post-util-btn" onclick="toggleBookmark(this)" aria-label="Bookmark post" aria-pressed="false" title="Bookmark">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </button>
+        <a href="#post-{{ post.id }}" class="post-number-badge">#{{ post.post_number }}</a>
+      </div>
+    </header>
+
+    <div class="post-body prose">
+      {{ post.body_html|safe }}
+    </div>
+
+    {% match post.author_signature %}
+    {% when Some with (sig) %}
+    <div class="post-signature">{{ sig }}</div>
+    {% when None %}
+    {% endmatch %}
+
+    <div id="reactions-{{ post.id }}" class="reaction-summary-wrap">
+      {% if post.total_reactions > 0 %}
+      <div class="reaction-summary-bar">
+        <span class="reaction-icons">
+          {% for r in post.reactions %}
+          {% if r.count > 0 %}
+          <span class="reaction-bubble bubble-{{ r.kind }}" title="{{ r.label }}: {{ r.count }}">{{ r.emoji }}</span>
+          {% endif %}
+          {% endfor %}
+        </span>
+        <span class="reaction-names">{{ post.reaction_summary }}</span>
+      </div>
+      {% endif %}
+    </div>
+
+    <footer class="post-footer">
+      <div class="post-footer-left">
+        <button type="button" class="mr-post-btn" onclick="reportPost(this)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <span>Report</span>
+        </button>
+      </div>
+
+      <div class="post-footer-right">
+        <div class="like-picker-wrap">
+          <div class="like-picker-popover" role="group" aria-label="Choose a reaction">
+            <button
+              type="button"
+              class="picker-emoji-btn"
+              title="Like"
+              hx-post="/posts/{{ post.id }}/react"
+              hx-vals='{"kind": "like"}'
+              hx-target="#reactions-{{ post.id }}"
+              hx-swap="outerHTML"
+            >👍</button>
+            <button
+              type="button"
+              class="picker-emoji-btn"
+              title="Love"
+              hx-post="/posts/{{ post.id }}/react"
+              hx-vals='{"kind": "love"}'
+              hx-target="#reactions-{{ post.id }}"
+              hx-swap="outerHTML"
+            >❤️</button>
+            <button
+              type="button"
+              class="picker-emoji-btn"
+              title="Helpful"
+              hx-post="/posts/{{ post.id }}/react"
+              hx-vals='{"kind": "insight"}'
+              hx-target="#reactions-{{ post.id }}"
+              hx-swap="outerHTML"
+            >💡</button>
+          </div>
+          <button
+            type="button"
+            class="mr-post-btn"
+            hx-post="/posts/{{ post.id }}/react"
+            hx-vals='{"kind": "like"}'
+            hx-target="#reactions-{{ post.id }}"
+            hx-swap="outerHTML"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path>
+            </svg>
+            <span>Like</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="mr-post-btn"
+          data-author="{{ post.author_name }}"
+          data-quote="{{ post.quote_text }}"
+          onclick="quotePost(this)"
+        >
+          <span class="plus-glyph" aria-hidden="true">+</span>
+          <span>Quote</span>
+        </button>
+
+        <a href="#quick-reply" class="mr-post-btn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 17 4 12 9 7"></polyline>
+            <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
+          </svg>
+          <span>Reply</span>
+        </a>
+      </div>
+    </footer>
+  </div>
+</article>

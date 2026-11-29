@@ -1,0 +1,21 @@
+{% if !query.is_empty() %}
+<div class="search-panel">
+  {% if hits.is_empty() %}
+  <div class="search-empty">No matching discussions for "{{ query }}"</div>
+  {% else %}
+  <ul class="search-list">
+    {% for h in hits %}
+    <li>
+      <a href="{{ h.url() }}" class="search-hit">
+        <div class="search-hit-title">{{ h.title }}</div>
+        <div class="search-hit-meta">{{ h.category_name }} &middot; {{ h.reply_count }} replies</div>
+        {% if !h.snippet.is_empty() %}
+        <div class="search-hit-snippet">{{ h.snippet }}</div>
+        {% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endif %}

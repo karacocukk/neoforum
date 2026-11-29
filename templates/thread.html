@@ -1,0 +1,123 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ thread.title }} | NeoForum{% endblock %}
+
+{% block head %}
+<link rel="canonical" href="{{ thread.url() }}" />
+{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+  <a href="/">Forums</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <a href="/forums">Forum list</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <a href="{{ thread.category_url() }}">{{ thread.category_name }}</a>
+</nav>
+
+<header class="thread-header">
+  <div class="thread-header-title">
+    {% match thread.prefix %}
+    {% when Some with (pfx) %}
+    <span class="mr-prefix mr-prefix-lg">{{ pfx }}</span>
+    {% when None %}
+    {% endmatch %}
+    <h1>{{ thread.title }}</h1>
+    {% if thread.is_wiki %}
+    <span class="meta-pill-wiki">WikiPost</span>
+    {% endif %}
+  </div>
+
+  <div class="thread-header-meta">
+    <span>Thread starter <strong class="meta-starter">{{ thread.author_name }}</strong></span>
+    <span class="meta-dot">&middot;</span>
+    <span>Start date {{ thread.created_display }}</span>
+    <span class="meta-dot">&middot;</span>
+    <span>{{ thread.reply_count }} replies</span>
+    <span class="meta-dot">&middot;</span>
+    <span>{{ thread.view_count }} views</span>
+  </div>
+</header>
+
+<div class="thread-toolbar">
+  <div class="toolbar-left">
+    {% if sort_by_reactions %}
+    <a href="{{ thread.url() }}" class="toolbar-btn is-active">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <polyline points="19 12 12 19 5 12"></polyline>
+      </svg>
+      <span>Sorted by reaction score &middot; Sort by date</span>
+    </a>
+    {% else %}
+    <a href="{{ thread.url() }}?view=reaction_score" class="toolbar-btn">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="8" y1="6" x2="21" y2="6"></line>
+        <line x1="8" y1="12" x2="21" y2="12"></line>
+        <line x1="8" y1="18" x2="21" y2="18"></line>
+        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+      </svg>
+      <span>Sort by reaction score</span>
+    </a>
+    {% endif %}
+  </div>
+
+  <div class="toolbar-right">
+    <a href="#post-{{ thread.last_post_id }}" class="toolbar-btn">Jump to new</a>
+    <a href="#quick-reply" class="toolbar-btn">Reply</a>
+  </div>
+</div>
+
+<div id="posts-list" class="posts-stream">
+  {% for post in posts %}
+    {% include "partials/post.html" %}
+  {% endfor %}
+</div>
+
+<section id="quick-reply" class="quick-reply-panel">
+  <div class="quick-reply-head">Write a reply</div>
+  <form
+    class="quick-reply-form"
+    hx-post="/threads/{{ thread.id }}/reply"
+    hx-target="#posts-list"
+    hx-swap="beforeend"
+    hx-on::after-request="if(event.detail.successful){ document.getElementById('reply-body').value=''; }"
+  >
+    <div class="reply-author-row">
+      <label for="reply-author">Posting as</label>
+      <input type="text" id="reply-author" name="author_name" value="karacocukk" required maxlength="32" />
+      <span class="reply-hint">Markdown and quotes (&gt; **user said:**) supported</span>
+    </div>
+    <textarea
+      id="reply-body"
+      name="body"
+      rows="5"
+      placeholder="Write your reply..."
+      required
+    ></textarea>
+    <div class="reply-actions">
+      <button type="submit" class="btn-mr-primary">Post reply</button>
+    </div>
+  </form>
+</section>
+
+<div class="thread-bottom-bar">
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="/">Forums</a>
+    <span class="crumb-sep">&rsaquo;</span>
+    <a href="/forums">Forum list</a>
+    <span class="crumb-sep">&rsaquo;</span>
+    <a href="{{ thread.category_url() }}">{{ thread.category_name }}</a>
+  </nav>
+
+  <button type="button" class="toolbar-btn" onclick="copyPageLink(this)">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+    </svg>
+    <span>Copy thread link</span>
+  </button>
+</div>
+{% endblock %}

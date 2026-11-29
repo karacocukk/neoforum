@@ -1,0 +1,73 @@
+{% extends "layout.html" %}
+
+{% block title %}Forum list | NeoForum{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Forum list</h1>
+  <a href="/new" class="btn-mr-primary">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+    </svg>
+    <span>Post thread...</span>
+  </a>
+</div>
+
+<div class="mr-tabs" role="tablist">
+  <a href="/forums" class="mr-tab is-active">Forum list</a>
+  <a href="/" class="mr-tab">Trending</a>
+  <a href="/new-posts" class="mr-tab">New posts</a>
+  <a href="/unanswered" class="mr-tab">Unanswered</a>
+  <a href="/wikipost" class="mr-tab">WikiPost</a>
+</div>
+
+<div class="mr-board">
+  <div class="mr-filter-bar">
+    <span class="mr-filter-note">Hardware, macOS &amp; Systems Discussions</span>
+  </div>
+
+  <div class="node-list">
+    {% for cat in categories %}
+    <div class="node-row">
+      <div class="node-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+      </div>
+      <div class="node-body">
+        <h2 class="node-title"><a href="{{ cat.url() }}">{{ cat.name }}</a></h2>
+        <p class="node-desc">{{ cat.description }}</p>
+      </div>
+      <div class="node-counts">
+        <div class="node-count-col">
+          <span class="node-count-label">Threads</span>
+          <span class="node-count-val">{{ cat.thread_count }}</span>
+        </div>
+        <div class="node-count-col">
+          <span class="node-count-label">Messages</span>
+          <span class="node-count-val">{{ cat.post_count }}</span>
+        </div>
+      </div>
+      <div class="node-latest">
+        {% match cat.latest_thread_title %}
+        {% when Some with (title) %}
+          {% match cat.latest_thread_url %}
+          {% when Some with (url) %}
+          <a href="{{ url }}" class="node-latest-title">{{ title }}</a>
+          {% when None %}
+          <span class="node-latest-title">{{ title }}</span>
+          {% endmatch %}
+          <div class="node-latest-meta">
+            {% match cat.latest_post_ago %}{% when Some with (ago) %}<span>{{ ago }}</span>{% when None %}{% endmatch %}
+            {% match cat.latest_poster_name %}{% when Some with (poster) %}<span class="meta-dot">&middot;</span><span>{{ poster }}</span>{% when None %}{% endmatch %}
+          </div>
+        {% when None %}
+          <span class="node-latest-empty">No posts yet</span>
+        {% endmatch %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
