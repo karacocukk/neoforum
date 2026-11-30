@@ -75,6 +75,10 @@ static/
 - [ ] Image attachments with automatic WebP resizing
 - [ ] CLI flags & environment config (`--bind`, `--db`, optional seed toggle)
 
+## About
+
+NeoForum is a side project by [karacocukk](https://github.com/karacocukk), who also builds [NeoTiler](https://getneotiler.com), a native macOS window manager written in Swift.
+
 ## License
 
 MIT License. See [LICENSE](LICENSE) for details.
