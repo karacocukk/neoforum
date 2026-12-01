@@ -1,19 +1,17 @@
 # NeoForum
 
-NeoForum is a free, self-hosted forum project written in Rust. It aims to bring the dense, familiar layout of classic forums to a lightweight server-rendered application, with a simple first-run installer and room to grow through community contributions and, later, extensions.
+NeoForum is a free, self-hosted forum engine written in Rust. It brings the dense, scannable layout of classic technology forums to a single lightweight server-rendered binary backed by SQLite, with a first-run installer, built-in moderation, online backups, and zero frontend JavaScript build pipeline.
 
-> **Project status: early v0.1 prototype.** NeoForum can be installed, configured, and used for basic discussions. It is not production-ready yet: moderation, email verification, password recovery, backups, upgrades, migration tools, and several security and operations safeguards are still in development. Contributions and feedback are very welcome.
+> **Project status: active `v0.1` alpha.** NeoForum includes accounts, roles, moderation, pagination, profiles, bookmarks, security hardening, and verified SQLite backup/restore tooling. Email verification, password recovery, file/avatar uploads, community importers, and the extension API are still on the roadmap. Contributions and feedback are welcome.
 
 ## What works today
 
-- A first-run installer creates the forum identity and initial administrator account. It initializes the SQLite database automatically and starts with no demo categories, users, or discussions.
-- Administrators can change the forum name and logo, choose the forum-wide interface language, and create forum sections from `/admin`.
-- Members can register, sign in and out, create discussions, reply, quote posts, and react to replies.
-- Forum pages include latest discussions, new posts, unanswered discussions, WikiPost, category listings, search, and reaction-based reply sorting.
-- Discussion and forum URLs use readable slugs and canonical redirects.
-- English and Turkish interface copy is stored in `locales/en.json` and `locales/tr.json`. The administrator selects one language for the whole forum; forum posts and replies remain in the language their authors write them.
-- User-authored Markdown is rendered on the server and sanitized before display.
-- The layout includes responsive styling, a dark theme option, and a wide layout option.
+- **First-run setup & administration:** `/install` creates the forum identity and initial administrator with zero seeded demo clutter. From `/admin`, administrators manage forum branding, language, categories, member roles, the report queue, and the moderation audit log.
+- **Accounts, profiles & bookmarks:** Argon2 password hashing, server-side expiring sessions, member profiles (`/u/{username}`) with editable forum signatures and recent activity, and persistent post bookmarks (`/bookmarks`).
+- **Discussions & daily navigation:** Creating threads, HTMX replies, collapsible quotes, post editing (with `edited_at` markers and FTS5 sync), reactions, pagination (`25` threads/page, `20` posts/page), direct page-aware post permalinks (`/posts/{id}`), Latest / New posts / Unanswered / WikiPost feeds, FTS5 search, reaction-based reply sorting, and canonical slug redirects (`/threads/{slug}.{id}/`).
+- **Roles & moderation:** Centralized server-side `Actor` permissions (`src/permissions.rs`) for administrators, moderators, members, and guests. Moderators and admins can pin, lock, edit, and delete threads or replies, resolve or dismiss member reports, and ban/unban accounts with immediate session revocation and `moderation_logs` audit entries.
+- **Built-in operations CLI:** Single binary with `serve`, `backup` (WAL-safe `VACUUM INTO` + integrity verification), `restore` (pre-restore rollback copy + integrity check), and `doctor` diagnostics, plus versioned `schema_migrations`, `GET /healthz`, and `Dockerfile`.
+- **Localization & classic UI:** English and Turkish interface copy (`locales/en.json` and `locales/tr.json`) embedded at compile time, sanitized server-rendered Markdown (`pulldown-cmark` + `ammonia`), responsive styling, dark mode, and wide layout toggle.
 
 ## Quick start
 
@@ -25,19 +23,32 @@ cd neoforum
 cargo run
 ```
 
-Open [http://127.0.0.1:8080](http://127.0.0.1:8080). On the first launch, NeoForum sends visitors to `/install`. Choose the interface language, enter the forum name, and create the initial administrator account. Then sign in at `/admin` to create forum sections before posting.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). On the first launch, NeoForum redirects visitors to `/install` to choose the language, enter the forum name, and create the administrator account. Then open `/admin` to create forum sections before posting.
 
-By default, NeoForum binds to `127.0.0.1:8080` and creates `neo_forum.db` in the working directory. You can override runtime configuration with environment variables:
+### Environment variables
+
+By default, NeoForum binds to `127.0.0.1:8080` and creates `neo_forum.db` in the working directory:
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `NEOFORUM_BIND` | `127.0.0.1:8080` | Socket address to listen on (use `0.0.0.0:8080` in containers) |
 | `NEOFORUM_DB` | `neo_forum.db` | Path to the SQLite database file |
-| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` when serving over HTTPS to enable the `Secure` cookie flag and HSTS |
+| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` when serving over HTTPS to enable `Secure` cookies and HSTS |
 | `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limiting reads `X-Forwarded-For` / `X-Real-IP` |
 | `RUST_LOG` | `neo_forum=info` | Tracing log filter |
 
-A lightweight `GET /healthz` endpoint returns `200 OK` (`ok`) for container and reverse-proxy health checks. The same binary also includes built-in `backup`, `restore`, and `doctor` CLI commands; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for systemd, Caddy/Nginx HTTPS, and backup/rollback guides.
+### CLI commands
+
+The same binary runs the server and handles SQLite operations:
+
+```bash
+neo_forum serve                 # Start the HTTP server (default)
+neo_forum doctor                # Verify SQLite integrity, WAL mode, schema version, and counts
+neo_forum backup backup.db      # Take an online, WAL-safe, integrity-verified backup
+neo_forum restore backup.db     # Verify and restore a backup (saves a .bak rollback copy first)
+```
+
+A lightweight `GET /healthz` endpoint returns `200 OK` (`ok`) for container and reverse-proxy health checks. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for Linux `systemd`, Caddy/Nginx HTTPS, Docker Compose, and upgrade/rollback guides.
 
 ### Running with Docker
 
@@ -48,9 +59,9 @@ docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
 
 ## Security and current limitations
 
-Passwords are hashed with Argon2 (12 to 128 characters). Sessions are stored server-side, use 64-character random tokens, expire automatically, rotate on sign-in, and are sent in `HttpOnly` cookies with `SameSite=Strict` (plus `Secure` and HSTS when `NEOFORUM_COOKIE_SECURE=1`). All state-changing forms, including `/install`, `/login`, `/register`, posting, reactions, and administration actions, are protected by constant-time CSRF verification. Responses include security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), a 64 KB body limit, and sliding-window rate limiting across auth, posting, reactions, and search. See [docs/SECURITY.md](docs/SECURITY.md) for reporting guidelines.
+Passwords are hashed with Argon2 (12 to 128 characters). Sessions are stored server-side, use 64-character random tokens, expire automatically, rotate on sign-in, and are revoked immediately on logout, role changes, or bans. Cookies use `HttpOnly` and `SameSite=Strict` (plus `Secure` and HSTS when `NEOFORUM_COOKIE_SECURE=1`). All state-changing forms, including `/install`, `/login`, `/register`, posting, editing, bookmarks, reports, reactions, and moderation actions, enforce constant-time CSRF verification. Responses include `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`, backed by a 64 KB global body cap and per-IP sliding-window rate limits. See [docs/SECURITY.md](docs/SECURITY.md) for vulnerability reporting guidelines.
 
-The project still needs further production hardening before live community use: email verification, password recovery, moderator permissions, moderation tools, backups, and upgrade procedures are still in development. Do not use this prototype as a production forum without reviewing and addressing these gaps.
+Remaining work before a `1.0` production release includes email verification, password recovery, media/avatar uploads, category-level permissions, community migration importers, and a full OWASP ASVS review. Track progress in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Screenshots
 
@@ -63,38 +74,38 @@ The project still needs further production hardening before live community use: 
 | Area | Technology |
 | --- | --- |
 | HTTP server | Axum, Tokio, Tower HTTP |
-| HTML rendering | Askama server-side templates |
-| Storage and search | SQLite with WAL and FTS5, through rusqlite |
-| Markdown | pulldown-cmark with ammonia sanitization |
-| Browser interactions | HTMX and small amounts of JavaScript |
-| Locales | JSON resources embedded into the binary with serde |
+| HTML rendering | Askama compile-time server-side templates |
+| Storage and search | SQLite with WAL and FTS5, through `rusqlite` |
+| Markdown | `pulldown-cmark` with `ammonia` sanitization (`rel="noopener noreferrer ugc"`) |
+| Browser interactions | HTMX and lightweight vanilla JavaScript |
+| Locales | Embedded EN/TR JSON resources with `serde` |
 
-The application is a single Rust package and builds as a single server binary. It does not require a separate PostgreSQL, Redis, or JavaScript build service for the current feature set.
+NeoForum is a single Rust crate that builds into a single executable. It does not require PostgreSQL, Redis, or a Node.js build step.
 
 ## Project layout
 
 ```text
 src/
-  main.rs              # Application startup and Axum routes
-  db.rs                # SQLite schema, migrations, queries, and persistence
+  main.rs              # CLI subcommands, Axum router, and E2E HTTP integration tests
+  db.rs                # SQLite schema, versioned migrations, queries, and persistence
   i18n.rs              # Locale loading and localized date/count formatting
-  markdown.rs          # Markdown rendering and sanitization
-  models.rs            # Shared forum data structures
+  markdown.rs          # Markdown rendering, sanitization, and quote enhancement
+  models.rs            # Shared forum data structures and pagination
   ops.rs               # Online SQLite backup, restore, and doctor CLI operations
   permissions.rs       # Centralized Actor role and authorization rules
-  security.rs          # Security headers, pre-auth CSRF, and rate limiting
+  security.rs          # Security headers, pre-auth CSRF, and sliding-window rate limiting
   web/
     context.rs          # Shared state, sessions, and response helpers
-    forum.rs            # Forum, category, thread, and feed pages
-    actions.rs          # Posting, reactions, search, and HTMX handlers
-    admin.rs            # Installer, accounts, and administration
+    forum.rs            # Forum, category, thread, profile, and bookmark pages
+    actions.rs          # Posting, editing, moderation, bookmarks, reports, and HTMX handlers
+    admin.rs            # Installer, accounts, roles, bans, report queue, and settings
     forms.rs            # HTTP query and form types
     templates.rs        # Askama view models
 locales/
   en.json               # English interface text
   tr.json               # Turkish interface text
 templates/              # Askama HTML templates and HTMX partials
-static/                 # CSS and the default NeoForum icon
+static/                 # CSS, installer JS, and the default NeoForum icon
 docs/
   DEPLOYMENT.md         # Linux systemd, Caddy/Nginx HTTPS, backup/restore, and SQLite notes
   PROJECT_STRUCTURE.md  # Module boundaries and contribution notes
@@ -102,21 +113,20 @@ docs/
   SECURITY.md           # Security defaults and vulnerability reporting policy
 ```
 
-For new interface copy, add the same key to both locale files and use `UiText` in the template or handler. Locale resources are embedded at build time, so rebuild and restart NeoForum after changing them. See [Project structure and contribution notes](docs/PROJECT_STRUCTURE.md).
+For new interface copy, add the same key to both locale files and use `UiText` in the template or handler. Locale resources are embedded at build time, so rebuild and restart NeoForum after changing them. See [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
 
 ## Development
 
 ```bash
-cargo fmt --all
-cargo check --offline
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --offline
 git diff --check
 ```
 
-Email delivery, automated migration/import, and broader production deployment workflows are planned work; see the [roadmap](docs/ROADMAP.md).
-
 ## Contributing
 
-Issues and pull requests are welcome. Keep changes focused, preserve the separation between handlers, database access, templates, and locale resources, and update the documentation when behavior changes. For translation changes, keep both locale files in sync.
+Issues and pull requests are welcome. Keep changes focused, preserve the separation between handlers, permissions, database access, templates, and locale resources, and update documentation when behavior changes. For translation changes, keep both locale files in sync.
 
 ## About
 
