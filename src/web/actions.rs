@@ -68,9 +68,10 @@ pub(crate) async fn create_thread_action(
     let Some(token) = session_token(&headers) else {
         return Redirect::to("/login").into_response();
     };
-    let Some((user_id, _, _, _)) = state.db.session_context(&token).ok().flatten() else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to("/login").into_response();
     };
+    let user_id = ctx.user_id;
     if !state
         .db
         .validate_csrf(&token, &form.csrf_token)
@@ -137,14 +138,16 @@ pub(crate) async fn add_reply_htmx(
         )
             .into_response();
     };
-    let Some((user_id, _, is_admin, csrf_token)) = state.db.session_context(&token).ok().flatten()
-    else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return (
             StatusCode::UNAUTHORIZED,
             ui_text(&state).error_sign_in_reply,
         )
             .into_response();
     };
+    let user_id = ctx.user_id;
+    let can_moderate = ctx.actor().can_moderate();
+    let csrf_token = ctx.csrf_token;
     if !state
         .db
         .validate_csrf(&token, &form.csrf_token)
@@ -189,7 +192,7 @@ pub(crate) async fn add_reply_htmx(
         Ok(post) => render_html(PostPartial {
             ui: ui_text(&state),
             post,
-            is_admin,
+            can_moderate,
             csrf_token,
         }),
         Err(err) => db_error_response(&state, err, "add_reply"),
@@ -297,7 +300,7 @@ pub(crate) async fn search_htmx(
     })
 }
 
-fn require_admin_csrf(
+fn require_moderator_csrf(
     state: &AppState,
     headers: &HeaderMap,
     submitted_csrf: &str,
@@ -305,10 +308,10 @@ fn require_admin_csrf(
     let Some(token) = session_token(headers) else {
         return Err(Box::new(Redirect::to("/login").into_response()));
     };
-    let Some((user_id, _, is_admin, _)) = state.db.session_context(&token).ok().flatten() else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Err(Box::new(Redirect::to("/login").into_response()));
     };
-    if !is_admin {
+    if !ctx.actor().can_moderate() {
         return Err(Box::new(StatusCode::FORBIDDEN.into_response()));
     }
     if !state
@@ -320,7 +323,7 @@ fn require_admin_csrf(
             (StatusCode::FORBIDDEN, ui_text(state).error_csrf_invalid).into_response(),
         ));
     }
-    Ok(user_id)
+    Ok(ctx.user_id)
 }
 
 pub(crate) async fn toggle_pin_action(
@@ -329,7 +332,7 @@ pub(crate) async fn toggle_pin_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
         Ok(id) => id,
         Err(resp) => return *resp,
     };
@@ -352,7 +355,7 @@ pub(crate) async fn toggle_lock_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
         Ok(id) => id,
         Err(resp) => return *resp,
     };
@@ -375,7 +378,7 @@ pub(crate) async fn delete_thread_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
         Ok(id) => id,
         Err(resp) => return *resp,
     };
@@ -398,7 +401,7 @@ pub(crate) async fn delete_post_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
         Ok(id) => id,
         Err(resp) => return *resp,
     };
@@ -415,6 +418,111 @@ pub(crate) async fn delete_post_action(
     }
 }
 
+pub(crate) async fn edit_post_form(
+    State(state): State<AppState>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    if actor.user_id.is_none() {
+        return Redirect::to("/login").into_response();
+    }
+    let editable = match state.db.get_post_for_edit(post_id) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "get_post_for_edit"),
+    };
+    if !actor.can_edit_post(editable.author_id, editable.thread_locked) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let stats = default_stats(&state.db);
+    render_html(EditPostTemplate {
+        ui: chrome.ui,
+        active_tab: "trending".into(),
+        editable,
+        stats,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn edit_post_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<EditPostForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "post", POST_RATE_LIMIT, POST_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let editable = match state.db.get_post_for_edit(post_id) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "get_post_for_edit"),
+    };
+    let actor = ctx.actor();
+    if !actor.can_edit_post(editable.author_id, editable.thread_locked) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let body = form.body.trim();
+    if body.chars().count() < 2 {
+        return (StatusCode::BAD_REQUEST, ui_text(&state).error_reply_empty).into_response();
+    }
+    if body.chars().count() > MAX_THREAD_BODY_CHARS {
+        return (
+            StatusCode::BAD_REQUEST,
+            ui_text(&state).error_content_too_long,
+        )
+            .into_response();
+    }
+    let is_mod_edit = editable.author_id != ctx.user_id;
+    match state
+        .db
+        .update_post_body(post_id, ctx.user_id, body, is_mod_edit)
+    {
+        Ok(Some(_)) => Redirect::to(&format!("/posts/{post_id}")).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "update_post_body"),
+    }
+}
+
 pub(crate) async fn update_signature_action(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -423,9 +531,11 @@ pub(crate) async fn update_signature_action(
     let Some(token) = session_token(&headers) else {
         return Redirect::to("/login").into_response();
     };
-    let Some((user_id, username, _, _)) = state.db.session_context(&token).ok().flatten() else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to("/login").into_response();
     };
+    let user_id = ctx.user_id;
+    let username = ctx.username;
     if !state
         .db
         .validate_csrf(&token, &form.csrf_token)
@@ -460,13 +570,14 @@ pub(crate) async fn toggle_bookmark_htmx(
         )
             .into_response();
     };
-    let Some((user_id, _, _, _)) = state.db.session_context(&token).ok().flatten() else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return (
             StatusCode::UNAUTHORIZED,
             ui_text(&state).error_sign_in_react,
         )
             .into_response();
     };
+    let user_id = ctx.user_id;
     let csrf = headers
         .get("x-csrf-token")
         .and_then(|v| v.to_str().ok())
@@ -506,13 +617,14 @@ pub(crate) async fn report_post_htmx(
         )
             .into_response();
     };
-    let Some((user_id, _, _, _)) = state.db.session_context(&token).ok().flatten() else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return (
             StatusCode::UNAUTHORIZED,
             ui_text(&state).error_sign_in_react,
         )
             .into_response();
     };
+    let user_id = ctx.user_id;
     let csrf = headers
         .get("x-csrf-token")
         .and_then(|v| v.to_str().ok())

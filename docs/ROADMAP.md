@@ -41,11 +41,11 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 ### Sessions and web security
 
 - [x] Server-managed sessions with random identifiers, server-side expiry, and logout revocation.
-- [x] Revoke existing browser sessions on login/registration and clean up expired sessions; privilege-change rotation remains to be added alongside roles.
+- [x] Revoke existing browser sessions on login/registration, rotate/revoke sessions on privilege changes and bans, and clean up expired sessions.
 - [x] Secure cookie defaults: `HttpOnly`, `SameSite=Strict`, and opt-in HTTPS `Secure` + HSTS via `NEOFORUM_COOKIE_SECURE=1`.
 - [ ] HTTPS deployment guidance and trusted reverse-proxy configuration.
 - [x] Complete CSRF coverage for `/install`, `/login`, `/admin/login`, `/register`, and all authenticated state-changing browser requests using constant-time verification.
-- [x] Add baseline server-side authorization checks for discussion posting and administration; a centralized permissions model remains to be designed.
+- [x] Add centralized server-side authorization checks (`src/permissions.rs`) across posting, editing, moderation, and administration.
 - [x] Safe Markdown rendering and sanitization (`ammonia`, `http`/`https`/`mailto` schemes, `rel="noopener noreferrer ugc"` on links).
 - [x] Input validation and size limits for forms, search, URLs, passwords, and global 64 KB request bodies.
 - [x] Rate limits for login, registration, install, search, posting, and reactions (`429 Too Many Requests` with `Retry-After`).
@@ -55,13 +55,13 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 ### Roles, permissions, and moderation
 
-- [ ] User groups and roles for administrators, moderators, members, and guests.
-- [ ] A centralized permission model for reading, posting, editing, deleting, and administration.
+- [x] User roles for administrators, moderators, members, and guests (`is_admin`, `is_moderator`, `is_banned`, manageable in `/admin` and `/u/{username}`).
+- [x] A centralized permission model (`src/permissions.rs`) for posting, editing, moderation, banning, and administration.
 - [ ] Category-level visibility and posting permissions.
-- [ ] Permission checks in handlers/services, never only in templates or client code.
+- [x] Permission checks enforced server-side in handlers and database helpers, never only in templates or client code.
 - [x] Report queue (`post_reports`, `/admin` review with resolve/dismiss + audit log); hide/restore actions remain to be added.
-- [x] Lock, pin, and delete threads/replies; move, merge, split, and restore remain to be added.
-- [ ] Warnings, temporary restrictions, muting, and bans.
+- [x] Lock, pin, edit, and delete threads/replies; move, merge, split, and restore remain to be added.
+- [x] Account bans and unbans with immediate session revocation and audit logging; warnings and temporary mutes remain to be added.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
 - [ ] Basic anti-spam controls, including configurable restrictions for new accounts.
 

@@ -2,6 +2,7 @@ mod db;
 mod i18n;
 mod markdown;
 mod models;
+mod permissions;
 mod security;
 mod web;
 
@@ -85,11 +86,20 @@ async fn main() {
             get(actions::new_thread_form).post(actions::create_thread_action),
         )
         .route("/posts/{id}", get(forum::post_permalink_redirect))
+        .route(
+            "/posts/{id}/edit",
+            get(actions::edit_post_form).post(actions::edit_post_action),
+        )
         .route("/posts/{id}/react", post(actions::react_htmx))
         .route("/posts/{id}/bookmark", post(actions::toggle_bookmark_htmx))
         .route("/posts/{id}/report", post(actions::report_post_htmx))
         .route("/posts/{id}/delete", post(actions::delete_post_action))
         .route("/u/{username}", get(forum::user_profile_page))
+        .route(
+            "/users/{id}/moderator",
+            post(admin::toggle_moderator_action),
+        )
+        .route("/users/{id}/ban", post(admin::toggle_ban_action))
         .route("/profile/signature", post(actions::update_signature_action))
         .route("/bookmarks", get(forum::bookmarks_page))
         .route("/search", get(actions::search_htmx))

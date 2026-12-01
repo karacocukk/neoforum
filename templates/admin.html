@@ -41,6 +41,34 @@
     <p class="admin-empty-note">{{ ui.no_forums_yet }}</p>
     {% endif %}
     <div class="admin-divider"></div>
+    <div class="admin-panel-heading"><div><h2>{{ ui.admin_members_title }}</h2><p>{{ ui.admin_members_hint }}</p></div></div>
+    <div class="admin-category-list">
+      {% for member in members %}
+      <div class="admin-report-row">
+        <div>
+          <strong><a href="/u/{{ member.username }}">{{ member.username }}</a></strong>
+          <span class="profile-role-pill">{{ member.role_label }}</span>
+          {% if member.is_banned %}<span class="meta-pill-locked">{{ ui.banned_badge }}</span>{% endif %}
+          <div><small>{{ ui.joined }} {{ member.joined_display }} &middot; {{ member.post_count }} {{ ui.messages }}</small></div>
+        </div>
+        {% if !member.is_admin %}
+        <div class="admin-report-actions">
+          <form method="post" action="/users/{{ member.id }}/moderator" class="mod-inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="enable" value="{% if member.is_moderator %}0{% else %}1{% endif %}" />
+            <button type="submit" class="toolbar-btn">{% if member.is_moderator %}{{ ui.mod_revoke_moderator }}{% else %}{{ ui.mod_make_moderator }}{% endif %}</button>
+          </form>
+          <form method="post" action="/users/{{ member.id }}/ban" class="mod-inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="enable" value="{% if member.is_banned %}0{% else %}1{% endif %}" />
+            <button type="submit" class="toolbar-btn{% if !member.is_banned %} toolbar-btn-danger{% endif %}">{% if member.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}</button>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="admin-divider"></div>
     <div class="admin-panel-heading"><div><h2>{{ ui.report_queue_title }}</h2><p>{{ ui.report_queue_hint }}</p></div></div>
     {% if !open_reports.is_empty() %}
     <div class="admin-category-list">

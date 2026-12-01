@@ -1,9 +1,9 @@
 use crate::{
     i18n::UiText,
     models::{
-        AuditLogEntry, BookmarkItem, Category, ForumStats, Pagination, PostView,
-        ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
-        ThreadSummary, UserProfile,
+        AdminMemberRow, AuditLogEntry, BookmarkItem, Category, EditablePost, ForumStats,
+        Pagination, PostView, ProfilePostSummary, ReactionCount, ReportItem, SearchHit,
+        ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
     },
 };
 use askama::Template;
@@ -56,6 +56,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
+    pub(crate) can_moderate: bool,
     pub(crate) account_name: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
@@ -114,6 +115,7 @@ pub(crate) struct AdminTemplate {
     pub(crate) admin_name: String,
     pub(crate) csrf_token: String,
     pub(crate) categories: Vec<Category>,
+    pub(crate) members: Vec<AdminMemberRow>,
     pub(crate) open_reports: Vec<ReportItem>,
     pub(crate) audit_logs: Vec<AuditLogEntry>,
     pub(crate) language: String,
@@ -141,7 +143,7 @@ pub(crate) struct ReactionsPartial {
 pub(crate) struct PostPartial {
     pub(crate) ui: UiText,
     pub(crate) post: PostView,
-    pub(crate) is_admin: bool,
+    pub(crate) can_moderate: bool,
     pub(crate) csrf_token: String,
 }
 
@@ -176,6 +178,22 @@ pub(crate) struct ProfileTemplate {
     pub(crate) threads: Vec<ThreadSummary>,
     pub(crate) recent_posts: Vec<ProfilePostSummary>,
     pub(crate) is_own_profile: bool,
+    pub(crate) can_ban_profile: bool,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "edit_post.html")]
+pub(crate) struct EditPostTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) active_tab: String,
+    pub(crate) editable: EditablePost,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,

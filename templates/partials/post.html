@@ -16,7 +16,14 @@
 
   <div class="post-content-col">
     <header class="post-head">
-      <time class="post-time" title="{{ post.created_exact }}">{{ post.created_ago }}</time>
+      <div class="post-time-wrap">
+        <time class="post-time" title="{{ post.created_exact }}">{{ post.created_ago }}</time>
+        {% match post.edited_ago %}
+        {% when Some with (edited) %}
+        <span class="post-edited-tag">&middot; {{ ui.edited_label }} {{ edited }}</span>
+        {% when None %}
+        {% endmatch %}
+      </div>
       <div class="post-head-right">
         {% if post.is_recent %}
         <span class="post-new-badge">{{ ui.new_badge }}</span>
@@ -82,7 +89,10 @@
           </svg>
           <span>{{ ui.report }}</span>
         </button>
-        {% if is_admin && !post.is_op %}
+        {% if post.can_edit %}
+        <a href="/posts/{{ post.id }}/edit" class="mr-post-btn">{{ ui.edit_post_btn }}</a>
+        {% endif %}
+        {% if can_moderate && !post.is_op %}
         <form method="post" action="/posts/{{ post.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_post }}')">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="mr-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>

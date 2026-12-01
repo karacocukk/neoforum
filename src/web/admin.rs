@@ -26,12 +26,10 @@ pub(crate) async fn admin_entry(State(state): State<AppState>, headers: HeaderMa
         };
         return Redirect::to(path).into_response();
     };
-    let Some((_, admin_name, is_admin, csrf_token)) =
-        state.db.session_context(&token).ok().flatten()
-    else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to("/login").into_response();
     };
-    if !is_admin {
+    if !ctx.actor().can_admin() {
         return Redirect::to("/").into_response();
     }
     let (site_name, logo_url) = branded(&state);
@@ -41,11 +39,12 @@ pub(crate) async fn admin_entry(State(state): State<AppState>, headers: HeaderMa
         stats: default_stats(&state.db),
         site_name,
         logo_url,
-        account_name: admin_name.clone(),
-        admin_name,
-        csrf_token,
+        account_name: ctx.username.clone(),
+        admin_name: ctx.username,
+        csrf_token: ctx.csrf_token,
         is_admin: true,
         categories: state.db.list_categories().unwrap_or_default(),
+        members: state.db.list_members_for_admin(50).unwrap_or_default(),
         open_reports: state.db.list_open_reports(30).unwrap_or_default(),
         audit_logs: state.db.list_recent_audit_logs(20).unwrap_or_default(),
         language: state.db.forum_language(),
@@ -174,7 +173,7 @@ pub(crate) async fn admin_create_category(
         .session_context(&token)
         .ok()
         .flatten()
-        .is_some_and(|(_, _, admin, _)| admin)
+        .is_some_and(|ctx| ctx.actor().can_admin())
     {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -273,7 +272,7 @@ pub(crate) async fn admin_login_action(
                 .session_context(&token)
                 .ok()
                 .flatten()
-                .is_some_and(|(_, _, admin, _)| admin)
+                .is_some_and(|ctx| ctx.actor().can_admin())
             {
                 "/admin"
             } else {
@@ -404,7 +403,7 @@ pub(crate) async fn admin_settings_action(
         .session_context(&token)
         .ok()
         .flatten()
-        .is_some_and(|(_, _, admin, _)| admin)
+        .is_some_and(|ctx| ctx.actor().can_admin())
     {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -462,10 +461,10 @@ pub(crate) async fn resolve_report_action(
     let Some(token) = session_token(&headers) else {
         return Redirect::to("/login").into_response();
     };
-    let Some((actor_id, _, is_admin, _)) = state.db.session_context(&token).ok().flatten() else {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to("/login").into_response();
     };
-    if !is_admin {
+    if !ctx.actor().can_moderate() {
         return StatusCode::FORBIDDEN.into_response();
     }
     if !state
@@ -481,10 +480,95 @@ pub(crate) async fn resolve_report_action(
     }
     match state
         .db
-        .resolve_report(report_id, actor_id, &form.resolution)
+        .resolve_report(report_id, ctx.user_id, &form.resolution)
     {
         Ok(_) => Redirect::to("/admin").into_response(),
         Err(err) => db_error_response(&state, err, "resolve_report"),
+    }
+}
+
+pub(crate) async fn toggle_moderator_action(
+    State(state): State<AppState>,
+    axum::extract::Path(target_id): axum::extract::Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<MemberActionForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !ctx.actor().can_admin() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_admin_session_expired,
+        )
+            .into_response();
+    }
+    let enable = form.enable == "1";
+    match state.db.set_user_moderator(target_id, ctx.user_id, enable) {
+        Ok(Some(username)) => {
+            let dest = if form.redirect.as_deref() == Some("profile") {
+                format!("/u/{username}")
+            } else {
+                "/admin".to_string()
+            };
+            Redirect::to(&dest).into_response()
+        }
+        Ok(None) => StatusCode::FORBIDDEN.into_response(),
+        Err(err) => db_error_response(&state, err, "set_user_moderator"),
+    }
+}
+
+pub(crate) async fn toggle_ban_action(
+    State(state): State<AppState>,
+    axum::extract::Path(target_id): axum::extract::Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<MemberActionForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !ctx.actor().can_moderate() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_admin_session_expired,
+        )
+            .into_response();
+    }
+    let ban = form.enable == "1";
+    match state
+        .db
+        .set_user_banned(target_id, ctx.user_id, ctx.is_admin, ban)
+    {
+        Ok(Some(username)) => {
+            let dest = if form.redirect.as_deref() == Some("profile") {
+                format!("/u/{username}")
+            } else {
+                "/admin".to_string()
+            };
+            Redirect::to(&dest).into_response()
+        }
+        Ok(None) => StatusCode::FORBIDDEN.into_response(),
+        Err(err) => db_error_response(&state, err, "set_user_banned"),
     }
 }
 

@@ -44,6 +44,19 @@ pub(crate) struct ResolveReportForm {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct EditPostForm {
+    pub(crate) body: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MemberActionForm {
+    pub(crate) enable: String,
+    pub(crate) redirect: Option<String>,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct AdminSetupForm {
     pub(crate) forum_name: String,
     pub(crate) forum_logo_url: String,

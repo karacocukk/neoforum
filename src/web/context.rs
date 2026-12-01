@@ -2,6 +2,7 @@ use crate::{
     db::Db,
     i18n::UiText,
     models::ForumStats,
+    permissions::Actor,
     security::{cookie_secure_flag, cookie_value, RateLimiter},
 };
 use askama::Template;
@@ -34,7 +35,19 @@ pub(crate) struct SessionView {
     pub(crate) user_id: Option<i64>,
     pub(crate) account_name: String,
     pub(crate) is_admin: bool,
+    pub(crate) is_moderator: bool,
     pub(crate) csrf_token: String,
+}
+
+impl SessionView {
+    pub(crate) fn actor(&self) -> Actor {
+        Actor {
+            user_id: self.user_id,
+            is_admin: self.is_admin,
+            is_moderator: self.is_moderator,
+            is_banned: false,
+        }
+    }
 }
 
 pub(crate) struct PageChrome {
@@ -59,16 +72,18 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
             .ok()
             .flatten()
     }) {
-        Some((user_id, username, is_admin, csrf_token)) => SessionView {
-            user_id: Some(user_id),
-            account_name: username,
-            is_admin,
-            csrf_token,
+        Some(ctx) => SessionView {
+            user_id: Some(ctx.user_id),
+            account_name: ctx.username,
+            is_admin: ctx.is_admin,
+            is_moderator: ctx.is_moderator,
+            csrf_token: ctx.csrf_token,
         },
         None => SessionView {
             user_id: None,
             account_name: ui.sign_in.clone(),
             is_admin: false,
+            is_moderator: false,
             csrf_token: String::new(),
         },
     };

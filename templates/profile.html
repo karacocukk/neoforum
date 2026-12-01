@@ -15,6 +15,9 @@
     <div class="profile-head-row">
       <h1>{{ profile.username }}</h1>
       <span class="profile-role-pill">{{ profile.role_label }}</span>
+      {% if profile.is_banned %}
+      <span class="meta-pill-locked">{{ ui.banned_badge }}</span>
+      {% endif %}
     </div>
     <div class="profile-stats-line">
       <span>{{ ui.joined }} {{ profile.joined_display }}</span>
@@ -28,6 +31,26 @@
     <p class="profile-signature">{{ sig }}</p>
     {% when None %}
     {% endmatch %}
+    {% if (is_admin && !profile.is_admin) || can_ban_profile %}
+    <div class="profile-mod-actions">
+      {% if is_admin && !profile.is_admin %}
+      <form method="post" action="/users/{{ profile.id }}/moderator" class="mod-inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="redirect" value="profile" />
+        <input type="hidden" name="enable" value="{% if profile.is_moderator %}0{% else %}1{% endif %}" />
+        <button type="submit" class="toolbar-btn">{% if profile.is_moderator %}{{ ui.mod_revoke_moderator }}{% else %}{{ ui.mod_make_moderator }}{% endif %}</button>
+      </form>
+      {% endif %}
+      {% if can_ban_profile %}
+      <form method="post" action="/users/{{ profile.id }}/ban" class="mod-inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="redirect" value="profile" />
+        <input type="hidden" name="enable" value="{% if profile.is_banned %}0{% else %}1{% endif %}" />
+        <button type="submit" class="toolbar-btn{% if !profile.is_banned %} toolbar-btn-danger{% endif %}">{% if profile.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
 </section>
 

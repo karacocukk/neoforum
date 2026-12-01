@@ -413,12 +413,15 @@ pub(crate) async fn thread_page(
         paginate_vec(all_posts, q.page, POSTS_PER_PAGE, thread.url(), query_extra);
     let stats = default_stats(&state.db);
     let chrome = load_page_chrome(&state, &headers);
-    if let Some(uid) = chrome.session.user_id {
-        if let Ok(bookmarked) = state.db.list_user_bookmarked_post_ids(uid, id) {
-            for post in &mut posts {
-                post.is_bookmarked = bookmarked.contains(&post.id);
-            }
-        }
+    let actor = chrome.session.actor();
+    let bookmarked = chrome
+        .session
+        .user_id
+        .and_then(|uid| state.db.list_user_bookmarked_post_ids(uid, id).ok())
+        .unwrap_or_default();
+    for post in &mut posts {
+        post.is_bookmarked = bookmarked.contains(&post.id);
+        post.can_edit = actor.can_edit_post(post.author_id, thread.is_locked);
     }
     render_html(ThreadTemplate {
         ui: chrome.ui,
@@ -431,6 +434,7 @@ pub(crate) async fn thread_page(
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
+        can_moderate: actor.can_moderate(),
         account_name: chrome.session.account_name,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
@@ -478,6 +482,10 @@ pub(crate) async fn user_profile_page(
     let stats = default_stats(&state.db);
     let chrome = load_page_chrome(&state, &headers);
     let is_own_profile = chrome.session.user_id == Some(profile.id);
+    let can_ban_profile = chrome
+        .session
+        .actor()
+        .can_ban_target(profile.is_admin, profile.is_moderator);
     render_html(ProfileTemplate {
         ui: chrome.ui,
         active_tab: "profile".into(),
@@ -485,6 +493,7 @@ pub(crate) async fn user_profile_page(
         threads,
         recent_posts,
         is_own_profile,
+        can_ban_profile,
         stats,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,

@@ -12,11 +12,34 @@ use crate::i18n::{
 };
 use crate::markdown::{plain_snippet, render_safe_markdown, slugify};
 use crate::models::{
-    AuditLogEntry, BookmarkItem, Category, ForumStats, PostView, ProfilePostSummary, ReactionCount,
-    ReportItem, SearchHit, ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
+    AdminMemberRow, AuditLogEntry, BookmarkItem, Category, EditablePost, ForumStats, PostView,
+    ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
+    ThreadSummary, UserProfile,
 };
+use crate::permissions::Actor;
 
 pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
+
+#[derive(Debug, Clone)]
+pub struct SessionContext {
+    pub user_id: i64,
+    pub username: String,
+    pub is_admin: bool,
+    pub is_moderator: bool,
+    pub is_banned: bool,
+    pub csrf_token: String,
+}
+
+impl SessionContext {
+    pub fn actor(&self) -> Actor {
+        Actor {
+            user_id: Some(self.user_id),
+            is_admin: self.is_admin,
+            is_moderator: self.is_moderator,
+            is_banned: self.is_banned,
+        }
+    }
+}
 
 #[derive(Clone)]
 pub struct Db {
@@ -50,6 +73,8 @@ impl Db {
                 email TEXT UNIQUE COLLATE NOCASE,
                 password_hash TEXT,
                 is_admin INTEGER NOT NULL DEFAULT 0,
+                is_moderator INTEGER NOT NULL DEFAULT 0,
+                is_banned INTEGER NOT NULL DEFAULT 0,
                 initials TEXT NOT NULL,
                 avatar_color TEXT NOT NULL,
                 role_label TEXT NOT NULL DEFAULT 'Member',
@@ -94,7 +119,8 @@ impl Db {
                 post_number INTEGER NOT NULL,
                 body_md TEXT NOT NULL,
                 body_html TEXT NOT NULL,
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                edited_at TEXT
             );
 
             CREATE TABLE IF NOT EXISTS post_reactions (
@@ -196,6 +222,15 @@ impl Db {
             "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0",
             [],
         );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN is_moderator INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = conn.execute("ALTER TABLE posts ADD COLUMN edited_at TEXT", []);
         let _ = conn.execute(
             "UPDATE users SET is_admin = 1, password_hash = (SELECT password_hash FROM forum_admins WHERE user_id = users.id) WHERE id IN (SELECT user_id FROM forum_admins WHERE user_id IS NOT NULL)",
             [],
@@ -303,15 +338,18 @@ impl Db {
 
     pub fn login_user(&self, login: &str, password: &str) -> Result<Option<String>> {
         let conn = self.conn.lock().unwrap();
-        let row: rusqlite::Result<(i64, String)> = conn.query_row(
-            "SELECT id, password_hash FROM users WHERE (username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE) AND password_hash IS NOT NULL",
-            params![login.trim()], |r| Ok((r.get(0)?, r.get(1)?)),
+        let row: rusqlite::Result<(i64, String, i64)> = conn.query_row(
+            "SELECT id, password_hash, COALESCE(is_banned, 0) FROM users WHERE (username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE) AND password_hash IS NOT NULL",
+            params![login.trim()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         );
-        let (user_id, hash) = match row {
+        let (user_id, hash, is_banned) = match row {
             Ok(row) => row,
             Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
             Err(err) => return Err(err),
         };
+        if is_banned == 1 {
+            return Ok(None);
+        }
         let parsed = match PasswordHash::new(&hash) {
             Ok(hash) => hash,
             Err(_) => return Ok(None),
@@ -334,11 +372,23 @@ impl Db {
         Ok(Some(token))
     }
 
-    pub fn session_context(&self, token: &str) -> Result<Option<(i64, String, bool, String)>> {
+    pub fn session_context(&self, token: &str) -> Result<Option<SessionContext>> {
         let conn = self.conn.lock().unwrap();
         let result = conn.query_row(
-            "SELECT u.id, u.username, u.is_admin, s.csrf_token FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?1 AND s.expires_at > ?2",
-            params![token, Utc::now().to_rfc3339()], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? == 1, r.get(3)?)),
+            "SELECT u.id, u.username, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0), s.csrf_token
+             FROM user_sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token = ?1 AND s.expires_at > ?2 AND COALESCE(u.is_banned, 0) = 0",
+            params![token, Utc::now().to_rfc3339()],
+            |r| {
+                Ok(SessionContext {
+                    user_id: r.get(0)?,
+                    username: r.get(1)?,
+                    is_admin: r.get::<_, i64>(2)? == 1,
+                    is_moderator: r.get::<_, i64>(3)? == 1,
+                    is_banned: r.get::<_, i64>(4)? == 1,
+                    csrf_token: r.get(5)?,
+                })
+            },
         );
         match result {
             Ok(context) => Ok(Some(context)),
@@ -666,7 +716,7 @@ impl Db {
             SELECT
                 p.id, p.thread_id, p.post_number, p.author_id,
                 u.username, u.initials, u.avatar_color, u.role_label, u.signature, u.created_at, u.post_count,
-                p.body_md, p.body_html, p.created_at
+                p.body_md, p.body_html, p.created_at, p.edited_at
             FROM posts p
             JOIN users u ON p.author_id = u.id
             WHERE p.thread_id = ?1
@@ -689,6 +739,7 @@ impl Db {
             body_md: String,
             body_html: String,
             created_at: String,
+            edited_at: Option<String>,
         }
 
         let raw_posts: Vec<RawPostRow> = p_stmt
@@ -708,6 +759,7 @@ impl Db {
                     body_md: r.get(11)?,
                     body_html: r.get(12)?,
                     created_at: r.get(13)?,
+                    edited_at: r.get(14)?,
                 })
             })?
             .collect::<Result<Vec<_>>>()?;
@@ -728,6 +780,7 @@ impl Db {
             body_md,
             body_html,
             created_at,
+            edited_at,
         } in raw_posts
         {
             let reactions = load_post_reactions(&conn, pid)?;
@@ -738,6 +791,7 @@ impl Db {
                 id: pid,
                 thread_id: tid,
                 post_number: pnum,
+                author_id: uid,
                 author_name: uname,
                 author_initials: init,
                 author_color: color,
@@ -750,8 +804,12 @@ impl Db {
                 quote_text: plain_snippet(&body_md, 180),
                 created_ago: format_relative_time(&created_at, &language),
                 created_exact: format_exact_date(&created_at, &language),
+                edited_ago: edited_at
+                    .as_deref()
+                    .map(|ts| format_relative_time(ts, &language)),
                 is_recent,
                 is_bookmarked: false,
+                can_edit: false,
                 total_reactions,
                 reaction_summary: format_reaction_count(total_reactions, &language),
                 reactions,
@@ -886,6 +944,7 @@ impl Db {
             id: post_id,
             thread_id,
             post_number: next_num,
+            author_id: user_id,
             author_name: uname,
             author_initials: init,
             author_color: color,
@@ -898,8 +957,10 @@ impl Db {
             quote_text: plain_snippet(body_md, 180),
             created_ago: format_relative_time(&now, &language),
             created_exact: format_exact_date(&now, &language),
+            edited_ago: None,
             is_recent: true,
             is_bookmarked: false,
+            can_edit: true,
             total_reactions: 0,
             reaction_summary: String::new(),
             reactions,
@@ -1229,12 +1290,15 @@ impl Db {
             initials: String,
             avatar_color: String,
             role_label: String,
+            is_admin: bool,
+            is_moderator: bool,
+            is_banned: bool,
             signature: Option<String>,
             joined_raw: String,
             post_count: i64,
         }
         let row: rusqlite::Result<RawProfileRow> = conn.query_row(
-            "SELECT id, username, initials, avatar_color, role_label, signature, created_at, post_count
+            "SELECT id, username, initials, avatar_color, role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0), signature, created_at, post_count
              FROM users WHERE username = ?1 COLLATE NOCASE",
             params![username.trim()],
             |r| {
@@ -1244,9 +1308,12 @@ impl Db {
                     initials: r.get(2)?,
                     avatar_color: r.get(3)?,
                     role_label: r.get(4)?,
-                    signature: r.get(5)?,
-                    joined_raw: r.get(6)?,
-                    post_count: r.get(7)?,
+                    is_admin: r.get::<_, i64>(5)? == 1,
+                    is_moderator: r.get::<_, i64>(6)? == 1,
+                    is_banned: r.get::<_, i64>(7)? == 1,
+                    signature: r.get(8)?,
+                    joined_raw: r.get(9)?,
+                    post_count: r.get(10)?,
                 })
             },
         );
@@ -1256,6 +1323,9 @@ impl Db {
             initials,
             avatar_color,
             role_label,
+            is_admin,
+            is_moderator,
+            is_banned,
             signature,
             joined_raw,
             post_count,
@@ -1354,6 +1424,9 @@ impl Db {
                 initials,
                 avatar_color,
                 role_label,
+                is_admin,
+                is_moderator,
+                is_banned,
                 signature,
                 joined_display: format_joined_date(&joined_raw, &language),
                 post_count,
@@ -1539,6 +1612,187 @@ impl Db {
         )?;
         Ok(true)
     }
+
+    pub fn get_post_for_edit(&self, post_id: i64) -> Result<Option<EditablePost>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<EditablePost> = conn.query_row(
+            "SELECT p.id, p.thread_id, t.title, t.slug, t.is_locked, p.author_id, p.body_md
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1",
+            params![post_id],
+            |r| {
+                Ok(EditablePost {
+                    post_id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    thread_title: r.get(2)?,
+                    thread_slug: r.get(3)?,
+                    thread_locked: r.get::<_, i64>(4)? == 1,
+                    author_id: r.get(5)?,
+                    body_md: r.get(6)?,
+                })
+            },
+        );
+        match row {
+            Ok(v) => Ok(Some(v)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn update_post_body(
+        &self,
+        post_id: i64,
+        actor_id: i64,
+        new_body_md: &str,
+        is_mod_edit: bool,
+    ) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, String)> = conn.query_row(
+            "SELECT p.thread_id, t.slug, t.title
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1",
+            params![post_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (thread_id, slug, title) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let body_html = render_safe_markdown(new_body_md);
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE posts SET body_md = ?1, body_html = ?2, edited_at = ?3 WHERE id = ?4",
+            params![new_body_md, body_html, now, post_id],
+        )?;
+        // Refresh FTS rows for this thread so search reflects the edited text
+        conn.execute(
+            "DELETE FROM threads_fts WHERE thread_id = ?1",
+            params![thread_id],
+        )?;
+        let mut p_stmt = conn.prepare("SELECT body_md FROM posts WHERE thread_id = ?1")?;
+        let bodies: Vec<String> = p_stmt
+            .query_map(params![thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        drop(p_stmt);
+        for b in bodies {
+            conn.execute(
+                "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+                params![thread_id, title, b],
+            )?;
+        }
+        if is_mod_edit {
+            record_audit_log(
+                &conn,
+                actor_id,
+                "edit_post",
+                "post",
+                post_id,
+                &format!("thread #{thread_id}"),
+            )?;
+        }
+        Ok(Some((thread_id, slug)))
+    }
+
+    pub fn set_user_moderator(
+        &self,
+        target_user_id: i64,
+        actor_id: i64,
+        make_mod: bool,
+    ) -> Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, i64)> = conn.query_row(
+            "SELECT username, is_admin FROM users WHERE id = ?1",
+            params![target_user_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        let (username, is_admin) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if is_admin == 1 {
+            return Ok(None);
+        }
+        let role_label = if make_mod { "Moderator" } else { "Member" };
+        conn.execute(
+            "UPDATE users SET is_moderator = ?1, role_label = ?2 WHERE id = ?3",
+            params![if make_mod { 1 } else { 0 }, role_label, target_user_id],
+        )?;
+        // Rotate/revoke existing sessions after privilege change
+        conn.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1",
+            params![target_user_id],
+        )?;
+        let action = if make_mod {
+            "grant_moderator"
+        } else {
+            "revoke_moderator"
+        };
+        record_audit_log(&conn, actor_id, action, "user", target_user_id, &username)?;
+        Ok(Some(username))
+    }
+
+    pub fn set_user_banned(
+        &self,
+        target_user_id: i64,
+        actor_id: i64,
+        actor_is_admin: bool,
+        ban: bool,
+    ) -> Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, i64, i64)> = conn.query_row(
+            "SELECT username, is_admin, COALESCE(is_moderator, 0) FROM users WHERE id = ?1",
+            params![target_user_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (username, target_is_admin, target_is_mod) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if target_is_admin == 1 || (target_is_mod == 1 && !actor_is_admin) {
+            return Ok(None);
+        }
+        conn.execute(
+            "UPDATE users SET is_banned = ?1 WHERE id = ?2",
+            params![if ban { 1 } else { 0 }, target_user_id],
+        )?;
+        if ban {
+            conn.execute(
+                "DELETE FROM user_sessions WHERE user_id = ?1",
+                params![target_user_id],
+            )?;
+        }
+        let action = if ban { "ban_user" } else { "unban_user" };
+        record_audit_log(&conn, actor_id, action, "user", target_user_id, &username)?;
+        Ok(Some(username))
+    }
+
+    pub fn list_members_for_admin(&self, limit: usize) -> Result<Vec<AdminMemberRow>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT id, username, role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0), post_count, created_at
+             FROM users
+             ORDER BY is_admin DESC, is_moderator DESC, id ASC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            let joined_raw: String = r.get(7)?;
+            Ok(AdminMemberRow {
+                id: r.get(0)?,
+                username: r.get(1)?,
+                role_label: r.get(2)?,
+                is_admin: r.get::<_, i64>(3)? == 1,
+                is_moderator: r.get::<_, i64>(4)? == 1,
+                is_banned: r.get::<_, i64>(5)? == 1,
+                post_count: r.get(6)?,
+                joined_display: format_joined_date(&joined_raw, &language),
+            })
+        })?;
+        rows.collect()
+    }
 }
 
 fn record_audit_log(
@@ -1691,5 +1945,46 @@ mod tests {
         assert_eq!(open[0].post_id, reply.id);
         assert!(db.resolve_report(open[0].id, 1, "resolved").unwrap());
         assert!(db.list_open_reports(10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn post_editing_moderator_role_and_banning_work() {
+        let db = Db::open(":memory:").expect("in-memory db");
+        db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+            .unwrap();
+        let member_id = db
+            .register_user("bob", "bob@example.com", "strong-pass-5678")
+            .unwrap();
+        let cat_id = db.create_category("General", "Talk").unwrap();
+        let (thread_id, _) = db
+            .create_thread(cat_id, member_id, "Edit me", None, "Original text", false)
+            .unwrap();
+        let (_, posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+        let post_id = posts[0].id;
+
+        assert!(db
+            .update_post_body(post_id, member_id, "Updated text", false)
+            .unwrap()
+            .is_some());
+        let (_, updated_posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+        assert!(updated_posts[0].body_html.contains("Updated text"));
+        assert!(updated_posts[0].edited_ago.is_some());
+
+        // Login bob, then promote to moderator -> old session must be revoked
+        let bob_token = db.login_user("bob", "strong-pass-5678").unwrap().unwrap();
+        assert!(db.session_context(&bob_token).unwrap().is_some());
+        assert!(db.set_user_moderator(member_id, 1, true).unwrap().is_some());
+        assert!(db.session_context(&bob_token).unwrap().is_none());
+
+        // Re-login as moderator, verify moderator flag, then ban -> session revoked & login blocked
+        let mod_token = db.login_user("bob", "strong-pass-5678").unwrap().unwrap();
+        let ctx = db.session_context(&mod_token).unwrap().unwrap();
+        assert!(ctx.is_moderator);
+        assert!(db
+            .set_user_banned(member_id, 1, true, true)
+            .unwrap()
+            .is_some());
+        assert!(db.session_context(&mod_token).unwrap().is_none());
+        assert!(db.login_user("bob", "strong-pass-5678").unwrap().is_none());
     }
 }

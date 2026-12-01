@@ -68,7 +68,7 @@
   </div>
 
   <div class="toolbar-right">
-    {% if is_admin %}
+    {% if can_moderate %}
     <form method="post" action="/threads/{{ thread.id }}/pin" class="mod-inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="toolbar-btn">{% if thread.is_pinned %}{{ ui.mod_unpin }}{% else %}{{ ui.mod_pin }}{% endif %}</button>

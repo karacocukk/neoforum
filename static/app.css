@@ -2217,6 +2217,27 @@ html[data-theme="dark"] .meta-pill-locked {
   flex-shrink: 0;
 }
 
+.post-time-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.post-edited-tag {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.profile-mod-actions {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 720px) {
   .profile-grid {
     grid-template-columns: 1fr;

@@ -106,6 +106,7 @@ pub struct PostView {
     pub id: i64,
     pub thread_id: i64,
     pub post_number: i64,
+    pub author_id: i64,
     pub author_name: String,
     pub author_initials: String,
     pub author_color: String,
@@ -118,8 +119,10 @@ pub struct PostView {
     pub quote_text: String,
     pub created_ago: String,
     pub created_exact: String,
+    pub edited_ago: Option<String>,
     pub is_recent: bool,
     pub is_bookmarked: bool,
+    pub can_edit: bool,
     pub total_reactions: i64,
     pub reaction_summary: String,
     pub reactions: Vec<ReactionCount>,
@@ -194,10 +197,36 @@ pub struct UserProfile {
     pub initials: String,
     pub avatar_color: String,
     pub role_label: String,
+    pub is_admin: bool,
+    pub is_moderator: bool,
+    pub is_banned: bool,
     pub signature: Option<String>,
     pub joined_display: String,
     pub post_count: i64,
     pub thread_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EditablePost {
+    pub post_id: i64,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub thread_slug: String,
+    pub thread_locked: bool,
+    pub author_id: i64,
+    pub body_md: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminMemberRow {
+    pub id: i64,
+    pub username: String,
+    pub role_label: String,
+    pub is_admin: bool,
+    pub is_moderator: bool,
+    pub is_banned: bool,
+    pub post_count: i64,
+    pub joined_display: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
