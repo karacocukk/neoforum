@@ -50,7 +50,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Input validation and size limits for forms, search, URLs, passwords, and global 64 KB request bodies.
 - [x] Rate limits for login, registration, install, search, posting, and reactions (`429 Too Many Requests` with `Retry-After`).
 - [x] Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS under HTTPS) and safe error responses.
-- [x] Publish `SECURITY.md` with a vulnerability reporting process.
+- [x] Publish `docs/SECURITY.md` with a vulnerability reporting process.
 - [ ] Use OWASP ASVS as a security review checklist and track applicable requirements.
 
 ### Roles, permissions, and moderation

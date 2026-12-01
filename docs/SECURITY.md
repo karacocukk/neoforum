@@ -2,7 +2,7 @@
 
 ## Project Status
 
-NeoForum is currently an early `v0.1` prototype under active development. Security hardening is in progress, and we recommend reviewing the open items in [docs/ROADMAP.md](docs/ROADMAP.md) before deploying NeoForum on the public internet.
+NeoForum is currently an early `v0.1` prototype under active development. Security hardening is in progress, and we recommend reviewing the open items in [ROADMAP.md](ROADMAP.md) before deploying NeoForum on the public internet.
 
 ## Supported Versions
 

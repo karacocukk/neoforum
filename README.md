@@ -48,7 +48,7 @@ docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
 
 ## Security and current limitations
 
-Passwords are hashed with Argon2 (12 to 128 characters). Sessions are stored server-side, use 64-character random tokens, expire automatically, rotate on sign-in, and are sent in `HttpOnly` cookies with `SameSite=Strict` (plus `Secure` and HSTS when `NEOFORUM_COOKIE_SECURE=1`). All state-changing forms, including `/install`, `/login`, `/register`, posting, reactions, and administration actions, are protected by constant-time CSRF verification. Responses include security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), a 64 KB body limit, and sliding-window rate limiting across auth, posting, reactions, and search. See [SECURITY.md](SECURITY.md) for reporting guidelines.
+Passwords are hashed with Argon2 (12 to 128 characters). Sessions are stored server-side, use 64-character random tokens, expire automatically, rotate on sign-in, and are sent in `HttpOnly` cookies with `SameSite=Strict` (plus `Secure` and HSTS when `NEOFORUM_COOKIE_SECURE=1`). All state-changing forms, including `/install`, `/login`, `/register`, posting, reactions, and administration actions, are protected by constant-time CSRF verification. Responses include security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), a 64 KB body limit, and sliding-window rate limiting across auth, posting, reactions, and search. See [docs/SECURITY.md](docs/SECURITY.md) for reporting guidelines.
 
 The project still needs further production hardening before live community use: email verification, password recovery, moderator permissions, moderation tools, backups, and upgrade procedures are still in development. Do not use this prototype as a production forum without reviewing and addressing these gaps.
 
@@ -96,6 +96,7 @@ static/                 # CSS and the default NeoForum icon
 docs/
   PROJECT_STRUCTURE.md  # Module boundaries and contribution notes
   ROADMAP.md            # Product and engineering roadmap
+  SECURITY.md           # Security defaults and vulnerability reporting policy
 ```
 
 For new interface copy, add the same key to both locale files and use `UiText` in the template or handler. Locale resources are embedded at build time, so rebuild and restart NeoForum after changing them. See [Project structure and contribution notes](docs/PROJECT_STRUCTURE.md).
