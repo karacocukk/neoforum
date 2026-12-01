@@ -88,6 +88,8 @@
   "started_by": "Started by",
   "no_search_results": "No matching discussions for",
   "footer_forums": "Forum list",
+  "footer_powered_prefix": "Powered by",
+  "footer_powered_suffix": "",
   "reply_count": "replies",
   "view_count": "views",
   "latest_page_title": "Latest discussions",

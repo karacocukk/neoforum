@@ -88,6 +88,8 @@
   "started_by": "Konuyu açan",
   "no_search_results": "Bu aramayla eşleşen tartışma bulunamadı",
   "footer_forums": "Forum listesi",
+  "footer_powered_prefix": "",
+  "footer_powered_suffix": "altyapısı",
   "reply_count": "yanıt",
   "view_count": "görüntülenme",
   "latest_page_title": "Son tartışmalar",

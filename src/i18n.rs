@@ -93,6 +93,8 @@ pub struct UiText {
     pub started_by: String,
     pub no_search_results: String,
     pub footer_forums: String,
+    pub footer_powered_prefix: String,
+    pub footer_powered_suffix: String,
     pub reply_count: String,
     pub view_count: String,
     pub latest_page_title: String,

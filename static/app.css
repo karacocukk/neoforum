@@ -1936,11 +1936,16 @@ html[data-theme="dark"] .quick-reply-head {
 .footer-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
 }
 
 .footer-right a {
   color: var(--text-secondary);
+}
+
+.footer-credit a {
+  font-weight: 600;
 }
 
 .footer-timing {
