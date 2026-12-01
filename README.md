@@ -37,7 +37,7 @@ By default, NeoForum binds to `127.0.0.1:8080` and creates `neo_forum.db` in the
 | `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limiting reads `X-Forwarded-For` / `X-Real-IP` |
 | `RUST_LOG` | `neo_forum=info` | Tracing log filter |
 
-A lightweight `GET /healthz` endpoint returns `200 OK` (`ok`) for container and reverse-proxy health checks.
+A lightweight `GET /healthz` endpoint returns `200 OK` (`ok`) for container and reverse-proxy health checks. The same binary also includes built-in `backup`, `restore`, and `doctor` CLI commands; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for systemd, Caddy/Nginx HTTPS, and backup/rollback guides.
 
 ### Running with Docker
 
@@ -80,6 +80,8 @@ src/
   i18n.rs              # Locale loading and localized date/count formatting
   markdown.rs          # Markdown rendering and sanitization
   models.rs            # Shared forum data structures
+  ops.rs               # Online SQLite backup, restore, and doctor CLI operations
+  permissions.rs       # Centralized Actor role and authorization rules
   security.rs          # Security headers, pre-auth CSRF, and rate limiting
   web/
     context.rs          # Shared state, sessions, and response helpers
@@ -94,6 +96,7 @@ locales/
 templates/              # Askama HTML templates and HTMX partials
 static/                 # CSS and the default NeoForum icon
 docs/
+  DEPLOYMENT.md         # Linux systemd, Caddy/Nginx HTTPS, backup/restore, and SQLite notes
   PROJECT_STRUCTURE.md  # Module boundaries and contribution notes
   ROADMAP.md            # Product and engineering roadmap
   SECURITY.md           # Security defaults and vulnerability reporting policy

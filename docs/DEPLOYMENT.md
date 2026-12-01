@@ -1,0 +1,149 @@
+# Deploying and Operating NeoForum
+
+NeoForum compiles into a single Rust binary backed by SQLite in WAL mode. It is designed for straightforward single-server deployments behind a TLS-terminating reverse proxy such as Caddy or Nginx.
+
+## 1. Environment Variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEOFORUM_BIND` | `127.0.0.1:8080` | Socket address to listen on (`0.0.0.0:8080` inside containers) |
+| `NEOFORUM_DB` | `neo_forum.db` | SQLite database file path |
+| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` behind HTTPS to enable `Secure` session/CSRF cookies and HSTS |
+| `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limits read `X-Forwarded-For` / `X-Real-IP` |
+| `RUST_LOG` | `neo_forum=info` | Structured tracing log filter |
+
+## 2. Linux `systemd` Service
+
+Build a release binary (`cargo build --release`) and place `target/release/neo_forum` plus the `static/` directory in `/opt/neoforum`, with persistent data under `/var/lib/neoforum`:
+
+```ini
+[Unit]
+Description=NeoForum Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=neoforum
+Group=neoforum
+WorkingDirectory=/opt/neoforum
+Environment=NEOFORUM_BIND=127.0.0.1:8080
+Environment=NEOFORUM_DB=/var/lib/neoforum/neo_forum.db
+Environment=NEOFORUM_COOKIE_SECURE=1
+Environment=NEOFORUM_TRUST_PROXY=1
+Environment=RUST_LOG=neo_forum=info
+ExecStart=/opt/neoforum/neo_forum serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/neoforum
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable and start:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now neoforum
+curl -fsS http://127.0.0.1:8080/healthz
+```
+
+## 3. HTTPS Reverse Proxy
+
+### Caddy (automatic TLS)
+
+```caddyfile
+forum.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
+### Nginx
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name forum.example.com;
+
+    # TLS certificates managed by certbot or your CA
+    ssl_certificate     /etc/letsencrypt/live/forum.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/forum.example.com/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Always set `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` when serving behind Caddy or Nginx so cookies carry the `Secure` flag, HSTS is enabled, and per-IP rate limiting tracks real client IPs rather than `127.0.0.1`.
+
+## 4. Docker Compose
+
+```yaml
+services:
+  neoforum:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      NEOFORUM_BIND: "0.0.0.0:8080"
+      NEOFORUM_DB: "/data/neo_forum.db"
+      NEOFORUM_COOKIE_SECURE: "1"
+      NEOFORUM_TRUST_PROXY: "1"
+    volumes:
+      - neoforum_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  neoforum_data:
+```
+
+## 5. Backups, Diagnostics, and Restore
+
+NeoForum ships built-in CLI commands in the same binary:
+
+```bash
+# Check SQLite integrity, WAL mode, schema version, and forum counts
+NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum doctor
+
+# Take an online, WAL-safe, integrity-verified single-file backup
+NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum backup /var/backups/neoforum-$(date +%F).db
+
+# Stop the server before restoring, then verify and restore
+sudo systemctl stop neoforum
+NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum restore /var/backups/neoforum-2026-12-01.db
+sudo systemctl start neoforum
+```
+
+Notes on `backup` and `restore`:
+
+- `backup` uses SQLite's `VACUUM INTO` into a temporary file, runs `PRAGMA integrity_check` on the snapshot, and atomically renames it into place. It is safe to run while the forum is live.
+- `restore` verifies the backup file first, saves an automatic `.pre-restore-<timestamp>.bak` rollback copy of the current database, cleans stale `-wal` / `-shm` sidecar files, copies the backup into place, and verifies integrity again.
+
+## 6. Upgrade and Rollback Procedure
+
+1. Take a verified backup before upgrading: `neo_forum backup /var/backups/pre-upgrade.db`.
+2. Stop the running service (`sudo systemctl stop neoforum`).
+3. Replace the `neo_forum` binary and `static/` directory with the new release.
+4. Start the service (`sudo systemctl start neoforum`) and verify `neo_forum doctor` plus `GET /healthz`.
+5. To roll back, stop the service, restore the previous binary, run `neo_forum restore /var/backups/pre-upgrade.db`, and start the service.
+
+## 7. SQLite / WAL Operational Limits
+
+- SQLite in WAL mode supports high read concurrency and handles small-to-medium single-node communities comfortably on a single VPS with fast local SSD storage.
+- Keep `NEOFORUM_DB` on a local filesystem (avoid NFS or network block mounts with unreliable file locking).
+- Only one NeoForum server process should write to the same SQLite database file at a time.

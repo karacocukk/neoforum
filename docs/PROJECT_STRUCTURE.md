@@ -13,6 +13,7 @@ NeoForum is one Rust package, organized into modules by responsibility. This kee
 - `src/models.rs` contains data structures shared by persistence and presentation.
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
 - `src/permissions.rs` owns the centralized `Actor` role and authorization helpers (admin, moderator, member, guest, banned checks).
+- `src/ops.rs` owns verified online SQLite backup (`VACUUM INTO`), restore with automatic rollback copies, and `doctor` diagnostics.
 - `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, and in-memory sliding-window rate limiting.
 - `src/i18n.rs` loads the selected locale and formats language-dependent dates and counts.
 - `src/web/forms.rs` contains request query and form payload types.

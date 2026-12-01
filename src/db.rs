@@ -21,6 +21,19 @@ use crate::permissions::Actor;
 pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
 
 #[derive(Debug, Clone)]
+pub struct DoctorSummary {
+    pub integrity: String,
+    pub journal_mode: String,
+    pub schema_version: i64,
+    pub admin_count: i64,
+    pub category_count: i64,
+    pub thread_count: i64,
+    pub post_count: i64,
+    pub user_count: i64,
+    pub open_reports: i64,
+}
+
+#[derive(Debug, Clone)]
 pub struct SessionContext {
     pub user_id: i64,
     pub username: String,
@@ -236,7 +249,55 @@ impl Db {
             [],
         );
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_single_forum_admin ON users(is_admin) WHERE is_admin = 1", [])?;
+        apply_versioned_migrations(&conn)?;
         Ok(())
+    }
+
+    pub fn backup_to(&self, dest: &std::path::Path) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let dest_str = dest
+            .to_str()
+            .ok_or_else(|| rusqlite::Error::InvalidParameterName("non-UTF8 backup path".into()))?;
+        conn.execute("VACUUM INTO ?1", params![dest_str])?;
+        Ok(())
+    }
+
+    pub fn doctor_summary(&self) -> Result<DoctorSummary> {
+        let conn = self.conn.lock().unwrap();
+        let integrity: String = conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        let journal_mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
+        let schema_version: i64 = conn
+            .query_row(
+                "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let admin_count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM users WHERE is_admin = 1", [], |r| {
+                r.get(0)
+            })?;
+        let category_count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
+        let thread_count: i64 = conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
+        let post_count: i64 = conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))?;
+        let user_count: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+        let open_reports: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM post_reports WHERE status = 'open'",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(DoctorSummary {
+            integrity,
+            journal_mode,
+            schema_version,
+            admin_count,
+            category_count,
+            thread_count,
+            post_count,
+            user_count,
+            open_reports,
+        })
     }
 
     pub fn forum_settings(&self) -> Result<(String, String)> {
@@ -1848,6 +1909,29 @@ fn parse_age_hours(rfc3339: &str, now: DateTime<Utc>) -> f64 {
     DateTime::parse_from_rfc3339(rfc3339)
         .map(|dt| (now - dt.with_timezone(&Utc)).num_minutes().max(1) as f64 / 60.0)
         .unwrap_or(24.0)
+}
+
+fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TEXT NOT NULL
+        );",
+    )?;
+    let migrations: &[(i64, &str)] = &[
+        (1, "initial_core_forum_schema"),
+        (2, "accounts_sessions_and_forum_settings"),
+        (3, "moderation_bookmarks_reports_and_roles"),
+    ];
+    let now = Utc::now().to_rfc3339();
+    for &(version, name) in migrations {
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
+            params![version, name, now],
+        )?;
+    }
+    Ok(())
 }
 
 fn db_language(conn: &Connection) -> String {

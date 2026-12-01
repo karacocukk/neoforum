@@ -43,7 +43,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Server-managed sessions with random identifiers, server-side expiry, and logout revocation.
 - [x] Revoke existing browser sessions on login/registration, rotate/revoke sessions on privilege changes and bans, and clean up expired sessions.
 - [x] Secure cookie defaults: `HttpOnly`, `SameSite=Strict`, and opt-in HTTPS `Secure` + HSTS via `NEOFORUM_COOKIE_SECURE=1`.
-- [ ] HTTPS deployment guidance and trusted reverse-proxy configuration.
+- [x] HTTPS deployment guidance and trusted reverse-proxy configuration (`docs/DEPLOYMENT.md`, `NEOFORUM_COOKIE_SECURE=1`, `NEOFORUM_TRUST_PROXY=1`).
 - [x] Complete CSRF coverage for `/install`, `/login`, `/admin/login`, `/register`, and all authenticated state-changing browser requests using constant-time verification.
 - [x] Add centralized server-side authorization checks (`src/permissions.rs`) across posting, editing, moderation, and administration.
 - [x] Safe Markdown rendering and sanitization (`ammonia`, `http`/`https`/`mailto` schemes, `rel="noopener noreferrer ugc"` on links).
@@ -81,13 +81,13 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 - [x] First-run setup for the initial administrator and basic forum identity settings (name and logo URL).
 - [ ] Production configuration for bind address, database path, data directory, email, and seed mode.
-- [ ] CLI commands for setup, maintenance, backup, restore, and diagnostics.
-- [ ] Linux service/deployment guide, reverse proxy guide, logging, and health check.
-- [ ] Versioned database schema and documented, repeatable migrations.
-- [ ] Upgrade and rollback guidance; take/verify a backup before schema changes.
-- [ ] Backup and restore of both database and uploaded files.
-- [ ] Document SQLite/WAL operational characteristics and single-server deployment limits.
-- [ ] Verify restore procedures on a clean installation.
+- [x] CLI commands for backup, restore, and diagnostics (`neo_forum backup`, `neo_forum restore`, `neo_forum doctor`).
+- [x] Linux service/deployment guide, reverse proxy guide, logging, and health check (`docs/DEPLOYMENT.md`, `/healthz`).
+- [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
+- [x] Upgrade and rollback guidance; `restore` creates an automatic pre-restore backup (`docs/DEPLOYMENT.md`).
+- [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`); uploaded file backup remains once uploads are added.
+- [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
+- [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
 
 ### Community importer and cutover
 
