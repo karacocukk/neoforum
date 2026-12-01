@@ -27,7 +27,23 @@ cargo run
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080). On the first launch, NeoForum sends visitors to `/install`. Choose the interface language, enter the forum name, and create the initial administrator account. Then sign in at `/admin` to create forum sections before posting.
 
-The current development server binds to `127.0.0.1:8080`, and the SQLite database is created as `neo_forum.db` in the working directory. Bind address and database path are not configurable yet. When serving over HTTPS, set `NEOFORUM_COOKIE_SECURE=1` so session cookies include the `Secure` attribute.
+By default, NeoForum binds to `127.0.0.1:8080` and creates `neo_forum.db` in the working directory. You can override runtime configuration with environment variables:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `NEOFORUM_BIND` | `127.0.0.1:8080` | Socket address to listen on (use `0.0.0.0:8080` in containers) |
+| `NEOFORUM_DB` | `neo_forum.db` | Path to the SQLite database file |
+| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` when serving over HTTPS to add the `Secure` cookie flag |
+| `RUST_LOG` | `neo_forum=info` | Tracing log filter |
+
+A lightweight `GET /healthz` endpoint returns `200 OK` (`ok`) for container and reverse-proxy health checks.
+
+### Running with Docker
+
+```bash
+docker build -t neoforum .
+docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
+```
 
 ## Security and current limitations
 
@@ -90,7 +106,7 @@ cargo check --offline
 git diff --check
 ```
 
-The server currently uses a fixed local bind address and database filename. Configuration, email delivery, automated migration/import, and production deployment workflows are planned work; see the [roadmap](docs/ROADMAP.md).
+Email delivery, automated migration/import, and broader production deployment workflows are planned work; see the [roadmap](docs/ROADMAP.md).
 
 ## Contributing
 

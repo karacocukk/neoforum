@@ -15,29 +15,30 @@ pub(crate) async fn new_thread_form(
     Query(q): Query<NewThreadQuery>,
     headers: HeaderMap,
 ) -> Response {
-    if session_token(&headers)
-        .and_then(|token| state.db.session_context(&token).ok().flatten())
-        .is_none()
-    {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    if chrome.session.user_id.is_none() {
         return Redirect::to("/login").into_response();
     }
-    let start = Instant::now();
-    let categories = state.db.list_categories().unwrap_or_default();
+    let categories = match state.db.list_categories() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "new_thread_categories"),
+    };
     let stats = default_stats(&state.db);
     let selected = q
         .cat
         .unwrap_or_else(|| categories.first().map(|c| c.id).unwrap_or(1));
     render_html(NewThreadTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "new".into(),
         categories,
         stats,
         selected_category_id: selected,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
 }
@@ -77,11 +78,7 @@ pub(crate) async fn create_thread_action(
         is_wiki,
     ) {
         Ok((id, slug)) => Redirect::to(&format!("/threads/{}.{}/", slug, id)).into_response(),
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, {
-            let _ = err;
-            ui_text(&state).error_internal
-        })
-            .into_response(),
+        Err(err) => db_error_response(&state, err, "create_thread"),
     }
 }
 
@@ -120,11 +117,7 @@ pub(crate) async fn add_reply_htmx(
             ui: ui_text(&state),
             post,
         }),
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, {
-            let _ = err;
-            ui_text(&state).error_internal
-        })
-            .into_response(),
+        Err(err) => db_error_response(&state, err, "add_reply"),
     }
 }
 
@@ -167,11 +160,7 @@ pub(crate) async fn react_htmx(
                 reactions,
             })
         }
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, {
-            let _ = err;
-            ui_text(&state).error_internal
-        })
-            .into_response(),
+        Err(err) => db_error_response(&state, err, "react_to_post"),
     }
 }
 
@@ -179,12 +168,13 @@ pub(crate) async fn preview_htmx(
     State(state): State<AppState>,
     Path(thread_id): Path<i64>,
 ) -> Response {
-    match state.db.get_thread_preview(thread_id).ok().flatten() {
-        Some(preview) => render_html(PreviewPartial {
+    match state.db.get_thread_preview(thread_id) {
+        Ok(Some(preview)) => render_html(PreviewPartial {
             ui: ui_text(&state),
             preview,
         }),
-        None => StatusCode::NOT_FOUND.into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "get_thread_preview"),
     }
 }
 
@@ -194,7 +184,10 @@ pub(crate) async fn search_htmx(
 ) -> Response {
     let query = q.q.unwrap_or_default().trim().to_string();
     let hits = if query.len() >= 2 {
-        state.db.search_fts(&query).unwrap_or_default()
+        match state.db.search_fts(&query) {
+            Ok(v) => v,
+            Err(err) => return db_error_response(&state, err, "search_fts"),
+        }
     } else {
         Vec::new()
     };
