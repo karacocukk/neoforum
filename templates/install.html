@@ -59,6 +59,8 @@
         </div>
 
         <form id="installer-form" method="post" action="/install" class="installer-form">
+          <input type="hidden" name="language" value="{{ language }}" />
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <fieldset class="installer-fieldset">
             <legend><span>1</span> {{ ui.forum_identity }}</legend>
             <label for="forum_name">{{ ui.forum_name }}</label>

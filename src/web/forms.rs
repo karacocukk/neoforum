@@ -29,12 +29,14 @@ pub(crate) struct AdminSetupForm {
     pub(crate) email: String,
     pub(crate) password: String,
     pub(crate) password_confirm: String,
+    pub(crate) csrf_token: String,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct AdminLoginForm {
     pub(crate) login: String,
     pub(crate) password: String,
+    pub(crate) csrf_token: String,
 }
 
 #[derive(Deserialize)]
@@ -43,6 +45,7 @@ pub(crate) struct RegisterForm {
     pub(crate) email: String,
     pub(crate) password: String,
     pub(crate) password_confirm: String,
+    pub(crate) csrf_token: String,
 }
 
 #[derive(Deserialize)]

@@ -3,7 +3,6 @@ use argon2::{
     Argon2,
 };
 use chrono::{DateTime, Duration, Utc};
-use rand::{distr::Alphanumeric, RngExt};
 use rusqlite::{params, Connection, Result};
 use std::sync::{Arc, Mutex};
 
@@ -285,17 +284,14 @@ impl Db {
         {
             return Ok(None);
         }
-        let token: String = rand::rng()
-            .sample_iter(Alphanumeric)
-            .take(64)
-            .map(char::from)
-            .collect();
-        let csrf: String = rand::rng()
-            .sample_iter(Alphanumeric)
-            .take(64)
-            .map(char::from)
-            .collect();
-        let expires = (Utc::now() + Duration::days(14)).to_rfc3339();
+        let now = Utc::now();
+        let _ = conn.execute(
+            "DELETE FROM user_sessions WHERE expires_at <= ?1",
+            params![now.to_rfc3339()],
+        );
+        let token = crate::security::generate_token();
+        let csrf = crate::security::generate_token();
+        let expires = (now + Duration::days(14)).to_rfc3339();
         conn.execute("INSERT INTO user_sessions (token, user_id, csrf_token, expires_at) VALUES (?1, ?2, ?3, ?4)", params![token, user_id, csrf, expires])?;
         Ok(Some(token))
     }
@@ -320,7 +316,9 @@ impl Db {
             params![token, Utc::now().to_rfc3339()],
             |r| r.get(0),
         );
-        Ok(stored.map(|value| value == submitted).unwrap_or(false))
+        Ok(stored
+            .map(|value| crate::security::constant_time_eq(value.as_bytes(), submitted.as_bytes()))
+            .unwrap_or(false))
     }
 
     pub fn logout_user(&self, token: &str) -> Result<()> {

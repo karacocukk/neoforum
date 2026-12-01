@@ -1,4 +1,5 @@
 use pulldown_cmark::{html, Options, Parser};
+use std::collections::HashSet;
 
 /// Renders GitHub-flavored Markdown into XSS-safe HTML using pulldown-cmark + ammonia.
 pub fn render_safe_markdown(input: &str) -> String {
@@ -11,6 +12,7 @@ pub fn render_safe_markdown(input: &str) -> String {
     let mut raw_html = String::with_capacity(input.len() + 128);
     html::push_html(&mut raw_html, parser);
 
+    let allowed_schemes: HashSet<&str> = ["http", "https", "mailto"].into_iter().collect();
     let clean = ammonia::Builder::default()
         .add_tags(&[
             "pre",
@@ -24,6 +26,8 @@ pub fn render_safe_markdown(input: &str) -> String {
             "blockquote",
         ])
         .add_tag_attributes("code", &["class"])
+        .url_schemes(allowed_schemes)
+        .link_rel(Some("noopener noreferrer ugc"))
         .clean(&raw_html)
         .to_string();
 
@@ -148,5 +152,21 @@ pub fn slugify(title: &str) -> String {
             .collect::<String>()
             .trim_end_matches('-')
             .to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_safe_markdown;
+
+    #[test]
+    fn strips_scripts_and_unsafe_links_while_hardening_external_links() {
+        let html = render_safe_markdown(
+            "Hello <script>alert(1)</script> [click](javascript:alert(2)) [docs](https://example.com)",
+        );
+        assert!(!html.contains("<script"));
+        assert!(!html.contains("javascript:"));
+        assert!(html.contains("href=\"https://example.com\""));
+        assert!(html.contains("rel=\"noopener noreferrer ugc\""));
     }
 }

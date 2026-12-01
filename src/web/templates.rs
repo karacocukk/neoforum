@@ -95,6 +95,7 @@ pub(crate) struct InstallerTemplate {
     pub(crate) site_name: String,
     pub(crate) ui: UiText,
     pub(crate) language: String,
+    pub(crate) csrf_token: String,
 }
 
 #[derive(Template)]

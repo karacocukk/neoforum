@@ -1,13 +1,21 @@
 use crate::{
     i18n::UiText,
+    security::{
+        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, pre_auth_csrf_token,
+        rate_limited_response, verify_pre_auth_csrf,
+    },
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
-    extract::{Query, State},
+    extract::{ConnectInfo, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form,
 };
+use std::{net::SocketAddr, time::Duration};
+
+const AUTH_RATE_LIMIT: usize = 10;
+const AUTH_RATE_WINDOW: Duration = Duration::from_secs(300);
 
 pub(crate) async fn admin_entry(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let Some(token) = session_token(&headers) else {
@@ -45,6 +53,7 @@ pub(crate) async fn admin_entry(State(state): State<AppState>, headers: HeaderMa
 
 pub(crate) async fn install_page(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Query(query): Query<InstallQuery>,
 ) -> Response {
     if state.db.has_admin().unwrap_or(false) {
@@ -55,18 +64,34 @@ pub(crate) async fn install_page(
         .lang
         .filter(|lang| lang == "tr" || lang == "en")
         .unwrap_or_else(|| state.db.forum_language());
-    render_html(InstallerTemplate {
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(InstallerTemplate {
         site_name,
         ui: UiText::new(&language),
         language,
-    })
+        csrf_token: csrf_token.clone(),
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token)
 }
 
 pub(crate) async fn install_action(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Form(form): Form<AdminSetupForm>,
 ) -> Response {
     let install_ui = UiText::new(&form.language);
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "auth", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, install_ui.error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, install_ui.error_csrf_invalid).into_response();
+    }
     let username = form.username.trim();
     let email = form.email.trim();
     let forum_name = form.forum_name.trim();
@@ -89,11 +114,15 @@ pub(crate) async fn install_action(
     if !valid_email(email) {
         return (StatusCode::BAD_REQUEST, install_ui.error_email_invalid).into_response();
     }
-    if form.password.len() < 12 || form.password != form.password_confirm {
+    if form.password.len() < 12
+        || form.password.len() > 128
+        || form.password != form.password_confirm
+    {
         return (StatusCode::BAD_REQUEST, install_ui.error_password_invalid).into_response();
     }
     if forum_name.len() < 2
         || forum_name.len() > 60
+        || logo_url.len() > 500
         || !(logo_url.is_empty()
             || logo_url.starts_with("/static/")
             || logo_url.starts_with("https://"))
@@ -113,11 +142,12 @@ pub(crate) async fn install_action(
             .and_then(|_| state.db.login_user(username, &form.password))
         {
             Ok(Some(token)) => {
-                session_cookie_response(Redirect::to("/admin").into_response(), &token)
+                let res = clear_pre_auth_csrf_cookie(Redirect::to("/admin").into_response());
+                session_cookie_response(res, &token)
             }
-            _ => Redirect::to("/admin/login").into_response(),
+            _ => clear_pre_auth_csrf_cookie(Redirect::to("/admin/login").into_response()),
         },
-        Ok(false) => Redirect::to("/admin/login").into_response(),
+        Ok(false) => clear_pre_auth_csrf_cookie(Redirect::to("/admin/login").into_response()),
         Err(err) => {
             tracing::error!(?err, "failed to create initial administrator");
             (
@@ -186,31 +216,56 @@ pub(crate) async fn admin_create_category(
     }
 }
 
-pub(crate) async fn admin_login_page(State(state): State<AppState>) -> Response {
+pub(crate) async fn admin_login_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
     if !state.db.has_admin().unwrap_or(false) {
         return Redirect::to("/install").into_response();
     }
     let (site_name, logo_url) = branded(&state);
-    render_html(AdminAccessTemplate {
-        ui: ui_text(&state),
+    let ui = ui_text(&state);
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(AdminAccessTemplate {
+        account_name: ui.sign_in.clone(),
+        ui,
         mode: "login".into(),
         site_name,
         logo_url,
         is_admin: false,
-        account_name: ui_text(&state).sign_in,
-        csrf_token: String::new(),
+        csrf_token: csrf_token.clone(),
         active_tab: "admin".into(),
         stats: default_stats(&state.db),
         render_us: 0,
-    })
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token)
 }
 
 pub(crate) async fn admin_login_action(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Form(form): Form<AdminLoginForm>,
 ) -> Response {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "auth", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    if form.login.trim().len() > 254 || form.password.len() > 128 {
+        return (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response();
+    }
     match state.db.login_user(&form.login, &form.password) {
         Ok(Some(token)) => {
+            if let Some(old_token) = session_token(&headers) {
+                let _ = state.db.logout_user(&old_token);
+            }
             let target = if state
                 .db
                 .session_context(&token)
@@ -222,7 +277,8 @@ pub(crate) async fn admin_login_action(
             } else {
                 "/"
             };
-            session_cookie_response(Redirect::to(target).into_response(), &token)
+            let res = clear_pre_auth_csrf_cookie(Redirect::to(target).into_response());
+            session_cookie_response(res, &token)
         }
         Ok(None) => (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response(),
         Err(err) => {
@@ -236,26 +292,42 @@ pub(crate) async fn admin_login_action(
     }
 }
 
-pub(crate) async fn register_page(State(state): State<AppState>) -> Response {
+pub(crate) async fn register_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let (site_name, logo_url) = branded(&state);
-    render_html(AdminAccessTemplate {
-        ui: ui_text(&state),
+    let ui = ui_text(&state);
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(AdminAccessTemplate {
+        account_name: ui.sign_in.clone(),
+        ui,
         mode: "register".into(),
         site_name,
         logo_url,
         is_admin: false,
-        account_name: ui_text(&state).sign_in,
-        csrf_token: String::new(),
+        csrf_token: csrf_token.clone(),
         active_tab: "register".into(),
         stats: default_stats(&state.db),
         render_us: 0,
-    })
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token)
 }
 
 pub(crate) async fn register_action(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Form(form): Form<RegisterForm>,
 ) -> Response {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "auth", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
     let username = form.username.trim();
     let email = form.email.trim();
     if username.len() < 3
@@ -273,7 +345,10 @@ pub(crate) async fn register_action(
     if !valid_email(email) {
         return (StatusCode::BAD_REQUEST, ui_text(&state).error_email_invalid).into_response();
     }
-    if form.password.len() < 12 || form.password != form.password_confirm {
+    if form.password.len() < 12
+        || form.password.len() > 128
+        || form.password != form.password_confirm
+    {
         return (
             StatusCode::BAD_REQUEST,
             ui_text(&state).error_password_invalid,
@@ -281,10 +356,18 @@ pub(crate) async fn register_action(
             .into_response();
     }
     match state.db.register_user(username, email, &form.password) {
-        Ok(_) => match state.db.login_user(username, &form.password) {
-            Ok(Some(token)) => session_cookie_response(Redirect::to("/").into_response(), &token),
-            _ => Redirect::to("/login").into_response(),
-        },
+        Ok(_) => {
+            if let Some(old_token) = session_token(&headers) {
+                let _ = state.db.logout_user(&old_token);
+            }
+            match state.db.login_user(username, &form.password) {
+                Ok(Some(token)) => {
+                    let res = clear_pre_auth_csrf_cookie(Redirect::to("/").into_response());
+                    session_cookie_response(res, &token)
+                }
+                _ => clear_pre_auth_csrf_cookie(Redirect::to("/login").into_response()),
+            }
+        }
         Err(rusqlite::Error::SqliteFailure(_, _)) => {
             (StatusCode::CONFLICT, ui_text(&state).error_user_exists).into_response()
         }

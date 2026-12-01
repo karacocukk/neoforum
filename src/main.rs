@@ -2,17 +2,21 @@ mod db;
 mod i18n;
 mod markdown;
 mod models;
+mod security;
 mod web;
 
 use axum::{
+    extract::DefaultBodyLimit,
     middleware,
     response::Redirect,
     routing::{get, post},
     Router,
 };
+use std::net::SocketAddr;
 use tower_http::{compression::CompressionLayer, services::ServeDir};
 
 use crate::db::Db;
+use crate::security::security_headers_middleware;
 use crate::web::{
     actions, admin,
     context::{installation_guard, timing_middleware, AppState},
@@ -105,7 +109,9 @@ async fn main() {
             state.clone(),
             installation_guard,
         ))
+        .layer(middleware::from_fn(security_headers_middleware))
         .layer(middleware::from_fn(timing_middleware))
+        .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(CompressionLayer::new())
         .with_state(state);
 
@@ -114,5 +120,10 @@ async fn main() {
         .unwrap_or_else(|err| panic!("Failed to bind {}: {}", config.bind_addr, err));
     tracing::info!(bind = %config.bind_addr, db = %config.db_path, "NeoForum listening");
     println!("NeoForum running at http://{}", config.bind_addr);
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .unwrap();
 }

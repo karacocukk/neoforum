@@ -33,7 +33,8 @@ By default, NeoForum binds to `127.0.0.1:8080` and creates `neo_forum.db` in the
 | --- | --- | --- |
 | `NEOFORUM_BIND` | `127.0.0.1:8080` | Socket address to listen on (use `0.0.0.0:8080` in containers) |
 | `NEOFORUM_DB` | `neo_forum.db` | Path to the SQLite database file |
-| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` when serving over HTTPS to add the `Secure` cookie flag |
+| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` when serving over HTTPS to enable the `Secure` cookie flag and HSTS |
+| `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limiting reads `X-Forwarded-For` / `X-Real-IP` |
 | `RUST_LOG` | `neo_forum=info` | Tracing log filter |
 
 A lightweight `GET /healthz` endpoint returns `200 OK` (`ok`) for container and reverse-proxy health checks.
@@ -47,9 +48,9 @@ docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
 
 ## Security and current limitations
 
-Passwords are hashed with Argon2. Sessions are stored server-side, use random tokens, expire, and are sent in `HttpOnly` cookies with `SameSite=Strict`. Authenticated forum and administration actions use CSRF tokens.
+Passwords are hashed with Argon2 (12 to 128 characters). Sessions are stored server-side, use 64-character random tokens, expire automatically, rotate on sign-in, and are sent in `HttpOnly` cookies with `SameSite=Strict` (plus `Secure` and HSTS when `NEOFORUM_COOKIE_SECURE=1`). All state-changing forms, including `/install`, `/login`, `/register`, posting, reactions, and administration actions, are protected by constant-time CSRF verification. Responses include security headers (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), a 64 KB body limit, and sliding-window rate limiting across auth, posting, reactions, and search. See [SECURITY.md](SECURITY.md) for reporting guidelines.
 
-The project still needs production hardening. In particular, secure cookie configuration is opt-in, login and registration do not yet use CSRF tokens, and rate limiting, email verification, password recovery, moderator permissions, moderation tools, security headers, backups, and upgrade procedures are not complete. Do not use this prototype as a production forum without reviewing and addressing these gaps.
+The project still needs further production hardening before live community use: email verification, password recovery, moderator permissions, moderation tools, backups, and upgrade procedures are still in development. Do not use this prototype as a production forum without reviewing and addressing these gaps.
 
 ## Screenshots
 
@@ -79,6 +80,7 @@ src/
   i18n.rs              # Locale loading and localized date/count formatting
   markdown.rs          # Markdown rendering and sanitization
   models.rs            # Shared forum data structures
+  security.rs          # Security headers, pre-auth CSRF, and rate limiting
   web/
     context.rs          # Shared state, sessions, and response helpers
     forum.rs            # Forum, category, thread, and feed pages

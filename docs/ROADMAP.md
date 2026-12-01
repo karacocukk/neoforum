@@ -41,16 +41,16 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 ### Sessions and web security
 
 - [x] Server-managed sessions with random identifiers, server-side expiry, and logout revocation.
-- [ ] Revoke old sessions after login and rotate sessions after privilege changes.
-- [ ] Secure cookie defaults: `Secure`, `HttpOnly`, and an appropriate `SameSite` policy.
+- [x] Revoke existing browser sessions on login/registration and clean up expired sessions; privilege-change rotation remains to be added alongside roles.
+- [x] Secure cookie defaults: `HttpOnly`, `SameSite=Strict`, and opt-in HTTPS `Secure` + HSTS via `NEOFORUM_COOKIE_SECURE=1`.
 - [ ] HTTPS deployment guidance and trusted reverse-proxy configuration.
-- [ ] Complete CSRF coverage for login/registration and audit all state-changing browser requests; protected forum and administration actions already check tokens.
+- [x] Complete CSRF coverage for `/install`, `/login`, `/admin/login`, `/register`, and all authenticated state-changing browser requests using constant-time verification.
 - [x] Add baseline server-side authorization checks for discussion posting and administration; a centralized permissions model remains to be designed.
-- [ ] Safe Markdown rendering and sanitization; define safe link and embed behavior.
-- [ ] Input validation and size limits for forms, search, URLs, and request bodies.
-- [ ] Rate limits for login, registration, search, posting, and reactions.
-- [ ] Security headers, safe error responses, and secret/configuration handling.
-- [ ] Publish `SECURITY.md` with a vulnerability reporting process.
+- [x] Safe Markdown rendering and sanitization (`ammonia`, `http`/`https`/`mailto` schemes, `rel="noopener noreferrer ugc"` on links).
+- [x] Input validation and size limits for forms, search, URLs, passwords, and global 64 KB request bodies.
+- [x] Rate limits for login, registration, install, search, posting, and reactions (`429 Too Many Requests` with `Retry-After`).
+- [x] Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS under HTTPS) and safe error responses.
+- [x] Publish `SECURITY.md` with a vulnerability reporting process.
 - [ ] Use OWASP ASVS as a security review checklist and track applicable requirements.
 
 ### Roles, permissions, and moderation

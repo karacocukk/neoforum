@@ -1,14 +1,30 @@
 use crate::{
     models::{NewReplyForm, NewThreadForm, ReactForm},
+    security::{client_ip, rate_limited_response},
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
-    extract::{Path, Query, State},
+    extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form,
 };
-use std::time::Instant;
+use std::{
+    net::SocketAddr,
+    time::{Duration, Instant},
+};
+
+const POST_RATE_LIMIT: usize = 12;
+const POST_RATE_WINDOW: Duration = Duration::from_secs(300);
+const REACT_RATE_LIMIT: usize = 45;
+const REACT_RATE_WINDOW: Duration = Duration::from_secs(60);
+const SEARCH_RATE_LIMIT: usize = 60;
+const SEARCH_RATE_WINDOW: Duration = Duration::from_secs(60);
+const MAX_TITLE_CHARS: usize = 160;
+const MAX_PREFIX_CHARS: usize = 32;
+const MAX_THREAD_BODY_CHARS: usize = 32_000;
+const MAX_REPLY_BODY_CHARS: usize = 16_000;
+const MAX_SEARCH_CHARS: usize = 120;
 
 pub(crate) async fn new_thread_form(
     State(state): State<AppState>,
@@ -45,6 +61,7 @@ pub(crate) async fn new_thread_form(
 
 pub(crate) async fn create_thread_action(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Form(form): Form<NewThreadForm>,
 ) -> Response {
@@ -61,10 +78,34 @@ pub(crate) async fn create_thread_action(
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if form.title.trim().len() < 4 || form.body.trim().len() < 4 {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "post", POST_RATE_LIMIT, POST_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let title = form.title.trim();
+    let body = form.body.trim();
+    if title.chars().count() < 4 || body.chars().count() < 4 {
         return (
             StatusCode::BAD_REQUEST,
             ui_text(&state).error_title_body_short,
+        )
+            .into_response();
+    }
+    let prefix_too_long = form
+        .prefix
+        .as_deref()
+        .is_some_and(|p| p.trim().chars().count() > MAX_PREFIX_CHARS);
+    if title.chars().count() > MAX_TITLE_CHARS
+        || body.chars().count() > MAX_THREAD_BODY_CHARS
+        || prefix_too_long
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            ui_text(&state).error_content_too_long,
         )
             .into_response();
     }
@@ -72,9 +113,9 @@ pub(crate) async fn create_thread_action(
     match state.db.create_thread(
         form.category_id,
         user_id,
-        &form.title,
+        title,
         form.prefix.as_deref(),
-        &form.body,
+        body,
         is_wiki,
     ) {
         Ok((id, slug)) => Redirect::to(&format!("/threads/{}.{}/", slug, id)).into_response(),
@@ -84,6 +125,7 @@ pub(crate) async fn create_thread_action(
 
 pub(crate) async fn add_reply_htmx(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path(thread_id): Path<i64>,
     headers: HeaderMap,
     Form(form): Form<NewReplyForm>,
@@ -109,10 +151,26 @@ pub(crate) async fn add_reply_htmx(
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if form.body.trim().len() < 2 {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "post", POST_RATE_LIMIT, POST_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let body = form.body.trim();
+    if body.chars().count() < 2 {
         return (StatusCode::BAD_REQUEST, ui_text(&state).error_reply_empty).into_response();
     }
-    match state.db.add_reply(thread_id, user_id, &form.body) {
+    if body.chars().count() > MAX_REPLY_BODY_CHARS {
+        return (
+            StatusCode::BAD_REQUEST,
+            ui_text(&state).error_content_too_long,
+        )
+            .into_response();
+    }
+    match state.db.add_reply(thread_id, user_id, body) {
         Ok(post) => render_html(PostPartial {
             ui: ui_text(&state),
             post,
@@ -123,6 +181,7 @@ pub(crate) async fn add_reply_htmx(
 
 pub(crate) async fn react_htmx(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Path(post_id): Path<i64>,
     headers: HeaderMap,
     Form(form): Form<ReactForm>,
@@ -147,6 +206,14 @@ pub(crate) async fn react_htmx(
         .unwrap_or_default();
     if !state.db.validate_csrf(&token, csrf).unwrap_or(false) {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "react", REACT_RATE_LIMIT, REACT_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
     }
     match state.db.react_to_post(post_id, &form.kind) {
         Ok(reactions) => {
@@ -180,10 +247,25 @@ pub(crate) async fn preview_htmx(
 
 pub(crate) async fn search_htmx(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Query(q): Query<SearchQuery>,
 ) -> Response {
-    let query = q.q.unwrap_or_default().trim().to_string();
-    let hits = if query.len() >= 2 {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "search", SEARCH_RATE_LIMIT, SEARCH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let query: String =
+        q.q.unwrap_or_default()
+            .trim()
+            .chars()
+            .take(MAX_SEARCH_CHARS)
+            .collect();
+    let hits = if query.chars().count() >= 2 {
         match state.db.search_fts(&query) {
             Ok(v) => v,
             Err(err) => return db_error_response(&state, err, "search_fts"),

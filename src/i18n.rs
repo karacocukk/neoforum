@@ -173,6 +173,9 @@ pub struct UiText {
     pub error_forum_settings_invalid: String,
     pub error_settings_save: String,
     pub error_internal: String,
+    pub error_csrf_invalid: String,
+    pub error_rate_limited: String,
+    pub error_content_too_long: String,
     pub reaction_like: String,
     pub reaction_love: String,
     pub reaction_helpful: String,
@@ -273,5 +276,20 @@ pub fn format_reaction_count(total: i64, language: &str) -> String {
         ui.reaction_one
     } else {
         ui.reactions_many.replace("{count}", &total.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UiText;
+
+    #[test]
+    fn loads_english_and_turkish_locales() {
+        let en = UiText::new("en");
+        let tr = UiText::new("tr");
+        assert_eq!(en.locale, "en");
+        assert_eq!(tr.locale, "tr");
+        assert!(!en.error_rate_limited.is_empty());
+        assert!(!tr.error_rate_limited.is_empty());
     }
 }

@@ -1,4 +1,9 @@
-use crate::{db::Db, i18n::UiText, models::ForumStats};
+use crate::{
+    db::Db,
+    i18n::UiText,
+    models::ForumStats,
+    security::{cookie_secure_flag, cookie_value, RateLimiter},
+};
 use askama::Template;
 use axum::{
     extract::State,
@@ -13,11 +18,15 @@ const SESSION_COOKIE: &str = "neoforum_session";
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) db: Db,
+    pub(crate) rate_limiter: RateLimiter,
 }
 
 impl AppState {
     pub(crate) fn new(db: Db) -> Self {
-        Self { db }
+        Self {
+            db,
+            rate_limiter: RateLimiter::new(),
+        }
     }
 }
 
@@ -36,15 +45,7 @@ pub(crate) struct PageChrome {
 }
 
 pub(crate) fn session_token(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get(header::COOKIE)?
-        .to_str()
-        .ok()?
-        .split(';')
-        .find_map(|part| {
-            let (name, value) = part.trim().split_once('=')?;
-            (name == SESSION_COOKIE).then(|| value.to_string())
-        })
+    cookie_value(headers, SESSION_COOKIE)
 }
 
 pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChrome {
@@ -93,25 +94,22 @@ pub(crate) fn db_error_response(
 }
 
 pub(crate) fn session_cookie_response(mut response: Response, token: &str) -> Response {
-    let secure = if std::env::var("NEOFORUM_COOKIE_SECURE").as_deref() == Ok("1") {
-        "; Secure"
-    } else {
-        ""
-    };
+    let secure = cookie_secure_flag();
     let value = format!(
         "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=1209600{secure}"
     );
     if let Ok(value) = HeaderValue::from_str(&value) {
-        response.headers_mut().insert(header::SET_COOKIE, value);
+        response.headers_mut().append(header::SET_COOKIE, value);
     }
     response
 }
 
 pub(crate) fn clear_session_cookie(mut response: Response) -> Response {
-    response.headers_mut().insert(
-        header::SET_COOKIE,
-        HeaderValue::from_static("neoforum_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"),
-    );
+    let secure = cookie_secure_flag();
+    let value = format!("{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}");
+    if let Ok(value) = HeaderValue::from_str(&value) {
+        response.headers_mut().append(header::SET_COOKIE, value);
+    }
     response
 }
 

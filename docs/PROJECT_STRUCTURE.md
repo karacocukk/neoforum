@@ -12,6 +12,7 @@ NeoForum is one Rust package, organized into modules by responsibility. This kee
 - `src/db.rs` owns SQLite schema setup and persistence queries. It should not own interface wording or locale formatting.
 - `src/models.rs` contains data structures shared by persistence and presentation.
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
+- `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, and in-memory sliding-window rate limiting.
 - `src/i18n.rs` loads the selected locale and formats language-dependent dates and counts.
 - `src/web/forms.rs` contains request query and form payload types.
 - `src/web/templates.rs` contains Askama view models, separate from route logic.
