@@ -1,0 +1,45 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ ui.administration }} · {{ site_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}"><a href="/">{{ site_name }}</a><span class="crumb-sep">›</span><span>{{ ui.administration }}</span></nav>
+<div class="page-head admin-page-head"><div><p class="eyebrow">{{ ui.administration }}</p><h1>{{ ui.administration }}</h1><p class="admin-intro">{{ ui.signed_in_as }} <strong>{{ admin_name }}</strong></p></div></div>
+<div class="admin-layout">
+  <aside class="admin-sidebar"><a class="admin-nav-link is-active" href="/admin">{{ ui.settings }}</a><a class="admin-nav-link" href="/forums">{{ ui.view_forum }}</a></aside>
+  <section class="mr-board admin-settings-panel">
+    <div class="admin-panel-heading"><div><h2>{{ ui.forum_identity }}</h2><p>{{ ui.identity_hint }}</p></div></div>
+    <form method="post" action="/admin/settings" class="admin-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label for="forum_name">{{ ui.forum_name }}</label>
+      <input id="forum_name" name="forum_name" value="{{ site_name }}" maxlength="60" required />
+      <label for="forum_logo_url">{{ ui.logo_image }} <span class="field-optional">{{ ui.optional }}</span></label>
+      <input id="forum_logo_url" name="forum_logo_url" value="{{ logo_url }}" placeholder="{{ ui.logo_url_placeholder }}" maxlength="500" />
+      <p class="field-help">{{ ui.logo_path_help }}</p>
+      <div class="admin-preview"><span class="admin-preview-label">{{ ui.preview }}</span><div class="admin-preview-brand">{% if logo_url != "" %}<img src="{{ logo_url }}" alt="" />{% else %}<img src="/static/neoforum-icon.png" alt="" />{% endif %}<strong>{{ site_name }}</strong></div></div>
+      <label for="forum_language">{{ ui.language }}</label>
+      <select id="forum_language" name="language" class="admin-language-select"><option value="en" {% if language == "en" %}selected{% endif %}>{{ ui.language_english }}</option><option value="tr" {% if language == "tr" %}selected{% endif %}>{{ ui.language_turkish }}</option></select>
+      <button class="btn-mr-primary" type="submit">{{ ui.save }}</button>
+    </form>
+    <div class="admin-divider"></div>
+    <div class="admin-panel-heading"><div><h2>{{ ui.forums }}</h2><p>{{ ui.categories_hint }}</p></div></div>
+    <form method="post" action="/admin/categories" class="admin-form admin-category-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label for="category-name">{{ ui.forum_name }}</label>
+      <input id="category-name" name="name" maxlength="80" required />
+      <label for="category-description">{{ ui.description }} <span class="field-optional">{{ ui.optional }}</span></label>
+      <input id="category-description" name="description" maxlength="300" />
+      <button class="btn-mr-primary" type="submit">{{ ui.create_forum }}</button>
+    </form>
+    {% if !categories.is_empty() %}
+    <div class="admin-category-list">
+      {% for category in categories %}
+      <div class="admin-category-row"><strong>{{ category.name }}</strong><span>{{ category.description }}</span><small>{{ category.thread_count }} {{ ui.threads }}</small></div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="admin-empty-note">{{ ui.no_forums_yet }}</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -12,7 +12,17 @@ pub fn render_safe_markdown(input: &str) -> String {
     html::push_html(&mut raw_html, parser);
 
     let clean = ammonia::Builder::default()
-        .add_tags(&["pre", "code", "table", "thead", "tbody", "tr", "th", "td", "blockquote"])
+        .add_tags(&[
+            "pre",
+            "code",
+            "table",
+            "thead",
+            "tbody",
+            "tr",
+            "th",
+            "td",
+            "blockquote",
+        ])
         .add_tag_attributes("code", &["class"])
         .clean(&raw_html)
         .to_string();
@@ -48,7 +58,9 @@ fn enhance_attribution_quotes(html: &str) -> String {
                         .or_else(|| body_rest.strip_prefix("<br />"))
                         .unwrap_or(body_rest)
                         .trim_start();
-                    out.push_str("<blockquote class=\"mr-quote\"><div class=\"mr-quote-head\"><span>");
+                    out.push_str(
+                        "<blockquote class=\"mr-quote\"><div class=\"mr-quote-head\"><span>",
+                    );
                     out.push_str(heading);
                     out.push_str("</span><span class=\"mr-quote-up\" aria-hidden=\"true\">&#8593;</span></div><div class=\"mr-quote-body\"><p>");
                     out.push_str(body_rest);
@@ -130,6 +142,11 @@ pub fn slugify(title: &str) -> String {
     if trimmed.is_empty() {
         "discussion".to_string()
     } else {
-        trimmed.chars().take(72).collect::<String>().trim_end_matches('-').to_string()
+        trimmed
+            .chars()
+            .take(72)
+            .collect::<String>()
+            .trim_end_matches('-')
+            .to_string()
     }
 }

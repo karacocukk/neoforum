@@ -1,14 +1,14 @@
 {% extends "layout.html" %}
 
-{% block title %}{{ page_title }} | NeoForum{% endblock %}
+{% block title %}{{ page_title }} | {{ site_name }}{% endblock %}
 
 {% block content %}
 {% match active_category %}
 {% when Some with (cat) %}
-<nav class="breadcrumbs" aria-label="Breadcrumb">
-  <a href="/">Forums</a>
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="/forums">Forum list</a>
+  <a href="/forums">{{ ui.nav_forum_list }}</a>
   <span class="crumb-sep">&rsaquo;</span>
   <span>{{ cat.name }}</span>
 </nav>
@@ -24,7 +24,7 @@
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
     </svg>
-    <span>Post thread...</span>
+    <span>{{ ui.post_thread }}</span>
   </a>
   {% when None %}
   <a href="/new" class="btn-mr-primary">
@@ -32,18 +32,18 @@
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
     </svg>
-    <span>Post thread...</span>
+    <span>{{ ui.post_thread }}</span>
   </a>
   {% endmatch %}
 </div>
 
 <!-- Attached Tab Strip -->
 <div class="mr-tabs" role="tablist">
-  <a href="/forums" class="mr-tab{% if active_tab == "forums" %} is-active{% endif %}">Forum list</a>
-  <a href="/" class="mr-tab{% if active_tab == "trending" %} is-active{% endif %}">Trending</a>
-  <a href="/new-posts" class="mr-tab{% if active_tab == "new_posts" %} is-active{% endif %}">New posts</a>
-  <a href="/unanswered" class="mr-tab{% if active_tab == "unanswered" %} is-active{% endif %}">Unanswered</a>
-  <a href="/wikipost" class="mr-tab{% if active_tab == "wikipost" %} is-active{% endif %}">WikiPost</a>
+  <a href="/forums" class="mr-tab{% if active_tab == "forums" %} is-active{% endif %}">{{ ui.nav_forum_list }}</a>
+  <a href="/" class="mr-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>
+  <a href="/new-posts" class="mr-tab{% if active_tab == "new_posts" %} is-active{% endif %}">{{ ui.nav_new_posts }}</a>
+  <a href="/unanswered" class="mr-tab{% if active_tab == "unanswered" %} is-active{% endif %}">{{ ui.nav_unanswered }}</a>
+  <a href="/wikipost" class="mr-tab{% if active_tab == "wikipost" %} is-active{% endif %}">{{ ui.nav_wiki }}</a>
 </div>
 
 <!-- Ice-Blue Filter Bar + 3px Steel-Blue Rule -->
@@ -60,12 +60,12 @@
 
     <div class="filter-menu-wrap">
       <button type="button" class="mr-filter-trigger" onclick="toggleFilterMenu()">
-        <span>Filters</span>
+        <span>{{ ui.filters }}</span>
         <span class="caret" aria-hidden="true">&#9662;</span>
       </button>
       <div id="filter-menu" class="filter-popover" hidden>
-        <div class="filter-popover-title">Filter by forum</div>
-        <a href="/" class="filter-item">All forums</a>
+        <div class="filter-popover-title">{{ ui.filter_forum }}</div>
+        <a href="/" class="filter-item">{{ ui.all_forums }}</a>
         {% for cat in categories %}
         <a href="{{ cat.url() }}" class="filter-item">
           <span>{{ cat.name }}</span>
@@ -78,8 +78,8 @@
 
   {% if threads.is_empty() %}
   <div class="empty-state">
-    <p>No discussions match this view yet.</p>
-    <a href="/new" class="btn-mr-primary">Post thread...</a>
+    <p>{{ ui.empty_discussions }}</p>
+    <a href="/new" class="btn-mr-primary">{{ ui.post_thread }}</a>
   </div>
   {% else %}
   <div class="thread-list">
@@ -90,7 +90,7 @@
       <div class="thread-main">
         <div class="thread-title-line">
           {% if t.is_pinned %}
-          <span class="pin-mark" title="Sticky thread" aria-label="Sticky">
+          <span class="pin-mark" title="{{ ui.sticky_thread }}" aria-label="{{ ui.sticky_thread }}">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="12" y1="17" x2="12" y2="22"></line>
               <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
@@ -113,23 +113,23 @@
           <span>{{ t.created_ago }}</span>
           <span class="meta-dot">&middot;</span>
           <a href="{{ t.category_url() }}" class="meta-cat">{{ t.category_name }}</a>
-          <button type="button" class="meta-pill-btn" onclick="markRowRead(this)">Mark Read</button>
+          <button type="button" class="meta-pill-btn" onclick="markRowRead(this)">{{ ui.mark_read }}</button>
           {% if t.is_wiki %}
           <span class="meta-pill-wiki">WikiPost</span>
           {% endif %}
           {% if t.needs_reply_slot %}
-          <span class="meta-pill-unanswered">Unanswered</span>
+          <span class="meta-pill-unanswered">{{ ui.nav_unanswered }}</span>
           {% endif %}
         </div>
       </div>
 
       <div class="thread-stats">
         <div class="stat-row">
-          <span class="stat-label">Replies:</span>
+          <span class="stat-label">{{ ui.replies }}</span>
           <span class="stat-num">{{ t.reply_count }}</span>
         </div>
         <div class="stat-row">
-          <span class="stat-label">Views:</span>
+          <span class="stat-label">{{ ui.views }}</span>
           <span class="stat-num stat-muted">{{ t.view_count }}</span>
         </div>
       </div>

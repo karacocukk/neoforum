@@ -1,16 +1,16 @@
 {% extends "layout.html" %}
 
-{% block title %}{{ thread.title }} | NeoForum{% endblock %}
+{% block title %}{{ thread.title }} | {{ site_name }}{% endblock %}
 
 {% block head %}
 <link rel="canonical" href="{{ thread.url() }}" />
 {% endblock %}
 
 {% block content %}
-<nav class="breadcrumbs" aria-label="Breadcrumb">
-  <a href="/">Forums</a>
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="/forums">Forum list</a>
+  <a href="/forums">{{ ui.nav_forum_list }}</a>
   <span class="crumb-sep">&rsaquo;</span>
   <a href="{{ thread.category_url() }}">{{ thread.category_name }}</a>
 </nav>
@@ -29,13 +29,13 @@
   </div>
 
   <div class="thread-header-meta">
-    <span>Thread starter <strong class="meta-starter">{{ thread.author_name }}</strong></span>
+    <span>{{ ui.thread_starter }} <strong class="meta-starter">{{ thread.author_name }}</strong></span>
     <span class="meta-dot">&middot;</span>
-    <span>Start date {{ thread.created_display }}</span>
+    <span>{{ ui.start_date }} {{ thread.created_display }}</span>
     <span class="meta-dot">&middot;</span>
-    <span>{{ thread.reply_count }} replies</span>
+    <span>{{ thread.reply_count }} {{ ui.reply_count }}</span>
     <span class="meta-dot">&middot;</span>
-    <span>{{ thread.view_count }} views</span>
+    <span>{{ thread.view_count }} {{ ui.view_count }}</span>
   </div>
 </header>
 
@@ -47,7 +47,7 @@
         <line x1="12" y1="5" x2="12" y2="19"></line>
         <polyline points="19 12 12 19 5 12"></polyline>
       </svg>
-      <span>Sorted by reaction score &middot; Sort by date</span>
+      <span>{{ ui.thread_sorted_by_reaction }} · {{ ui.sort_date }}</span>
     </a>
     {% else %}
     <a href="{{ thread.url() }}?view=reaction_score" class="toolbar-btn">
@@ -59,14 +59,14 @@
         <line x1="3" y1="12" x2="3.01" y2="12"></line>
         <line x1="3" y1="18" x2="3.01" y2="18"></line>
       </svg>
-      <span>Sort by reaction score</span>
+      <span>{{ ui.sort_reactions }}</span>
     </a>
     {% endif %}
   </div>
 
   <div class="toolbar-right">
-    <a href="#post-{{ thread.last_post_id }}" class="toolbar-btn">Jump to new</a>
-    <a href="#quick-reply" class="toolbar-btn">Reply</a>
+    <a href="#post-{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
+    <a href="#quick-reply" class="toolbar-btn">{{ ui.reply }}</a>
   </div>
 </div>
 
@@ -77,7 +77,8 @@
 </div>
 
 <section id="quick-reply" class="quick-reply-panel">
-  <div class="quick-reply-head">Write a reply</div>
+  {% if account_name != ui.sign_in %}
+  <div class="quick-reply-head">{{ ui.write_reply }}</div>
   <form
     class="quick-reply-form"
     hx-post="/threads/{{ thread.id }}/reply"
@@ -85,29 +86,32 @@
     hx-swap="beforeend"
     hx-on::after-request="if(event.detail.successful){ document.getElementById('reply-body').value=''; }"
   >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="reply-author-row">
-      <label for="reply-author">Posting as</label>
-      <input type="text" id="reply-author" name="author_name" value="karacocukk" required maxlength="32" />
-      <span class="reply-hint">Markdown and quotes (&gt; **user said:**) supported</span>
+      <span>{{ ui.reply_as }} <strong>{{ account_name }}</strong></span>
+      <span class="reply-hint">{{ ui.reply_hint }}</span>
     </div>
     <textarea
       id="reply-body"
       name="body"
       rows="5"
-      placeholder="Write your reply..."
+      placeholder="{{ ui.write_reply_placeholder }}"
       required
     ></textarea>
     <div class="reply-actions">
-      <button type="submit" class="btn-mr-primary">Post reply</button>
+      <button type="submit" class="btn-mr-primary">{{ ui.post_reply }}</button>
     </div>
   </form>
+  {% else %}
+  <p>{{ ui.reply_prompt_prefix }}<a href="/login">{{ ui.reply_login_link }}</a> {{ ui.reply_prompt_connector }} <a href="/register">{{ ui.reply_register_link }}</a> {{ ui.reply_prompt_suffix }}</p>
+  {% endif %}
 </section>
 
 <div class="thread-bottom-bar">
-  <nav class="breadcrumbs" aria-label="Breadcrumb">
-    <a href="/">Forums</a>
+  <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+    <a href="/">{{ ui.nav_forums }}</a>
     <span class="crumb-sep">&rsaquo;</span>
-    <a href="/forums">Forum list</a>
+    <a href="/forums">{{ ui.nav_forum_list }}</a>
     <span class="crumb-sep">&rsaquo;</span>
     <a href="{{ thread.category_url() }}">{{ thread.category_name }}</a>
   </nav>
@@ -117,7 +121,7 @@
       <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
     </svg>
-    <span>Copy thread link</span>
+    <span>{{ ui.copy_link }}</span>
   </button>
 </div>
 {% endblock %}

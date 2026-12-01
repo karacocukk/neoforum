@@ -161,16 +161,16 @@ pub struct ForumStats {
 pub struct NewThreadForm {
     pub category_id: i64,
     pub prefix: Option<String>,
-    pub author_name: String,
     pub title: String,
     pub body: String,
     pub is_wiki: Option<String>,
+    pub csrf_token: String,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct NewReplyForm {
-    pub author_name: String,
     pub body: String,
+    pub csrf_token: String,
 }
 
 #[derive(Debug, Deserialize)]

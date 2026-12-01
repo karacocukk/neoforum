@@ -1,33 +1,36 @@
 {% extends "layout.html" %}
 
-{% block title %}Forum list | NeoForum{% endblock %}
+{% block title %}{{ ui.nav_forum_list }} | {{ site_name }}{% endblock %}
 
 {% block content %}
 <div class="page-head">
-  <h1>Forum list</h1>
+  <h1>{{ ui.nav_forum_list }}</h1>
   <a href="/new" class="btn-mr-primary">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
     </svg>
-    <span>Post thread...</span>
+    <span>{{ ui.post_thread }}</span>
   </a>
 </div>
 
 <div class="mr-tabs" role="tablist">
-  <a href="/forums" class="mr-tab is-active">Forum list</a>
-  <a href="/" class="mr-tab">Trending</a>
-  <a href="/new-posts" class="mr-tab">New posts</a>
-  <a href="/unanswered" class="mr-tab">Unanswered</a>
-  <a href="/wikipost" class="mr-tab">WikiPost</a>
+  <a href="/forums" class="mr-tab is-active">{{ ui.nav_forum_list }}</a>
+  <a href="/" class="mr-tab">{{ ui.nav_latest }}</a>
+  <a href="/new-posts" class="mr-tab">{{ ui.nav_new_posts }}</a>
+  <a href="/unanswered" class="mr-tab">{{ ui.nav_unanswered }}</a>
+  <a href="/wikipost" class="mr-tab">{{ ui.nav_wiki }}</a>
 </div>
 
 <div class="mr-board">
   <div class="mr-filter-bar">
-    <span class="mr-filter-note">Hardware, macOS &amp; Systems Discussions</span>
+    <span class="mr-filter-note">{{ ui.browse_forums_hint }}</span>
   </div>
 
   <div class="node-list">
+    {% if categories.is_empty() %}
+    <div class="empty-state"><p>{{ ui.empty_forums }}</p><p>{{ ui.once_admin_adds }}</p></div>
+    {% else %}
     {% for cat in categories %}
     <div class="node-row">
       <div class="node-icon" aria-hidden="true">
@@ -41,11 +44,11 @@
       </div>
       <div class="node-counts">
         <div class="node-count-col">
-          <span class="node-count-label">Threads</span>
+          <span class="node-count-label">{{ ui.threads }}</span>
           <span class="node-count-val">{{ cat.thread_count }}</span>
         </div>
         <div class="node-count-col">
-          <span class="node-count-label">Messages</span>
+          <span class="node-count-label">{{ ui.messages }}</span>
           <span class="node-count-val">{{ cat.post_count }}</span>
         </div>
       </div>
@@ -63,11 +66,12 @@
             {% match cat.latest_poster_name %}{% when Some with (poster) %}<span class="meta-dot">&middot;</span><span>{{ poster }}</span>{% when None %}{% endmatch %}
           </div>
         {% when None %}
-          <span class="node-latest-empty">No posts yet</span>
+          <span class="node-latest-empty">{{ ui.no_posts }}</span>
         {% endmatch %}
       </div>
     </div>
     {% endfor %}
+    {% endif %}
   </div>
 </div>
 {% endblock %}

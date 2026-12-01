@@ -1,79 +1,100 @@
 # NeoForum
 
-A lightweight, single-binary, classic high-density forum engine written from scratch in **Rust** (`Axum 0.8` + `Askama` compile-time SSR + `SQLite WAL/FTS5` + `HTMX`).
+NeoForum is a free, self-hosted forum project written in Rust. It aims to bring the dense, familiar layout of classic forums to a lightweight server-rendered application, with a simple first-run installer and room to grow through community contributions and, later, extensions.
 
-Built for people who still miss the speed, readability, and information density of classic discussion boards, without needing 4 GB of RAM, heavy runtimes, Postgres, Redis, or a bloated JS SPA bundle.
+> **Project status: early v0.1 prototype.** NeoForum can be installed, configured, and used for basic discussions. It is not production-ready yet: moderation, email verification, password recovery, backups, upgrades, migration tools, and several security and operations safeguards are still in development. Contributions and feedback are very welcome.
 
-> **Status: Early v0.1 prototype (work in progress).** Core SSR rendering, SQLite FTS5 search, threads, replies, quoting, reactions, and canonical URL routing work out of the box. Authentication, moderation tools, and pagination are next on the roadmap. Feedback and PRs are very welcome.
+## What works today
 
-## Screenshots
+- A first-run installer creates the forum identity and initial administrator account. It initializes the SQLite database automatically and starts with no demo categories, users, or discussions.
+- Administrators can change the forum name and logo, choose the forum-wide interface language, and create forum sections from `/admin`.
+- Members can register, sign in and out, create discussions, reply, quote posts, and react to replies.
+- Forum pages include latest discussions, new posts, unanswered discussions, WikiPost, category listings, search, and reaction-based reply sorting.
+- Discussion and forum URLs use readable slugs and canonical redirects.
+- English and Turkish interface copy is stored in `locales/en.json` and `locales/tr.json`. The administrator selects one language for the whole forum; forum posts and replies remain in the language their authors write them.
+- User-authored Markdown is rendered on the server and sanitized before display.
+- The layout includes responsive styling, a dark theme option, and a wide layout option.
 
-### Trending & Discussion List
-![NeoForum Trending View](docs/trending.png)
+## Quick start
 
-### Thread View (Quotes, Hardware Signatures & Reaction Sorting)
-![NeoForum Thread View](docs/thread.png)
-
-## Why Rust + SQLite + SSR?
-
-- **Zero external services:** `rusqlite` bundles SQLite directly into the binary with WAL mode and FTS5 full-text search enabled. No Docker Compose stack required to get started.
-- **Sub-2ms server-side rendering:** Askama compiles HTML templates directly into Rust code at build time. Pages render in ~1-3 ms locally and ship clean semantic HTML to browsers and crawlers.
-- **Minimal client JavaScript:** HTMX handles instant FTS5 search, live post replies, reaction updates, and desktop thread hover previews without a frontend build step or node_modules.
-- **Classic forum ergonomics:**
-  - Canonical SEO-friendly URLs: `/threads/{slug}.{id}/` and `/forums/{slug}.{id}/` with automatic `HTTP 308` permanent redirects when slugs change or trailing slashes are omitted, plus `<link rel="canonical">`.
-  - Time-decay Trending feed that also surfaces unanswered questions so new posts do not get buried.
-  - Thread-level `Sort by reaction score` (keeps the original post pinned at `#1` and ranks replies by reaction score).
-  - Markdown rendering via `pulldown-cmark` sanitized through `ammonia`, with styled attribution quote boxes (`Author said: ↑`), collapsible long quotes, hardware signatures, and one-click `+ Quote` insertion.
-  - Light mode by default with an understated dark mode and wide-layout toggle.
-
-## Quick Start
-
-Requires Rust 1.78+ (tested on Rust 1.100).
+You need a recent stable Rust toolchain.
 
 ```bash
 git clone https://github.com/karacocukk/neoforum.git
 cd neoforum
-cargo run --release
+cargo run
 ```
 
-Open **http://127.0.0.1:8080** in your browser. On first launch, `neo_forum.db` is automatically created and populated with sample discussions so you can explore right away.
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). On the first launch, NeoForum sends visitors to `/install`. Choose the interface language, enter the forum name, and create the initial administrator account. Then sign in at `/admin` to create forum sections before posting.
 
-## Tech Stack
+The current development server binds to `127.0.0.1:8080`, and the SQLite database is created as `neo_forum.db` in the working directory. Bind address and database path are not configurable yet. When serving over HTTPS, set `NEOFORUM_COOKIE_SECURE=1` so session cookies include the `Secure` attribute.
 
-| Layer | Crate / Tool |
+## Security and current limitations
+
+Passwords are hashed with Argon2. Sessions are stored server-side, use random tokens, expire, and are sent in `HttpOnly` cookies with `SameSite=Strict`. Authenticated forum and administration actions use CSRF tokens.
+
+The project still needs production hardening. In particular, secure cookie configuration is opt-in, login and registration do not yet use CSRF tokens, and rate limiting, email verification, password recovery, moderator permissions, moderation tools, security headers, backups, and upgrade procedures are not complete. Do not use this prototype as a production forum without reviewing and addressing these gaps.
+
+## Screenshots
+
+![Latest discussions](docs/trending.png)
+
+![Discussion thread](docs/thread.png)
+
+## Technology
+
+| Area | Technology |
 | --- | --- |
-| HTTP & Routing | `axum 0.8`, `tokio`, `tower-http` (gzip compression, static files) |
-| Templating | `askama 0.12` (compile-time checked HTML templates) |
-| Database & Search | `rusqlite 0.32` (bundled SQLite, WAL mode, FTS5 BM25 search) |
-| Markdown & Safety | `pulldown-cmark 0.12` + `ammonia 4` HTML sanitizer |
-| Interactivity | `HTMX 2` + ~100 lines of vanilla JS |
+| HTTP server | Axum, Tokio, Tower HTTP |
+| HTML rendering | Askama server-side templates |
+| Storage and search | SQLite with WAL and FTS5, through rusqlite |
+| Markdown | pulldown-cmark with ammonia sanitization |
+| Browser interactions | HTMX and small amounts of JavaScript |
+| Locales | JSON resources embedded into the binary with serde |
 
-## Project Structure
+The application is a single Rust package and builds as a single server binary. It does not require a separate PostgreSQL, Redis, or JavaScript build service for the current feature set.
+
+## Project layout
 
 ```text
 src/
-  main.rs       # Axum router, canonical 308 redirects, HTMX handlers
-  db.rs         # SQLite schema, WAL/FTS5 setup, queries, seed data
-  models.rs     # Domain structs and URL helpers
-  markdown.rs   # GFM rendering, ammonia sanitization, quote formatting
-templates/
-  layout.html   # 3-tier header, sub-nav, live search, theme/width toggles
-  trending.html # Tabbed thread list with category filter popover
-  forums.html   # Classic forum directory
-  thread.html   # Thread detail, reaction sorting, quick reply
-  partials/     # HTMX fragments (post card, reactions, hover preview, search)
-static/
-  app.css       # Editorial light/dark stylesheet
+  main.rs              # Application startup and Axum routes
+  db.rs                # SQLite schema, migrations, queries, and persistence
+  i18n.rs              # Locale loading and localized date/count formatting
+  markdown.rs          # Markdown rendering and sanitization
+  models.rs            # Shared forum data structures
+  web/
+    context.rs          # Shared state, sessions, and response helpers
+    forum.rs            # Forum, category, thread, and feed pages
+    actions.rs          # Posting, reactions, search, and HTMX handlers
+    admin.rs            # Installer, accounts, and administration
+    forms.rs            # HTTP query and form types
+    templates.rs        # Askama view models
+locales/
+  en.json               # English interface text
+  tr.json               # Turkish interface text
+templates/              # Askama HTML templates and HTMX partials
+static/                 # CSS and the default NeoForum icon
+docs/
+  PROJECT_STRUCTURE.md  # Module boundaries and contribution notes
+  ROADMAP.md            # Product and engineering roadmap
 ```
 
-## Roadmap
+For new interface copy, add the same key to both locale files and use `UiText` in the template or handler. Locale resources are embedded at build time, so rebuild and restart NeoForum after changing them. See [Project structure and contribution notes](docs/PROJECT_STRUCTURE.md).
 
-- [ ] Real user accounts & authentication (Argon2id password hashing, HttpOnly sessions, CSRF protection)
-- [ ] Moderation tools (Admin/Mod roles, lock/pin/move/delete threads, report queue)
-- [ ] Pagination (`/threads/{slug}.{id}/page-2`)
-- [ ] Dynamic `sitemap.xml`, RSS feeds, and `DiscussionForumPosting` JSON-LD
-- [ ] Image attachments with automatic WebP resizing
-- [ ] CLI flags & environment config (`--bind`, `--db`, optional seed toggle)
+## Development
+
+```bash
+cargo fmt --all
+cargo check --offline
+git diff --check
+```
+
+The server currently uses a fixed local bind address and database filename. Configuration, email delivery, automated migration/import, and production deployment workflows are planned work; see the [roadmap](docs/ROADMAP.md).
+
+## Contributing
+
+Issues and pull requests are welcome. Keep changes focused, preserve the separation between handlers, database access, templates, and locale resources, and update the documentation when behavior changes. For translation changes, keep both locale files in sync.
 
 ## About
 
@@ -81,4 +102,4 @@ NeoForum is a side project by [karacocukk](https://github.com/karacocukk), who a
 
 ## License
 
-MIT License. See [LICENSE](LICENSE) for details.
+NeoForum is released under the MIT License. See [LICENSE](LICENSE).

@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ ui.sign_in }} · {{ site_name }}{% endblock %}
+
+{% block content %}
+<div class="admin-access-wrap">
+  <section class="admin-card">
+    <p class="eyebrow">{% if mode == "register" %}{{ ui.join_community }}{% else %}{{ ui.sign_in }}{% endif %}</p>
+    <h1>{% if mode == "register" %}{{ ui.create_account }}{% else %}{{ ui.sign_in }}{% endif %}</h1>
+    <p class="admin-intro">{% if mode == "register" %}{{ ui.register_intro }}{% else %}{{ ui.login_intro }}{% endif %}</p>
+    {% if mode == "register" %}
+    <form method="post" action="/register" class="admin-form">
+      <label for="username">{{ ui.username }}</label>
+      <input id="username" name="username" minlength="3" maxlength="32" autocomplete="username" required />
+      <label for="email">{{ ui.email }}</label>
+      <input id="email" name="email" type="email" maxlength="254" autocomplete="email" required />
+      <label for="password">{{ ui.password }} <span class="field-optional">{{ ui.password_minimum }}</span></label>
+      <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required />
+      <label for="password_confirm">{{ ui.confirm_password }}</label>
+      <input id="password_confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" required />
+      <button class="btn-mr-primary" type="submit">{{ ui.create_account }}</button>
+    </form>
+    <p class="admin-intro">{{ ui.already_registered }} <a href="/login">{{ ui.sign_in }}</a>.</p>
+    {% else %}
+    <form method="post" action="/login" class="admin-form">
+      <label for="login">{{ ui.username_or_email }}</label>
+      <input id="login" name="login" autocomplete="username" required />
+      <label for="password">{{ ui.password }}</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <button class="btn-mr-primary" type="submit">{{ ui.sign_in }}</button>
+    </form>
+    <p class="admin-intro">{{ ui.new_to_forum }} <a href="/register">{{ ui.create_account }}</a>.</p>
+    {% endif %}
+    <a class="admin-back-link" href="/">{{ ui.back_to_forum }}</a>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="{{ ui.locale }}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#101d32" />
+  <title>{{ ui.installer_document_title }} {{ site_name }} · NeoForum</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body class="installer-page">
+  <main class="installer-shell">
+    <section class="installer-story" aria-label="NeoForum setup">
+      <a href="/install?lang={{ language }}" class="installer-brand" aria-label="NeoForum">
+        <img class="installer-logo" src="/static/neoforum-icon.png" alt="" />
+        <span>NeoForum</span>
+      </a>
+
+      <div class="installer-story-copy">
+        <p class="installer-kicker"><span class="installer-status-dot"></span> {{ ui.first_run }}</p>
+        <h1>{{ ui.installer_story_line1 }}<br />{{ ui.installer_story_line2 }}</h1>
+        <p class="installer-story-text">{{ ui.installer_story_text }}</p>
+      </div>
+
+      <div class="installer-orbit" aria-hidden="true">
+        <div class="orbit-ring orbit-ring-outer"></div>
+        <div class="orbit-ring orbit-ring-inner"></div>
+        <img class="orbit-core" src="/static/neoforum-icon.png?v=2" alt="" />
+        <i class="orbit-node orbit-node-one"></i><i class="orbit-node orbit-node-two"></i><i class="orbit-node orbit-node-three"></i>
+      </div>
+
+      <p class="installer-side-note"><span>01</span> {{ ui.installer_side_note }}</p>
+    </section>
+
+    <section class="installer-form-side">
+      <div class="installer-form-wrap">
+        <div class="installer-mobile-brand">
+          <img class="installer-logo" src="/static/neoforum-icon.png" alt="" />
+          <span>NeoForum</span>
+        </div>
+        <div class="installer-heading">
+          <div class="installer-heading-top">
+            <div>
+              <p class="installer-step-label">{{ ui.setup_kicker }}</p>
+              <h2>{{ ui.setup_title }}</h2>
+              <p>{{ ui.setup_intro }}</p>
+            </div>
+            <div class="installer-language">
+              <span>{{ ui.language }}</span>
+              <details class="installer-language-menu">
+                <summary>{% if language == "en" %}English{% else %}Türkçe{% endif %}</summary>
+                <nav class="installer-language-options" aria-label="{{ ui.language }}">
+                  <a href="/install?lang=en" {% if language == "en" %}aria-current="page"{% endif %}>English</a>
+                  <a href="/install?lang=tr" {% if language == "tr" %}aria-current="page"{% endif %}>Türkçe</a>
+                </nav>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <form id="installer-form" method="post" action="/install" class="installer-form">
+          <fieldset class="installer-fieldset">
+            <legend><span>1</span> {{ ui.forum_identity }}</legend>
+            <label for="forum_name">{{ ui.forum_name }}</label>
+            <input id="forum_name" name="forum_name" minlength="2" maxlength="60" value="{{ site_name }}" autocomplete="organization" required />
+            <label for="forum_logo_url">{{ ui.logo_image }} <span>{{ ui.optional }}</span></label>
+            <input id="forum_logo_url" name="forum_logo_url" maxlength="500" placeholder="{{ ui.logo_placeholder }}" />
+            <small>{{ ui.logo_help }}</small>
+          </fieldset>
+
+          <fieldset class="installer-fieldset installer-owner-fields">
+            <legend><span>2</span> {{ ui.forum_owner }}</legend>
+            <div class="installer-input-grid">
+              <div class="installer-input-group">
+                <label for="username">{{ ui.username }}</label>
+                <input id="username" name="username" minlength="3" maxlength="32" autocomplete="username" placeholder="{{ ui.username_placeholder }}" required />
+              </div>
+              <div class="installer-input-group">
+                <label for="email">{{ ui.email }}</label>
+                <input id="email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="{{ ui.email_placeholder }}" required />
+              </div>
+              <div class="installer-input-group">
+                <label for="password">{{ ui.password }} <span>{{ ui.password_minimum }}</span></label>
+                <input id="password" name="password" type="password" minlength="12" autocomplete="new-password" placeholder="{{ ui.password_placeholder }}" required />
+              </div>
+              <div class="installer-input-group">
+                <label for="password_confirm">{{ ui.confirm_password }}</label>
+                <input id="password_confirm" name="password_confirm" type="password" minlength="12" autocomplete="new-password" placeholder="{{ ui.password_confirm_placeholder }}" required />
+              </div>
+            </div>
+          </fieldset>
+
+          <button class="installer-submit" type="submit">{{ ui.submit_setup }} <span aria-hidden="true">→</span></button>
+          <p class="installer-submit-note"><span aria-hidden="true">⌑</span> {{ ui.local_data }}</p>
+        </form>
+      </div>
+
+      <footer class="installer-footer"><span>NEOFORUM</span><span>{{ ui.open_source }} · {{ ui.self_hosted }}</span></footer>
+    </section>
+  </main>
+  <script src="/static/installer.js" defer></script>
+</body>
+</html>

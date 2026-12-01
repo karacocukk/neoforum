@@ -1,0 +1,189 @@
+# NeoForum Roadmap
+
+NeoForum aims to be a free, self-hosted forum engine that gives communities a fast, dependable, and extensible place for discussion.
+
+This roadmap is a direction, not a promise that every item belongs in the core. The core should provide a secure, reliable forum foundation. Community-specific features can be delivered as extensions once the extension API is stable.
+
+## Product principles
+
+- Free and self-hostable, with a straightforward installation and upgrade path.
+- Fast, readable, information-dense pages that work well on mobile and desktop.
+- Safe defaults for authentication, permissions, user content, and administration.
+- Reliable backups, upgrades, and data portability before production use.
+- A small, stable core with documented extension points.
+- Migration tools that make moving an existing community practical.
+
+## Phase 0 — Prototype foundation
+
+Current work includes server-rendered pages, categories, threads, replies, quoting, reactions, SQLite FTS5 search, canonical URLs, and a first-run installer. Fresh installations start with no seeded users, forums, or discussions.
+
+- [x] Establish a single-binary Rust/Axum/Askama/SQLite prototype.
+- [x] Implement initial thread, reply, category, reaction, and search flows.
+- [x] Publish the repository and invite community feedback and pull requests.
+- [x] Document current limitations, intended product scope, and project structure.
+- [x] Remove bundled demo discussions and hardcoded example identities from runtime; add a first-run installer for forum identity and the initial administrator.
+- [x] Add basic administrator-managed forum/category creation so a fresh installation can be configured with real data.
+- [x] Add English and Turkish interface localization, selectable during setup and changeable in the admin panel.
+- [x] Add member registration, login, logout, and authenticated topic/reply posting.
+- [ ] Replace silent database-error fallbacks on user-facing pages with observable, useful error handling.
+- [ ] Add configuration for bind address, database path, and seed behavior.
+
+## Phase 1 — Secure, usable first real forum
+
+### Accounts and identity
+
+- [x] Registration, login, and logout; email verification remains to be added.
+- [x] Secure password storage using Argon2.
+- [ ] One-time, expiring password-reset tokens.
+- [ ] User profiles, avatar, signature, join date, and clear username-change rules.
+- [ ] Account deletion and user-data export considerations.
+
+### Sessions and web security
+
+- [x] Server-managed sessions with random identifiers, server-side expiry, and logout revocation.
+- [ ] Revoke old sessions after login and rotate sessions after privilege changes.
+- [ ] Secure cookie defaults: `Secure`, `HttpOnly`, and an appropriate `SameSite` policy.
+- [ ] HTTPS deployment guidance and trusted reverse-proxy configuration.
+- [ ] Complete CSRF coverage for login/registration and audit all state-changing browser requests; protected forum and administration actions already check tokens.
+- [x] Add baseline server-side authorization checks for discussion posting and administration; a centralized permissions model remains to be designed.
+- [ ] Safe Markdown rendering and sanitization; define safe link and embed behavior.
+- [ ] Input validation and size limits for forms, search, URLs, and request bodies.
+- [ ] Rate limits for login, registration, search, posting, and reactions.
+- [ ] Security headers, safe error responses, and secret/configuration handling.
+- [ ] Publish `SECURITY.md` with a vulnerability reporting process.
+- [ ] Use OWASP ASVS as a security review checklist and track applicable requirements.
+
+### Roles, permissions, and moderation
+
+- [ ] User groups and roles for administrators, moderators, members, and guests.
+- [ ] A centralized permission model for reading, posting, editing, deleting, and administration.
+- [ ] Category-level visibility and posting permissions.
+- [ ] Permission checks in handlers/services, never only in templates or client code.
+- [ ] Report queue and moderation actions: hide, review, remove, restore.
+- [ ] Lock, pin, move, merge, split, and restore threads/posts.
+- [ ] Warnings, temporary restrictions, muting, and bans.
+- [ ] Audit log for privileged and moderation actions.
+- [ ] Basic anti-spam controls, including configurable restrictions for new accounts.
+
+### Daily forum use
+
+- [ ] Pagination or load-more behavior for thread lists and long discussions.
+- [ ] Direct links to posts and a way to jump to a requested post.
+- [ ] Following, bookmarks, drafts, unread state, and notification preferences.
+- [ ] Email notifications with configurable delivery settings.
+- [ ] Responsive mobile layout, keyboard accessibility, and usable empty/error states.
+- [ ] Add more forum-wide locales and timezone-aware date display.
+- [ ] Clear list views for latest, new, unanswered, popular, and followed content.
+
+## Phase 2 — Production readiness and migration
+
+### Installation and operations
+
+- [x] First-run setup for the initial administrator and basic forum identity settings (name and logo URL).
+- [ ] Production configuration for bind address, database path, data directory, email, and seed mode.
+- [ ] CLI commands for setup, maintenance, backup, restore, and diagnostics.
+- [ ] Linux service/deployment guide, reverse proxy guide, logging, and health check.
+- [ ] Versioned database schema and documented, repeatable migrations.
+- [ ] Upgrade and rollback guidance; take/verify a backup before schema changes.
+- [ ] Backup and restore of both database and uploaded files.
+- [ ] Document SQLite/WAL operational characteristics and single-server deployment limits.
+- [ ] Verify restore procedures on a clean installation.
+
+### Community importer and cutover
+
+- [ ] Inventory the source community's users, groups, categories, discussions, posts, timestamps, avatars, and attachments.
+- [ ] Define an import mapping and preserve source IDs or maintain a source-to-NeoForum ID map.
+- [ ] Import users, groups, categories, discussions, posts, timestamps, and supported media.
+- [ ] Produce an import summary and actionable error report.
+- [ ] Make imports safe to rerun or resume without creating duplicates.
+- [ ] Preserve old links where practical and generate redirects for legacy URLs.
+- [ ] Compare counts and spot-check content, authorship, timestamps, links, and media after import.
+- [ ] Test on a staging copy before touching the live forum.
+- [ ] Document final sync, maintenance window, DNS/cutover, and rollback steps.
+
+## Phase 3 — Stable 1.0 and extension developer foundation
+
+### Stable platform contracts
+
+- [ ] Stabilize the core data model and migration policy.
+- [ ] Document a versioned API for integrations and external clients.
+- [ ] Define compatibility guarantees and supported upgrade paths.
+- [ ] Add contribution guidance, review expectations, and issue templates.
+- [ ] Publish supported-version and security-update policies.
+
+### Extension API
+
+- [ ] Define a versioned extension manifest: ID, version, compatibility, dependencies, and declared capabilities.
+- [ ] Provide documented extension points for routes, events, pages, menus, settings, permissions, and commands.
+- [ ] Namespace extension routes, settings, database objects, and logs.
+- [ ] Provide versioned extension migrations and clear enable/disable/uninstall behavior.
+- [ ] Support dependency and compatibility checks before activation or update.
+- [ ] Provide an example extension and a developer guide.
+- [ ] Specify extension failure reporting and recovery behavior.
+- [ ] Treat extensions as trusted code at first; clearly explain that installed code can affect the forum process and data.
+- [ ] Do not enable one-click installation of arbitrary packages until package provenance, integrity, permissions, and recovery are designed.
+- [ ] Evaluate stronger isolation, such as WASM or separate processes, only when concrete extension needs justify the added complexity.
+
+## Phase 4 — Community extensions and ecosystem
+
+- [ ] Start with a community-maintained extension catalog containing source, publisher, version, compatibility, and install instructions.
+- [ ] Define extension review and reporting processes; do not imply that catalog listing guarantees safety.
+- [ ] Add extension installation/update UI only after compatibility and integrity checks are in place.
+- [ ] Consider package signing/checksums and verified publisher identity.
+- [ ] Encourage optional features to live outside core when they are not required for secure forum operation.
+
+Potential extensions:
+
+- [ ] SSO/OAuth identity providers.
+- [ ] Rich editor, mentions, emoji, and additional embed providers.
+- [ ] Polls, badges, reputation, and other community-specific gamification.
+- [ ] Wiki/knowledge base and blog features.
+- [ ] Custom profile fields.
+- [ ] Alternative search providers and advanced search.
+- [ ] SEO controls, structured data, and sitemap options.
+- [ ] S3-compatible media storage, CDN integration, and image processing.
+- [ ] Webhooks, bots, and Discord/Matrix integrations.
+- [ ] Themes and presentation packages.
+- [ ] Membership/payment integrations where a community needs them.
+
+## Phase 5 — Official NeoForum community
+
+- [ ] Launch the official NeoForum support forum when account security, permissions, moderation, backups, and upgrades are ready for real users.
+- [ ] Use it to support installations, collect feedback, publish release notes, and coordinate contributions.
+- [ ] Run NeoForum itself on NeoForum and document the deployment and operational lessons.
+- [ ] Keep the official community useful as a live reference installation without making it the only support channel.
+
+## Core-versus-extension boundary
+
+Core responsibilities:
+
+- Accounts, sessions, authorization, groups, and permissions.
+- Categories, discussions, posts, canonical URLs, and essential navigation.
+- Safe content rendering, moderation primitives, and auditability.
+- Configuration, migrations, backups/restores, and upgrade safety.
+- API and stable extension contracts.
+
+Good extension candidates:
+
+- Optional integrations, themes, specialized content types, alternative providers, and community-specific workflows.
+
+## Release readiness checklist
+
+- [ ] A fresh installation can be completed from documented instructions.
+- [ ] An administrator can configure the forum without editing source code.
+- [ ] Account, permission, moderation, and recovery paths work end to end.
+- [ ] Backup and restore have been exercised, including uploaded files.
+- [ ] Migration has been exercised on a representative forum copy and has a rollback plan.
+- [ ] Errors are visible in logs and actionable without exposing secrets to users.
+- [ ] Security review covers applicable OWASP ASVS requirements.
+- [ ] Upgrade compatibility and supported versions are documented.
+- [ ] The official support forum can be moderated and recovered if something goes wrong.
+
+## Security references
+
+- [OWASP Application Security Verification Standard (ASVS)](https://asvs.owasp.org/)
+- [OWASP Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
+- [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- [OWASP File Upload Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)
+
+This roadmap is based on the project direction and prototype status as of December 2026. Revisit priorities as real installations and contributor feedback reveal what communities need most.

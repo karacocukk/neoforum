@@ -2,13 +2,13 @@
   <div class="preview-meta">
     <span>{{ preview.category_name }}</span>
     <span>&middot;</span>
-    <span>Started by {{ preview.author_name }}</span>
+    <span>{{ ui.started_by }} {{ preview.author_name }}</span>
   </div>
   <div class="preview-title">{{ preview.title }}</div>
   <p class="preview-snippet">{{ preview.snippet }}</p>
   <div class="preview-foot">
-    <span>{{ preview.reply_count }} replies</span>
+    <span>{{ preview.reply_count }} {{ ui.reply_count }}</span>
     <span>&middot;</span>
-    <span>{{ preview.view_count }} views</span>
+    <span>{{ preview.view_count }} {{ ui.view_count }}</span>
   </div>
 </div>

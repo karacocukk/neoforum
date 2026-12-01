@@ -1,7 +1,15 @@
+use argon2::{
+    password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
+    Argon2,
+};
 use chrono::{DateTime, Duration, Utc};
+use rand::{distr::Alphanumeric, RngExt};
 use rusqlite::{params, Connection, Result};
 use std::sync::{Arc, Mutex};
 
+use crate::i18n::{
+    format_exact_date, format_joined_date, format_reaction_count, format_relative_time, UiText,
+};
 use crate::markdown::{plain_snippet, render_safe_markdown, slugify};
 use crate::models::{
     Category, ForumStats, PostView, ReactionCount, SearchHit, ThreadDetail, ThreadPreview,
@@ -27,7 +35,6 @@ impl Db {
             conn: Arc::new(Mutex::new(conn)),
         };
         db.init_schema()?;
-        db.seed_if_empty()?;
         Ok(db)
     }
 
@@ -38,6 +45,9 @@ impl Db {
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT NOT NULL UNIQUE,
+                email TEXT UNIQUE COLLATE NOCASE,
+                password_hash TEXT,
+                is_admin INTEGER NOT NULL DEFAULT 0,
                 initials TEXT NOT NULL,
                 avatar_color TEXT NOT NULL,
                 role_label TEXT NOT NULL DEFAULT 'Member',
@@ -101,505 +111,250 @@ impl Db {
             CREATE INDEX IF NOT EXISTS idx_threads_cat ON threads(category_id);
             CREATE INDEX IF NOT EXISTS idx_threads_last_post ON threads(last_post_at DESC);
             CREATE INDEX IF NOT EXISTS idx_posts_thread ON posts(thread_id, post_number);
+
+            CREATE TABLE IF NOT EXISTS forum_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS forum_admins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER REFERENCES users(id),
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS admin_sessions (
+                token TEXT PRIMARY KEY,
+                admin_id INTEGER NOT NULL REFERENCES forum_admins(id) ON DELETE CASCADE,
+                csrf_token TEXT NOT NULL DEFAULT '',
+                expires_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS user_sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                csrf_token TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+
+            INSERT OR IGNORE INTO forum_settings (key, value) VALUES
+                ('forum_name', 'NeoForum'), ('forum_logo_url', ''), ('forum_language', 'en');
             ",
         )?;
+        let _ = conn.execute(
+            "ALTER TABLE admin_sessions ADD COLUMN csrf_token TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE forum_admins ADD COLUMN user_id INTEGER REFERENCES users(id)",
+            [],
+        );
         // Lightweight migration for existing DB files without signature column
         let _ = conn.execute("ALTER TABLE users ADD COLUMN signature TEXT", []);
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN email TEXT", []);
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT", []);
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = conn.execute(
+            "UPDATE users SET is_admin = 1, password_hash = (SELECT password_hash FROM forum_admins WHERE user_id = users.id) WHERE id IN (SELECT user_id FROM forum_admins WHERE user_id IS NOT NULL)",
+            [],
+        );
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_single_forum_admin ON users(is_admin) WHERE is_admin = 1", [])?;
         Ok(())
     }
 
-    fn seed_if_empty(&self) -> Result<()> {
-        let count: i64 = {
-            let conn = self.conn.lock().unwrap();
-            conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?
-        };
-        if count > 0 {
-            return Ok(());
-        }
-
+    pub fn forum_settings(&self) -> Result<(String, String)> {
         let conn = self.conn.lock().unwrap();
-        let now = Utc::now();
-
-        let users = [
-            (
-                "karacocukk",
-                "VK",
-                "#2d5a8c",
-                "Contributor",
-                Some("14\" M6 MacBook Pro · macOS Golden Gate 27.2 · Building native Mac tools"),
-                142,
-                520,
-            ),
-            (
-                "rust_async_fan",
-                "RA",
-                "#8c4a2d",
-                "Systems Regular",
-                Some("M4 Pro Mac mini 48GB · Rust 1.100 · Arch Linux on ThinkPad X1"),
-                89,
-                410,
-            ),
-            (
-                "apple_silicon_guy",
-                "AS",
-                "#2c6e63",
-                "68040 Regular",
-                Some("M6 Pro 24GB/1TB · M5 Air 13\" · Studio Display · iPhone 18 Pro"),
-                114,
-                740,
-            ),
-            (
-                "synth_coder",
-                "SC",
-                "#5b4b8a",
-                "Member",
-                Some("M5 Max Mac Studio · Dual 27\" 5K · Neovim & Zed"),
-                67,
-                280,
-            ),
-            (
-                "oblec",
-                "OB",
-                "#475569",
-                "Senior Member",
-                Some("16\" M5 Pro · 36GB RAM · 2TB SSD · macOS 27.2"),
-                93,
-                910,
-            ),
-            (
-                "prompt_crafter",
-                "PC",
-                "#7c3f58",
-                "Member",
-                None,
-                51,
-                190,
-            ),
-            (
-                "mac_switcher",
-                "MS",
-                "#4b6584",
-                "New Member",
-                Some("First Mac: 13\" M5 MacBook Air 16GB/512GB"),
-                6,
-                14,
-            ),
-        ];
-
-        for (uname, init, color, role, sig, pcount, days_ago) in users {
-            conn.execute(
-                "INSERT INTO users (username, initials, avatar_color, role_label, signature, post_count, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    uname,
-                    init,
-                    color,
-                    role,
-                    sig,
-                    pcount,
-                    (now - Duration::days(days_ago)).to_rfc3339()
-                ],
-            )?;
-        }
-
-        let categories = [
-            (
-                "Apple Silicon & Macs",
-                "apple-silicon",
-                "M5 MacBook Air, M6 MacBook Pro, MacBook Neo, benchmarks, and buying advice.",
-                "laptop",
-                "#1d5fa7",
-                1,
-            ),
-            (
-                "macOS Golden Gate (27)",
-                "macos-27",
-                "Beta releases, window management, external display issues, and system tweaks.",
-                "os",
-                "#2c6e63",
-                2,
-            ),
-            (
-                "Rust & Systems Dev",
-                "rust-systems",
-                "Axum, SQLite FTS5, async runtimes, Swift/Rust FFI, and low-overhead web backends.",
-                "code",
-                "#9a4e1c",
-                3,
-            ),
-            (
-                "AI, Agents & Local LLMs",
-                "ai-llms",
-                "Gemini 4, GPT-6.1 API migrations, local Apple Silicon inference, and coding workflows.",
-                "ai",
-                "#5b4b8a",
-                4,
-            ),
-            (
-                "Mac Apps & Showcases",
-                "mac-apps",
-                "Indie native Swift software, developer releases, desk setups, and daily utilities.",
-                "apps",
-                "#336644",
-                5,
-            ),
-        ];
-        for (name, slug, desc, icon, color, order) in categories {
-            conn.execute(
-                "INSERT INTO categories (name, slug, description, icon, accent_color, sort_order)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![name, slug, desc, icon, color, order],
-            )?;
-        }
-
-        let insert_thread = |cat_id: i64,
-                             author_id: i64,
-                             title: &str,
-                             prefix: Option<&str>,
-                             prefix_color: &str,
-                             views: i64,
-                             hours_ago: i64,
-                             is_pinned: bool,
-                             is_wiki: bool,
-                             posts: Vec<(i64, &str, i64, i64, i64)>|
-         -> Result<()> {
-            let created = now - Duration::hours(hours_ago);
-            let slug = slugify(title);
-            let reply_count = (posts.len() as i64).saturating_sub(1);
-            let total_reactions: i64 = posts.iter().map(|p| p.2 + p.3 + p.4).sum();
-            let last_poster_id = posts.last().map(|p| p.0).unwrap_or(author_id);
-            let last_post_at = if reply_count > 0 {
-                now - Duration::minutes((hours_ago * 7).min(180))
-            } else {
-                created
-            };
-
-            conn.execute(
-                "INSERT INTO threads (
-                    category_id, author_id, title, slug, prefix, prefix_color,
-                    view_count, reply_count, reaction_count, is_pinned, is_wiki,
-                    created_at, last_post_at, last_poster_id
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-                params![
-                    cat_id,
-                    author_id,
-                    title,
-                    slug,
-                    prefix,
-                    prefix_color,
-                    views,
-                    reply_count,
-                    total_reactions,
-                    if is_pinned { 1 } else { 0 },
-                    if is_wiki { 1 } else { 0 },
-                    created.to_rfc3339(),
-                    last_post_at.to_rfc3339(),
-                    last_poster_id
-                ],
-            )?;
-            let thread_id = conn.last_insert_rowid();
-            let mut combined_body = String::new();
-
-            for (idx, (uid, md, likes, loves, insightful)) in posts.iter().enumerate() {
-                let p_num = (idx + 1) as i64;
-                let p_time = if idx == 0 {
-                    created
-                } else {
-                    created + Duration::minutes((idx as i64) * 24)
-                };
-                let safe_html = render_safe_markdown(md);
-                conn.execute(
-                    "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                    params![thread_id, uid, p_num, md, safe_html, p_time.to_rfc3339()],
-                )?;
-                let post_id = conn.last_insert_rowid();
-                for (kind, cnt) in [("like", *likes), ("love", *loves), ("insight", *insightful)] {
-                    if cnt > 0 {
-                        conn.execute(
-                            "INSERT INTO post_reactions (post_id, kind, count) VALUES (?1, ?2, ?3)",
-                            params![post_id, kind, cnt],
-                        )?;
-                    }
-                }
-                combined_body.push_str(md);
-                combined_body.push('\n');
-            }
-
-            conn.execute(
-                "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
-                params![thread_id, title, combined_body],
-            )?;
-            Ok(())
-        };
-
-        // 1. Pinned Architecture Thread
-        insert_thread(
-            3,
-            1,
-            "Building a Classic High-Density Forum Engine from Scratch in Rust (Axum + Askama + SQLite)",
-            Some("Rust"),
-            "#9a4e1c",
-            1240,
-            5,
-            true,
-            true,
-            vec![
-                (
-                    1,
-                    "Started building this forum engine as a clean-room experiment in pure **Rust** to see how fast a traditional, readable, high-density community site can feel without megabytes of frontend JavaScript.\n\nCurrent stack:\n- **Axum 0.8** for routing and middleware\n- **Askama** for compile-time checked server-side HTML templates\n- **SQLite (WAL + FTS5)** compiled directly into the binary for instant full-text search\n- **HTMX** strictly for progressive touches (hover previews, reactions, quick replies)\n\nTry hovering any thread title on Trending, clicking **Sort by reaction score** above, or hitting **Quote** on a post below.",
-                    18,
-                    7,
-                    9,
-                ),
-                (
-                    2,
-                    "> **karacocukk said:**\n> Started building this forum engine as a clean-room experiment in pure Rust to see how fast a traditional, readable, high-density community site can feel.\n\nSub-millisecond HTML renders with ~15 MB RAM usage feels refreshing after dealing with 800 KB DOM payloads on legacy PHP forums.\n\n```rust\nlet score = (replies * 2.5 + reactions * 1.8 + views * 0.04)\n    / (age_hours + 2.0).powf(1.45);\n```\n\nOnce you get used to compile-time Askama templates plus SQLite WAL, going back to heavy SPA hydration feels noticeably sluggish.",
-                    11,
-                    4,
-                    6,
-                ),
-                (
-                    4,
-                    "Surfacing unanswered threads inline inside the Trending list is genuinely one of the best forum UX patterns around. Most boards hide zero-reply questions on page 3 where nobody ever sees them.",
-                    7,
-                    2,
-                    3,
-                ),
-            ],
+        let name = conn.query_row(
+            "SELECT value FROM forum_settings WHERE key = 'forum_name'",
+            [],
+            |r| r.get(0),
         )?;
-
-        // 2. MacBook Neo RAM Thread
-        insert_thread(
-            1,
-            3,
-            "I RAM-Tested My $599 Cyber Monday MacBook Neo (8GB vs 16GB M5 Air Real Swap Data)",
-            Some("MacBook Neo"),
-            "#1d5fa7",
-            892,
-            3,
-            false,
-            false,
-            vec![
-                (
-                    3,
-                    "Picked up the **$599 MacBook Neo** over the weekend specifically to measure how 8GB of unified memory holds up under **macOS Golden Gate 27.2.1**.\n\n| Workload | Memory Pressure | Swap Used | Feel |\n| :--- | :--- | :---: | :--- |\n| Safari (15 tabs) + Mail + Notes | Green | 0.2 GB | Instant |\n| Chrome (20 tabs) + Slack + Spotify | Yellow | 3.8 GB | Occasional stutter |\n| Xcode + Docker + VS Code | Red | 7.4 GB | Unusable for daily dev |\n\nWith lightweight native Swift apps and Safari, $599 is surprisingly snappy. Stack Electron wrappers and 8GB hits swap fast.",
-                    24,
-                    8,
-                    11,
-                ),
-                (
-                    5,
-                    "> **apple_silicon_guy said:**\n> With lightweight native Swift apps and Safari, $599 is surprisingly snappy. Stack Electron wrappers and 8GB hits swap fast.\n\nMoving Slack and Discord to Safari Web Apps alone saved me ~1.4 GB of RAM on my travel laptop. Native utilities make an 8GB Mac feel completely different.",
-                    13,
-                    5,
-                    4,
-                ),
-                (
-                    2,
-                    "For anyone compiling Rust or running containers, stepping up to the **$999 M5 MacBook Air (16GB/512GB)** is worth every dollar. `cargo build --release` with LTO will chew through 8GB in ten seconds.",
-                    9,
-                    2,
-                    6,
-                ),
-            ],
+        let logo = conn.query_row(
+            "SELECT value FROM forum_settings WHERE key = 'forum_logo_url'",
+            [],
+            |r| r.get(0),
         )?;
+        Ok((name, logo))
+    }
 
-        // 3. OpenAI Migration Thread
-        insert_thread(
-            4,
-            6,
-            "OpenAI GPT-5 & o3 API Shutdown Dec 11: Live Migration Benchmarks on GPT-6.1 Sol & Terra",
-            Some("AI & API"),
-            "#5b4b8a",
-            640,
-            4,
-            false,
-            true,
-            vec![
-                (
-                    6,
-                    "Quick migration sheet for everyone auditing repos before **December 11, 2026** when `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, and `o3` stop responding:\n\n- `gpt-5` / `o3` -> **`gpt-6.1-sol`**\n- `gpt-5-mini` -> **`gpt-6.1-terra`**\n- `gpt-5-nano` -> **`gpt-6-luna`**\n- `gpt-5-pro` / `o3-pro` -> Responses API with `\"reasoning\": {\"mode\": \"pro\"}`\n\nWe measured ~18% lower p95 latency on `gpt-6.1-terra` in structured JSON extraction pipelines.",
-                    16,
-                    5,
-                    9,
-                ),
-                (
-                    4,
-                    "Good reminder to check CI secrets and background cron jobs too. Found two forgotten billing scripts still pinned to `gpt-5-mini-2025-08-07`.",
-                    8,
-                    1,
-                    3,
-                ),
-            ],
+    pub fn save_forum_settings(&self, name: &str, logo_url: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE forum_settings SET value = ?1 WHERE key = 'forum_name'",
+            params![name.trim()],
         )?;
-
-        // 4. Developer Showcase Thread
-        insert_thread(
-            5,
-            1,
-            "[Developer] NeoTiler v2.4.3: Native Swift Window Manager with Live Dock Previews & Snap Zones",
-            Some("Developer"),
-            "#336644",
-            518,
-            6,
-            false,
-            false,
-            vec![
-                (
-                    1,
-                    "Just shipped **NeoTiler v2.4.3** for macOS 13 through macOS 27 Golden Gate.\n\nBuilt in pure Swift/AppKit (~25 MB universal binary, no Electron, no telemetry) for anyone missing Windows taskbar hover previews, custom multi-monitor snap zones, and visual Cmd+Tab window switching on Apple Silicon.\n\n- Live Dock window previews on hover\n- Custom magnetic snap zones and saved workspaces\n- Classic SizeUp multi-display shortcuts (`Ctrl+Opt+Cmd+Arrows`) out of the box\n- Permanent offline license verification added in v2.4.3",
-                    21,
-                    9,
-                    5,
-                ),
-                (
-                    3,
-                    "The SizeUp multi-display shortcut mapping saved years of muscle memory on my dual Studio Display desk. Zero flicker moving windows across monitors.",
-                    10,
-                    3,
-                    2,
-                ),
-            ],
+        conn.execute(
+            "UPDATE forum_settings SET value = ?1 WHERE key = 'forum_logo_url'",
+            params![logo_url.trim()],
         )?;
-
-        // 5. UNANSWERED Thread #1
-        insert_thread(
-            2,
-            7,
-            "3rd External Monitor Randomly Drops to 30Hz After Updating to macOS Golden Gate 27.2.1?",
-            Some("Bug"),
-            "#b91c1c",
-            74,
-            2,
-            false,
-            false,
-            vec![(
-                7,
-                "Updated my 14-inch M6 MacBook Pro to **macOS 27.2.1** last night and now my third display over a Thunderbolt 5 dock wakes from sleep locked at 30Hz until I unplug and replug the cable.\n\nHas anyone found a BetterDisplay or `defaults write` workaround without downgrading?",
-                3,
-                0,
-                1,
-            )],
-        )?;
-
-        // 6. SQLite vs Postgres Thread
-        insert_thread(
-            3,
-            2,
-            "SQLite WAL + FTS5 vs PostgreSQL in 2026: How Far Can Single-Node Rust Actually Scale?",
-            Some("Benchmarks"),
-            "#9a4e1c",
-            485,
-            8,
-            false,
-            false,
-            vec![
-                (
-                    2,
-                    "Benchmarked an Axum + `rusqlite` WAL server on a single 4-vCPU box with 250,000 forum posts indexed in **FTS5**.\n\n- **p50 full-text search:** 0.8 ms\n- **p99 thread page SSR:** 2.4 ms\n- **RAM footprint under 500 concurrent readers:** 34 MB\n\nUntil you genuinely need multi-region write primaries, SQLite in WAL mode eliminates an entire layer of network latency and ops overhead.",
-                    19,
-                    6,
-                    8,
-                ),
-                (
-                    5,
-                    "Litestream continuous replication to object storage basically solved the backup story too. Single-file simplicity with point-in-time recovery.",
-                    12,
-                    3,
-                    3,
-                ),
-            ],
-        )?;
-
-        // 7. RecoveryOS PSA
-        insert_thread(
-            2,
-            5,
-            "PSA: macOS Golden Gate 27.2.1 RecoveryOS Blocks Downgrading Back to 27.1 Without DFU",
-            Some("PSA"),
-            "#b45309",
-            412,
-            9,
-            false,
-            false,
-            vec![
-                (
-                    5,
-                    "Before installing the **27.2.1** update on a primary work Mac, note that the bundled RecoveryOS firmware update rejects standard USB installer downgrades to 27.1 unless you run a full DFU revive from a second Mac.",
-                    14,
-                    2,
-                    6,
-                ),
-                (
-                    3,
-                    "Good heads-up. Always wait 48 hours on production Apple Silicon machines unless there is an active zero-day security patch.",
-                    6,
-                    1,
-                    1,
-                ),
-            ],
-        )?;
-
-        // 8. UNANSWERED Thread #2
-        insert_thread(
-            3,
-            4,
-            "Best Pattern for Live SSE Notifications in Axum 0.8 Without Pulling in Redis?",
-            Some("Question"),
-            "#1d5fa7",
-            58,
-            1,
-            false,
-            false,
-            vec![(
-                4,
-                "For a single-binary Rust forum using **Axum 0.8**, is `tokio::sync::broadcast::channel` stored inside `AppState` the cleanest way to push live reply alerts over SSE (`axum::response::Sse`)?\n\nCurious how folks handle `RecvError::Lagged` cleanly when a Safari tab sleeps on macOS.",
-                2,
-                0,
-                2,
-            )],
-        )?;
-
-        // 9. Advent of Code 2026
-        insert_thread(
-            3,
-            5,
-            "Advent of Code 2026 Starts Dec 1 (12-Day Format): Which Language Are You Picking?",
-            Some("AoC 2026"),
-            "#336644",
-            365,
-            7,
-            false,
-            false,
-            vec![
-                (
-                    5,
-                    "With Advent of Code sticking to the **12-day format** and private leaderboards only, I am doing all 24 stars in **Rust** this year with AI autocomplete turned off.\n\nDrop your language pick and repo setup below.",
-                    15,
-                    4,
-                    3,
-                ),
-                (
-                    2,
-                    "Rust with `criterion` benchmarks for every day. Goal is total runtime under 15ms for all 12 days combined on M6 Pro.",
-                    11,
-                    3,
-                    2,
-                ),
-            ],
-        )?;
-
         Ok(())
+    }
+
+    pub fn forum_language(&self) -> String {
+        self.conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'forum_language'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| "en".into())
+    }
+
+    pub fn save_forum_language(&self, language: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("INSERT INTO forum_settings (key, value) VALUES ('forum_language', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![language])?;
+        Ok(())
+    }
+
+    pub fn has_admin(&self) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM users WHERE is_admin = 1", [], |r| {
+                r.get(0)
+            })?;
+        Ok(count > 0)
+    }
+
+    pub fn create_first_admin(&self, username: &str, email: &str, password: &str) -> Result<bool> {
+        if self.has_admin()? {
+            return Ok(false);
+        }
+        self.insert_user(username, email, password, true)?;
+        Ok(true)
+    }
+
+    pub fn register_user(&self, username: &str, email: &str, password: &str) -> Result<i64> {
+        self.insert_user(username, email, password, false)
+    }
+
+    fn insert_user(
+        &self,
+        username: &str,
+        email: &str,
+        password: &str,
+        is_admin: bool,
+    ) -> Result<i64> {
+        let password_hash = Argon2::default()
+            .hash_password(password.as_bytes())
+            .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
+            .to_string();
+        let name = username.trim();
+        let initials = name
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(2)
+            .collect::<String>()
+            .to_uppercase();
+        let palette = [
+            "#2d5a8c", "#5b4b8a", "#2c6e63", "#336644", "#8c4a2d", "#7c3f58",
+        ];
+        let color = palette[name.len() % palette.len()];
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO users (username, email, password_hash, is_admin, initials, avatar_color, role_label, post_count, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)",
+            params![name, email.trim(), password_hash, is_admin as i64, initials, color, if is_admin { "Administrator" } else { "Member" }, Utc::now().to_rfc3339()],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn login_user(&self, login: &str, password: &str) -> Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String)> = conn.query_row(
+            "SELECT id, password_hash FROM users WHERE (username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE) AND password_hash IS NOT NULL",
+            params![login.trim()], |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        let (user_id, hash) = match row {
+            Ok(row) => row,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(err) => return Err(err),
+        };
+        let parsed = match PasswordHash::new(&hash) {
+            Ok(hash) => hash,
+            Err(_) => return Ok(None),
+        };
+        if Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_err()
+        {
+            return Ok(None);
+        }
+        let token: String = rand::rng()
+            .sample_iter(Alphanumeric)
+            .take(64)
+            .map(char::from)
+            .collect();
+        let csrf: String = rand::rng()
+            .sample_iter(Alphanumeric)
+            .take(64)
+            .map(char::from)
+            .collect();
+        let expires = (Utc::now() + Duration::days(14)).to_rfc3339();
+        conn.execute("INSERT INTO user_sessions (token, user_id, csrf_token, expires_at) VALUES (?1, ?2, ?3, ?4)", params![token, user_id, csrf, expires])?;
+        Ok(Some(token))
+    }
+
+    pub fn session_context(&self, token: &str) -> Result<Option<(i64, String, bool, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let result = conn.query_row(
+            "SELECT u.id, u.username, u.is_admin, s.csrf_token FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?1 AND s.expires_at > ?2",
+            params![token, Utc::now().to_rfc3339()], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? == 1, r.get(3)?)),
+        );
+        match result {
+            Ok(context) => Ok(Some(context)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
+    pub fn validate_csrf(&self, token: &str, submitted: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let stored: rusqlite::Result<String> = conn.query_row(
+            "SELECT csrf_token FROM user_sessions WHERE token = ?1 AND expires_at > ?2",
+            params![token, Utc::now().to_rfc3339()],
+            |r| r.get(0),
+        );
+        Ok(stored.map(|value| value == submitted).unwrap_or(false))
+    }
+
+    pub fn logout_user(&self, token: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM user_sessions WHERE token = ?1", params![token])?;
+        Ok(())
+    }
+
+    pub fn create_category(&self, name: &str, description: &str) -> Result<i64> {
+        let conn = self.conn.lock().unwrap();
+        let order: i64 = conn.query_row(
+            "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories",
+            [],
+            |r| r.get(0),
+        )?;
+        let slug = slugify(name);
+        conn.execute(
+            "INSERT INTO categories (name, slug, description, icon, accent_color, sort_order) VALUES (?1, ?2, ?3, 'forum', '#5273a3', ?4)",
+            params![name.trim(), slug, description.trim(), order],
+        )?;
+        Ok(conn.last_insert_rowid())
     }
 
     pub fn get_stats(&self) -> Result<ForumStats> {
         let conn = self.conn.lock().unwrap();
-        let total_threads: i64 = conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
+        let total_threads: i64 =
+            conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
         let total_posts: i64 = conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))?;
         let total_users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
-        let unanswered_threads: i64 =
-            conn.query_row("SELECT COUNT(*) FROM threads WHERE reply_count = 0", [], |r| r.get(0))?;
+        let unanswered_threads: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE reply_count = 0",
+            [],
+            |r| r.get(0),
+        )?;
         Ok(ForumStats {
             total_threads,
             total_posts,
@@ -610,6 +365,7 @@ impl Db {
 
     pub fn list_categories(&self) -> Result<Vec<Category>> {
         let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
         let mut stmt = conn.prepare(
             "
             SELECT
@@ -639,7 +395,7 @@ impl Db {
                 post_count: row.get(7)?,
                 latest_thread_title: row.get(8)?,
                 latest_thread_url: latest_slug.map(|s| format!("/threads/{}/", s)),
-                latest_post_ago: latest_at.map(|ts| format_ago(&ts)),
+                latest_post_ago: latest_at.map(|ts| format_relative_time(&ts, &language)),
                 latest_poster_name: row.get(11)?,
             })
         })?;
@@ -671,8 +427,12 @@ impl Db {
         }
     }
 
-    fn fetch_all_thread_summaries(&self, category_slug: Option<&str>) -> Result<Vec<ThreadSummary>> {
+    fn fetch_all_thread_summaries(
+        &self,
+        category_slug: Option<&str>,
+    ) -> Result<Vec<ThreadSummary>> {
         let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
         let sql = "
             SELECT
                 t.id, t.title, t.slug, t.prefix, t.prefix_color,
@@ -701,10 +461,9 @@ impl Db {
             let is_wiki = row.get::<_, i64>(22)? == 1;
 
             let age_hours = parse_age_hours(&created_raw, now);
-            let score = (reply_count as f64 * 2.5
-                + reaction_count as f64 * 1.8
-                + view_count as f64 * 0.04)
-                / (age_hours + 2.0).powf(1.45);
+            let score =
+                (reply_count as f64 * 2.5 + reaction_count as f64 * 1.8 + view_count as f64 * 0.04)
+                    / (age_hours + 2.0).powf(1.45);
 
             Ok(ThreadSummary {
                 id: row.get(0)?,
@@ -726,8 +485,8 @@ impl Db {
                 reply_count,
                 view_count,
                 reaction_count,
-                created_ago: format_ago(&created_raw),
-                last_post_ago: format_ago(&last_raw),
+                created_ago: format_relative_time(&created_raw, &language),
+                last_post_ago: format_relative_time(&last_raw, &language),
                 is_pinned,
                 is_wiki,
                 needs_reply_slot: false,
@@ -817,6 +576,7 @@ impl Db {
         sort_by_reactions: bool,
     ) -> Result<Option<(ThreadDetail, Vec<PostView>)>> {
         let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
         let _ = conn.execute(
             "UPDATE threads SET view_count = view_count + 1 WHERE id = ?1",
             params![thread_id],
@@ -856,7 +616,7 @@ impl Db {
             reply_count: row.get(11)?,
             is_pinned: row.get::<_, i64>(12)? == 1,
             is_wiki: row.get::<_, i64>(13)? == 1,
-            created_display: format_ago(&created_raw),
+            created_display: format_relative_time(&created_raw, &language),
             last_post_id: 0,
         };
         drop(rows);
@@ -942,16 +702,16 @@ impl Db {
                 author_color: color,
                 author_role: role,
                 author_signature: sig,
-                author_joined: format_joined(&u_joined),
+                author_joined: format_joined_date(&u_joined, &language),
                 author_posts: uposts,
                 is_op: uid == op_user_id,
                 body_html,
                 quote_text: plain_snippet(&body_md, 180),
-                created_ago: format_ago(&created_at),
-                created_exact: format_exact(&created_at),
+                created_ago: format_relative_time(&created_at, &language),
+                created_exact: format_exact_date(&created_at, &language),
                 is_recent,
                 total_reactions,
-                reaction_summary: format_reaction_summary(pid, total_reactions),
+                reaction_summary: format_reaction_count(total_reactions, &language),
                 reactions,
             });
         }
@@ -1009,8 +769,11 @@ impl Db {
              ON CONFLICT(post_id, kind) DO UPDATE SET count = count + 1",
             params![post_id, allowed],
         )?;
-        let thread_id: i64 =
-            conn.query_row("SELECT thread_id FROM posts WHERE id = ?1", params![post_id], |r| r.get(0))?;
+        let thread_id: i64 = conn.query_row(
+            "SELECT thread_id FROM posts WHERE id = ?1",
+            params![post_id],
+            |r| r.get(0),
+        )?;
         conn.execute(
             "UPDATE threads SET reaction_count = reaction_count + 1 WHERE id = ?1",
             params![thread_id],
@@ -1018,9 +781,9 @@ impl Db {
         load_post_reactions(&conn, post_id)
     }
 
-    pub fn add_reply(&self, thread_id: i64, author_name: &str, body_md: &str) -> Result<PostView> {
+    pub fn add_reply(&self, thread_id: i64, user_id: i64, body_md: &str) -> Result<PostView> {
         let conn = self.conn.lock().unwrap();
-        let user_id = ensure_user(&conn, author_name)?;
+        let language = db_language(&conn);
         let op_user_id: i64 = conn.query_row(
             "SELECT author_id FROM threads WHERE id = ?1",
             params![thread_id],
@@ -1052,8 +815,11 @@ impl Db {
             params![user_id],
         )?;
 
-        let title: String =
-            conn.query_row("SELECT title FROM threads WHERE id = ?1", params![thread_id], |r| r.get(0))?;
+        let title: String = conn.query_row(
+            "SELECT title FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| r.get(0),
+        )?;
         conn.execute(
             "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
             params![thread_id, title, body_md],
@@ -1083,13 +849,13 @@ impl Db {
             author_color: color,
             author_role: role,
             author_signature: sig,
-            author_joined: format_joined(&u_joined),
+            author_joined: format_joined_date(&u_joined, &language),
             author_posts: uposts,
             is_op: user_id == op_user_id,
             body_html,
             quote_text: plain_snippet(body_md, 180),
-            created_ago: "Just now".to_string(),
-            created_exact: format_exact(&now),
+            created_ago: format_relative_time(&now, &language),
+            created_exact: format_exact_date(&now, &language),
             is_recent: true,
             total_reactions: 0,
             reaction_summary: String::new(),
@@ -1100,25 +866,17 @@ impl Db {
     pub fn create_thread(
         &self,
         category_id: i64,
-        author_name: &str,
+        author_id: i64,
         title: &str,
         prefix: Option<&str>,
         body_md: &str,
         is_wiki: bool,
     ) -> Result<(i64, String)> {
         let conn = self.conn.lock().unwrap();
-        let user_id = ensure_user(&conn, author_name)?;
         let slug = slugify(title);
         let now = Utc::now().to_rfc3339();
         let clean_prefix = prefix.map(|s| s.trim()).filter(|s| !s.is_empty());
-        let prefix_color = match clean_prefix {
-            Some("Bug") => "#b91c1c",
-            Some("Developer") | Some("Show & Tell") => "#336644",
-            Some("AI & API") => "#5b4b8a",
-            Some("Benchmarks") | Some("Rust") => "#9a4e1c",
-            Some("PSA") => "#b45309",
-            _ => "#1d5fa7",
-        };
+        let prefix_color = "#1d5fa7";
 
         conn.execute(
             "INSERT INTO threads (
@@ -1128,7 +886,7 @@ impl Db {
             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 0, 0, 0, ?7, ?8, ?8, ?2)",
             params![
                 category_id,
-                user_id,
+                author_id,
                 title.trim(),
                 slug,
                 clean_prefix,
@@ -1143,11 +901,11 @@ impl Db {
         conn.execute(
             "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at)
              VALUES (?1, ?2, 1, ?3, ?4, ?5)",
-            params![thread_id, user_id, body_md, body_html, now],
+            params![thread_id, author_id, body_md, body_html, now],
         )?;
         conn.execute(
             "UPDATE users SET post_count = post_count + 1 WHERE id = ?1",
-            params![user_id],
+            params![author_id],
         )?;
         conn.execute(
             "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
@@ -1160,7 +918,11 @@ impl Db {
     pub fn search_fts(&self, query: &str) -> Result<Vec<SearchHit>> {
         let cleaned: Vec<String> = query
             .split_whitespace()
-            .map(|tok| tok.chars().filter(|c| c.is_alphanumeric()).collect::<String>())
+            .map(|tok| {
+                tok.chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .collect::<String>()
+            })
             .filter(|s| !s.is_empty())
             .map(|s| format!("{}*", s))
             .collect();
@@ -1199,46 +961,12 @@ impl Db {
     }
 }
 
-fn ensure_user(conn: &Connection, raw_name: &str) -> Result<i64> {
-    let uname = raw_name.trim();
-    let final_name = if uname.is_empty() { "guest_dev" } else { uname };
-
-    let existing: Result<i64> = conn.query_row(
-        "SELECT id FROM users WHERE LOWER(username) = LOWER(?1)",
-        params![final_name],
-        |r| r.get(0),
-    );
-    if let Ok(id) = existing {
-        return Ok(id);
-    }
-
-    let initials: String = final_name
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .take(2)
-        .collect::<String>()
-        .to_uppercase();
-    let initials = if initials.is_empty() {
-        "GD".to_string()
-    } else {
-        initials
-    };
-    let palette = ["#2d5a8c", "#5b4b8a", "#2c6e63", "#336644", "#8c4a2d", "#7c3f58"];
-    let color = palette[final_name.len() % palette.len()];
-
-    conn.execute(
-        "INSERT INTO users (username, initials, avatar_color, role_label, signature, post_count, created_at)
-         VALUES (?1, ?2, ?3, 'Member', NULL, 0, ?4)",
-        params![final_name, initials, color, Utc::now().to_rfc3339()],
-    )?;
-    Ok(conn.last_insert_rowid())
-}
-
 fn load_post_reactions(conn: &Connection, post_id: i64) -> Result<Vec<ReactionCount>> {
+    let ui = UiText::new(&db_language(conn));
     let defs = [
-        ("like", "👍", "Like"),
-        ("love", "❤️", "Love"),
-        ("insight", "💡", "Helpful"),
+        ("like", "👍", ui.reaction_like),
+        ("love", "❤️", ui.reaction_love),
+        ("insight", "💡", ui.reaction_helpful),
     ];
     let mut out = Vec::with_capacity(defs.len());
     for (kind, emoji, label) in defs {
@@ -1259,71 +987,17 @@ fn load_post_reactions(conn: &Connection, post_id: i64) -> Result<Vec<ReactionCo
     Ok(out)
 }
 
-pub fn format_reaction_summary(post_id: i64, total: i64) -> String {
-    if total <= 0 {
-        return String::new();
-    }
-    let pool = [
-        "karacocukk",
-        "oblec",
-        "synth_coder",
-        "apple_silicon_guy",
-        "rust_async_fan",
-        "prompt_crafter",
-        "mac_switcher",
-    ];
-    let offset = (post_id.unsigned_abs() as usize) % pool.len();
-    let pick = |i: usize| pool[(offset + i) % pool.len()];
-    match total {
-        1 => pick(0).to_string(),
-        2 => format!("{} and {}", pick(0), pick(1)),
-        3 => format!("{}, {} and {}", pick(0), pick(1), pick(2)),
-        4 => format!("{}, {}, {} and 1 other person", pick(0), pick(1), pick(2)),
-        n => format!("{}, {}, {} and {} others", pick(0), pick(1), pick(2), n - 3),
-    }
-}
-
 fn parse_age_hours(rfc3339: &str, now: DateTime<Utc>) -> f64 {
     DateTime::parse_from_rfc3339(rfc3339)
         .map(|dt| (now - dt.with_timezone(&Utc)).num_minutes().max(1) as f64 / 60.0)
         .unwrap_or(24.0)
 }
 
-fn format_ago(rfc3339: &str) -> String {
-    let Ok(dt) = DateTime::parse_from_rfc3339(rfc3339) else {
-        return "recently".to_string();
-    };
-    let diff = Utc::now() - dt.with_timezone(&Utc);
-    let mins = diff.num_minutes();
-    if mins < 1 {
-        "A moment ago".to_string()
-    } else if mins < 60 {
-        format!("{} minutes ago", mins)
-    } else if mins < 1440 {
-        let h = mins / 60;
-        if h == 1 {
-            "1 hour ago".to_string()
-        } else {
-            format!("{} hours ago", h)
-        }
-    } else {
-        let d = mins / 1440;
-        if d == 1 {
-            "Yesterday".to_string()
-        } else {
-            format!("{} days ago", d)
-        }
-    }
-}
-
-fn format_joined(rfc3339: &str) -> String {
-    DateTime::parse_from_rfc3339(rfc3339)
-        .map(|dt| dt.format("%b %Y").to_string())
-        .unwrap_or_else(|_| "2026".to_string())
-}
-
-fn format_exact(rfc3339: &str) -> String {
-    DateTime::parse_from_rfc3339(rfc3339)
-        .map(|dt| dt.format("%b %d, %Y at %H:%M UTC").to_string())
-        .unwrap_or_else(|_| rfc3339.to_string())
+fn db_language(conn: &Connection) -> String {
+    conn.query_row(
+        "SELECT value FROM forum_settings WHERE key = 'forum_language'",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap_or_else(|_| "en".to_string())
 }
