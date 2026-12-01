@@ -35,7 +35,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Registration, login, and logout; email verification remains to be added.
 - [x] Secure password storage using Argon2.
 - [ ] One-time, expiring password-reset tokens.
-- [ ] User profiles, avatar, signature, join date, and clear username-change rules.
+- [x] User profiles (`/u/{username}`), editable signature, join date, and activity lists; custom avatar uploads and username-change rules remain to be added.
 - [ ] Account deletion and user-data export considerations.
 
 ### Sessions and web security
@@ -59,7 +59,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [ ] A centralized permission model for reading, posting, editing, deleting, and administration.
 - [ ] Category-level visibility and posting permissions.
 - [ ] Permission checks in handlers/services, never only in templates or client code.
-- [ ] Report queue and moderation actions: hide, review, remove, restore.
+- [x] Report queue (`post_reports`, `/admin` review with resolve/dismiss + audit log); hide/restore actions remain to be added.
 - [x] Lock, pin, and delete threads/replies; move, merge, split, and restore remain to be added.
 - [ ] Warnings, temporary restrictions, muting, and bans.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
@@ -69,7 +69,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 - [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
 - [x] Direct links to posts (`/posts/{id}`) and automatic page-aware jump to a requested post.
-- [ ] Following, bookmarks, drafts, unread state, and notification preferences.
+- [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts); following, drafts, unread state, and notification preferences remain to be added.
 - [ ] Email notifications with configurable delivery settings.
 - [ ] Responsive mobile layout, keyboard accessibility, and usable empty/error states.
 - [ ] Add more forum-wide locales and timezone-aware date display.

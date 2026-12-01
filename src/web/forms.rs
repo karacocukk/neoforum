@@ -32,6 +32,18 @@ pub(crate) struct CsrfOnlyForm {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct SignatureForm {
+    pub(crate) signature: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ResolveReportForm {
+    pub(crate) resolution: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct AdminSetupForm {
     pub(crate) forum_name: String,
     pub(crate) forum_logo_url: String,

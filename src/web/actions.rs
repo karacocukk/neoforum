@@ -414,3 +414,125 @@ pub(crate) async fn delete_post_action(
         Err(err) => db_error_response(&state, err, "delete_post"),
     }
 }
+
+pub(crate) async fn update_signature_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<SignatureForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some((user_id, username, _, _)) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    let sig = form.signature.trim();
+    if sig.chars().count() > 160 || sig.chars().any(char::is_control) {
+        return (
+            StatusCode::BAD_REQUEST,
+            ui_text(&state).error_content_too_long,
+        )
+            .into_response();
+    }
+    match state.db.update_user_signature(user_id, sig) {
+        Ok(()) => Redirect::to(&format!("/u/{username}")).into_response(),
+        Err(err) => db_error_response(&state, err, "update_user_signature"),
+    }
+}
+
+pub(crate) async fn toggle_bookmark_htmx(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            ui_text(&state).error_sign_in_react,
+        )
+            .into_response();
+    };
+    let Some((user_id, _, _, _)) = state.db.session_context(&token).ok().flatten() else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            ui_text(&state).error_sign_in_react,
+        )
+            .into_response();
+    };
+    let csrf = headers
+        .get("x-csrf-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    if !state.db.validate_csrf(&token, csrf).unwrap_or(false) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "react", REACT_RATE_LIMIT, REACT_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    match state.db.toggle_bookmark(user_id, post_id) {
+        Ok(Some(is_bookmarked)) => render_html(BookmarkBtnPartial {
+            ui: ui_text(&state),
+            post_id,
+            is_bookmarked,
+        }),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "toggle_bookmark"),
+    }
+}
+
+pub(crate) async fn report_post_htmx(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            ui_text(&state).error_sign_in_react,
+        )
+            .into_response();
+    };
+    let Some((user_id, _, _, _)) = state.db.session_context(&token).ok().flatten() else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            ui_text(&state).error_sign_in_react,
+        )
+            .into_response();
+    };
+    let csrf = headers
+        .get("x-csrf-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    if !state.db.validate_csrf(&token, csrf).unwrap_or(false) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "post", POST_RATE_LIMIT, POST_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    match state.db.create_post_report(post_id, user_id, "") {
+        Ok(true) => render_html(ReportBtnPartial {
+            ui: ui_text(&state),
+        }),
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "create_post_report"),
+    }
+}

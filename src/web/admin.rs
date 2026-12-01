@@ -46,6 +46,7 @@ pub(crate) async fn admin_entry(State(state): State<AppState>, headers: HeaderMa
         csrf_token,
         is_admin: true,
         categories: state.db.list_categories().unwrap_or_default(),
+        open_reports: state.db.list_open_reports(30).unwrap_or_default(),
         audit_logs: state.db.list_recent_audit_logs(20).unwrap_or_default(),
         language: state.db.forum_language(),
         render_us: 0,
@@ -449,6 +450,41 @@ pub(crate) async fn admin_settings_action(
             )
                 .into_response()
         }
+    }
+}
+
+pub(crate) async fn resolve_report_action(
+    State(state): State<AppState>,
+    axum::extract::Path(report_id): axum::extract::Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<ResolveReportForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some((actor_id, _, is_admin, _)) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !is_admin {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_admin_session_expired,
+        )
+            .into_response();
+    }
+    match state
+        .db
+        .resolve_report(report_id, actor_id, &form.resolution)
+    {
+        Ok(_) => Redirect::to("/admin").into_response(),
+        Err(err) => db_error_response(&state, err, "resolve_report"),
     }
 }
 

@@ -86,9 +86,18 @@ async fn main() {
         )
         .route("/posts/{id}", get(forum::post_permalink_redirect))
         .route("/posts/{id}/react", post(actions::react_htmx))
+        .route("/posts/{id}/bookmark", post(actions::toggle_bookmark_htmx))
+        .route("/posts/{id}/report", post(actions::report_post_htmx))
         .route("/posts/{id}/delete", post(actions::delete_post_action))
+        .route("/u/{username}", get(forum::user_profile_page))
+        .route("/profile/signature", post(actions::update_signature_action))
+        .route("/bookmarks", get(forum::bookmarks_page))
         .route("/search", get(actions::search_htmx))
         .route("/admin", get(admin::admin_entry))
+        .route(
+            "/admin/reports/{id}/resolve",
+            post(admin::resolve_report_action),
+        )
         .route(
             "/install",
             get(admin::install_page).post(admin::install_action),

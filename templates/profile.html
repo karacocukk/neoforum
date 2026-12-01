@@ -1,0 +1,85 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ profile.username }} | {{ site_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ profile.username }}</span>
+</nav>
+
+<section class="mr-board profile-hero">
+  <div class="profile-avatar" style="background: {{ profile.avatar_color }};" aria-hidden="true">{{ profile.initials }}</div>
+  <div class="profile-meta">
+    <div class="profile-head-row">
+      <h1>{{ profile.username }}</h1>
+      <span class="profile-role-pill">{{ profile.role_label }}</span>
+    </div>
+    <div class="profile-stats-line">
+      <span>{{ ui.joined }} {{ profile.joined_display }}</span>
+      <span class="meta-dot">&middot;</span>
+      <span><strong>{{ profile.thread_count }}</strong> {{ ui.threads }}</span>
+      <span class="meta-dot">&middot;</span>
+      <span><strong>{{ profile.post_count }}</strong> {{ ui.messages }}</span>
+    </div>
+    {% match profile.signature %}
+    {% when Some with (sig) %}
+    <p class="profile-signature">{{ sig }}</p>
+    {% when None %}
+    {% endmatch %}
+  </div>
+</section>
+
+{% if is_own_profile %}
+<section class="mr-board profile-edit-box">
+  <h2>{{ ui.profile_signature_label }}</h2>
+  <form method="post" action="/profile/signature" class="profile-sig-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input
+      type="text"
+      name="signature"
+      maxlength="160"
+      value="{% match profile.signature %}{% when Some with (sig) %}{{ sig }}{% when None %}{% endmatch %}"
+      placeholder="{{ ui.profile_signature_placeholder }}"
+    />
+    <button type="submit" class="btn-mr-primary">{{ ui.save }}</button>
+  </form>
+</section>
+{% endif %}
+
+<div class="profile-grid">
+  <section class="mr-board profile-section">
+    <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.profile_recent_threads }}</span></div>
+    {% if threads.is_empty() %}
+    <p class="admin-empty-note profile-empty">{{ ui.empty_discussions }}</p>
+    {% else %}
+    <div class="profile-list">
+      {% for t in threads %}
+      <a href="{{ t.url() }}" class="profile-list-row">
+        <strong>{{ t.title }}</strong>
+        <span>{{ t.category_name }} &middot; {{ t.reply_count }} {{ ui.reply_count }} &middot; {{ t.created_ago }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="mr-board profile-section">
+    <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.profile_recent_posts }}</span></div>
+    {% if recent_posts.is_empty() %}
+    <p class="admin-empty-note profile-empty">{{ ui.no_posts }}</p>
+    {% else %}
+    <div class="profile-list">
+      {% for p in recent_posts %}
+      <a href="/posts/{{ p.post_id }}" class="profile-list-row">
+        <strong>{{ p.thread_title }} <small>#{{ p.post_number }}</small></strong>
+        <span>{{ p.snippet }}</span>
+        <small>{{ p.created_ago }}</small>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -409,10 +409,17 @@ pub(crate) async fn thread_page(
     } else {
         ""
     };
-    let (posts, pagination) =
+    let (mut posts, pagination) =
         paginate_vec(all_posts, q.page, POSTS_PER_PAGE, thread.url(), query_extra);
     let stats = default_stats(&state.db);
     let chrome = load_page_chrome(&state, &headers);
+    if let Some(uid) = chrome.session.user_id {
+        if let Ok(bookmarked) = state.db.list_user_bookmarked_post_ids(uid, id) {
+            for post in &mut posts {
+                post.is_bookmarked = bookmarked.contains(&post.id);
+            }
+        }
+    }
     render_html(ThreadTemplate {
         ui: chrome.ui,
         active_tab: "trending".into(),
@@ -453,6 +460,64 @@ pub(crate) async fn post_permalink_redirect(
             .into_response(),
         Err(err) => db_error_response(&state, err, "post_permalink_redirect"),
     }
+}
+
+pub(crate) async fn user_profile_page(
+    State(state): State<AppState>,
+    Path(username): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let (profile, threads, recent_posts) = match state.db.get_user_profile(&username) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (StatusCode::NOT_FOUND, ui_text(&state).error_user_not_found).into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "get_user_profile"),
+    };
+    let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
+    let is_own_profile = chrome.session.user_id == Some(profile.id);
+    render_html(ProfileTemplate {
+        ui: chrome.ui,
+        active_tab: "profile".into(),
+        profile,
+        threads,
+        recent_posts,
+        is_own_profile,
+        stats,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn bookmarks_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let Some(user_id) = chrome.session.user_id else {
+        return Redirect::to("/login").into_response();
+    };
+    let bookmarks = match state.db.list_user_bookmarks(user_id) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_user_bookmarks"),
+    };
+    let stats = default_stats(&state.db);
+    render_html(BookmarksTemplate {
+        ui: chrome.ui,
+        active_tab: "bookmarks".into(),
+        bookmarks,
+        stats,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
 }
 
 #[cfg(test)]

@@ -1,0 +1,13 @@
+<button
+  type="button"
+  class="post-util-btn{% if is_bookmarked %} is-bookmarked{% endif %}"
+  hx-post="/posts/{{ post_id }}/bookmark"
+  hx-swap="outerHTML"
+  aria-label="{{ ui.bookmark }}"
+  aria-pressed="{% if is_bookmarked %}true{% else %}false{% endif %}"
+  title="{{ ui.bookmark }}"
+>
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="{% if is_bookmarked %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+  </svg>
+</button>

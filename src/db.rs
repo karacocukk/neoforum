@@ -4,6 +4,7 @@ use argon2::{
 };
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{params, Connection, Result};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use crate::i18n::{
@@ -11,9 +12,11 @@ use crate::i18n::{
 };
 use crate::markdown::{plain_snippet, render_safe_markdown, slugify};
 use crate::models::{
-    AuditLogEntry, Category, ForumStats, PostView, ReactionCount, SearchHit, ThreadDetail,
-    ThreadPreview, ThreadSummary,
+    AuditLogEntry, BookmarkItem, Category, ForumStats, PostView, ProfilePostSummary, ReactionCount,
+    ReportItem, SearchHit, ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
 };
+
+pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
 
 #[derive(Clone)]
 pub struct Db {
@@ -150,6 +153,24 @@ impl Db {
             );
 
             CREATE INDEX IF NOT EXISTS idx_mod_logs_created ON moderation_logs(created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS post_bookmarks (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, post_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS post_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                reason TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_reports_status ON post_reports(status, created_at DESC);
 
             INSERT OR IGNORE INTO forum_settings (key, value) VALUES
                 ('forum_name', 'NeoForum'), ('forum_logo_url', ''), ('forum_language', 'en');
@@ -730,6 +751,7 @@ impl Db {
                 created_ago: format_relative_time(&created_at, &language),
                 created_exact: format_exact_date(&created_at, &language),
                 is_recent,
+                is_bookmarked: false,
                 total_reactions,
                 reaction_summary: format_reaction_count(total_reactions, &language),
                 reactions,
@@ -877,6 +899,7 @@ impl Db {
             created_ago: format_relative_time(&now, &language),
             created_exact: format_exact_date(&now, &language),
             is_recent: true,
+            is_bookmarked: false,
             total_reactions: 0,
             reaction_summary: String::new(),
             reactions,
@@ -1196,6 +1219,326 @@ impl Db {
         })?;
         rows.collect()
     }
+
+    pub fn get_user_profile(&self, username: &str) -> Result<Option<UserProfileBundle>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        struct RawProfileRow {
+            id: i64,
+            uname: String,
+            initials: String,
+            avatar_color: String,
+            role_label: String,
+            signature: Option<String>,
+            joined_raw: String,
+            post_count: i64,
+        }
+        let row: rusqlite::Result<RawProfileRow> = conn.query_row(
+            "SELECT id, username, initials, avatar_color, role_label, signature, created_at, post_count
+             FROM users WHERE username = ?1 COLLATE NOCASE",
+            params![username.trim()],
+            |r| {
+                Ok(RawProfileRow {
+                    id: r.get(0)?,
+                    uname: r.get(1)?,
+                    initials: r.get(2)?,
+                    avatar_color: r.get(3)?,
+                    role_label: r.get(4)?,
+                    signature: r.get(5)?,
+                    joined_raw: r.get(6)?,
+                    post_count: r.get(7)?,
+                })
+            },
+        );
+        let RawProfileRow {
+            id,
+            uname,
+            initials,
+            avatar_color,
+            role_label,
+            signature,
+            joined_raw,
+            post_count,
+        } = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+
+        let thread_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE author_id = ?1",
+            params![id],
+            |r| r.get(0),
+        )?;
+
+        let mut t_stmt = conn.prepare(
+            "SELECT
+                t.id, t.title, t.slug, t.prefix, t.prefix_color,
+                c.id, c.name, c.slug, c.icon, c.accent_color,
+                u.username, u.initials, u.avatar_color,
+                lp.username, lp.initials, lp.avatar_color,
+                t.reply_count, t.view_count, t.reaction_count,
+                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
+             FROM threads t
+             JOIN categories c ON t.category_id = c.id
+             JOIN users u ON t.author_id = u.id
+             JOIN users lp ON t.last_poster_id = lp.id
+             WHERE t.author_id = ?1
+             ORDER BY t.created_at DESC
+             LIMIT 15",
+        )?;
+        let threads: Vec<ThreadSummary> = t_stmt
+            .query_map(params![id], |r| {
+                let created_raw: String = r.get(19)?;
+                let last_raw: String = r.get(20)?;
+                Ok(ThreadSummary {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    slug: r.get(2)?,
+                    prefix: r.get(3)?,
+                    prefix_color: r.get(4)?,
+                    category_id: r.get(5)?,
+                    category_name: r.get(6)?,
+                    category_slug: r.get(7)?,
+                    category_icon: r.get(8)?,
+                    category_color: r.get(9)?,
+                    author_name: r.get(10)?,
+                    author_initials: r.get(11)?,
+                    author_color: r.get(12)?,
+                    last_poster_name: r.get(13)?,
+                    last_poster_initials: r.get(14)?,
+                    last_poster_color: r.get(15)?,
+                    reply_count: r.get(16)?,
+                    view_count: r.get(17)?,
+                    reaction_count: r.get(18)?,
+                    created_ago: format_relative_time(&created_raw, &language),
+                    last_post_ago: format_relative_time(&last_raw, &language),
+                    is_pinned: r.get::<_, i64>(21)? == 1,
+                    is_locked: r.get::<_, i64>(22)? == 1,
+                    is_wiki: r.get::<_, i64>(23)? == 1,
+                    needs_reply_slot: false,
+                    trending_rank: None,
+                    trending_score: 0.0,
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+
+        let mut p_stmt = conn.prepare(
+            "SELECT p.id, p.thread_id, t.title, t.slug, p.post_number, p.body_md, p.created_at
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             WHERE p.author_id = ?1
+             ORDER BY p.created_at DESC
+             LIMIT 15",
+        )?;
+        let recent_posts: Vec<ProfilePostSummary> = p_stmt
+            .query_map(params![id], |r| {
+                let md: String = r.get(5)?;
+                let created_raw: String = r.get(6)?;
+                Ok(ProfilePostSummary {
+                    post_id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    thread_title: r.get(2)?,
+                    thread_slug: r.get(3)?,
+                    post_number: r.get(4)?,
+                    snippet: plain_snippet(&md, 140),
+                    created_ago: format_relative_time(&created_raw, &language),
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+
+        Ok(Some((
+            UserProfile {
+                id,
+                username: uname,
+                initials,
+                avatar_color,
+                role_label,
+                signature,
+                joined_display: format_joined_date(&joined_raw, &language),
+                post_count,
+                thread_count,
+            },
+            threads,
+            recent_posts,
+        )))
+    }
+
+    pub fn update_user_signature(&self, user_id: i64, signature: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let trimmed = signature.trim();
+        let val: Option<&str> = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
+        conn.execute(
+            "UPDATE users SET signature = ?1 WHERE id = ?2",
+            params![val, user_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn toggle_bookmark(&self, user_id: i64, post_id: i64) -> Result<Option<bool>> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts WHERE id = ?1",
+            params![post_id],
+            |r| r.get(0),
+        )?;
+        if exists == 0 {
+            return Ok(None);
+        }
+        let removed = conn.execute(
+            "DELETE FROM post_bookmarks WHERE user_id = ?1 AND post_id = ?2",
+            params![user_id, post_id],
+        )?;
+        if removed > 0 {
+            return Ok(Some(false));
+        }
+        conn.execute(
+            "INSERT INTO post_bookmarks (user_id, post_id, created_at) VALUES (?1, ?2, ?3)",
+            params![user_id, post_id, Utc::now().to_rfc3339()],
+        )?;
+        Ok(Some(true))
+    }
+
+    pub fn list_user_bookmarked_post_ids(
+        &self,
+        user_id: i64,
+        thread_id: i64,
+    ) -> Result<HashSet<i64>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT b.post_id
+             FROM post_bookmarks b
+             JOIN posts p ON p.id = b.post_id
+             WHERE b.user_id = ?1 AND p.thread_id = ?2",
+        )?;
+        let ids: Vec<i64> = stmt
+            .query_map(params![user_id, thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        Ok(ids.into_iter().collect())
+    }
+
+    pub fn list_user_bookmarks(&self, user_id: i64) -> Result<Vec<BookmarkItem>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT b.post_id, p.thread_id, t.title, u.username, p.body_md, b.created_at
+             FROM post_bookmarks b
+             JOIN posts p ON p.id = b.post_id
+             JOIN threads t ON t.id = p.thread_id
+             JOIN users u ON u.id = p.author_id
+             WHERE b.user_id = ?1
+             ORDER BY b.created_at DESC
+             LIMIT 100",
+        )?;
+        let rows = stmt.query_map(params![user_id], |r| {
+            let md: String = r.get(4)?;
+            let saved_raw: String = r.get(5)?;
+            Ok(BookmarkItem {
+                post_id: r.get(0)?,
+                thread_id: r.get(1)?,
+                thread_title: r.get(2)?,
+                author_name: r.get(3)?,
+                snippet: plain_snippet(&md, 140),
+                saved_ago: format_relative_time(&saved_raw, &language),
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn create_post_report(&self, post_id: i64, reporter_id: i64, reason: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts WHERE id = ?1",
+            params![post_id],
+            |r| r.get(0),
+        )?;
+        if exists == 0 {
+            return Ok(false);
+        }
+        let already_open: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM post_reports WHERE post_id = ?1 AND reporter_id = ?2 AND status = 'open'",
+            params![post_id, reporter_id],
+            |r| r.get(0),
+        )?;
+        if already_open == 0 {
+            conn.execute(
+                "INSERT INTO post_reports (post_id, reporter_id, reason, status, created_at)
+                 VALUES (?1, ?2, ?3, 'open', ?4)",
+                params![post_id, reporter_id, reason.trim(), Utc::now().to_rfc3339()],
+            )?;
+        }
+        Ok(true)
+    }
+
+    pub fn list_open_reports(&self, limit: usize) -> Result<Vec<ReportItem>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT r.id, r.post_id, t.title, pa.username, rep.username, p.body_md, r.created_at
+             FROM post_reports r
+             JOIN posts p ON p.id = r.post_id
+             JOIN threads t ON t.id = p.thread_id
+             JOIN users pa ON pa.id = p.author_id
+             JOIN users rep ON rep.id = r.reporter_id
+             WHERE r.status = 'open'
+             ORDER BY r.id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            let md: String = r.get(5)?;
+            let created_raw: String = r.get(6)?;
+            Ok(ReportItem {
+                id: r.get(0)?,
+                post_id: r.get(1)?,
+                thread_title: r.get(2)?,
+                post_author: r.get(3)?,
+                reporter_name: r.get(4)?,
+                snippet: plain_snippet(&md, 120),
+                created_ago: format_relative_time(&created_raw, &language),
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn resolve_report(&self, report_id: i64, actor_id: i64, resolution: &str) -> Result<bool> {
+        let status = match resolution {
+            "dismissed" => "dismissed",
+            _ => "resolved",
+        };
+        let conn = self.conn.lock().unwrap();
+        let post_id: rusqlite::Result<i64> = conn.query_row(
+            "SELECT post_id FROM post_reports WHERE id = ?1 AND status = 'open'",
+            params![report_id],
+            |r| r.get(0),
+        );
+        let post_id = match post_id {
+            Ok(id) => id,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        conn.execute(
+            "UPDATE post_reports SET status = ?1 WHERE id = ?2",
+            params![status, report_id],
+        )?;
+        let action = if status == "dismissed" {
+            "dismiss_report"
+        } else {
+            "resolve_report"
+        };
+        record_audit_log(
+            &conn,
+            actor_id,
+            action,
+            "report",
+            report_id,
+            &format!("post #{post_id}"),
+        )?;
+        Ok(true)
+    }
 }
 
 fn record_audit_log(
@@ -1300,5 +1643,53 @@ mod tests {
         assert_eq!(logs[1].action, "delete_post");
         assert_eq!(logs[2].action, "lock_thread");
         assert_eq!(logs[3].action, "pin_thread");
+    }
+
+    #[test]
+    fn profiles_bookmarks_and_report_queue_work() {
+        let db = Db::open(":memory:").expect("in-memory db");
+        db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+            .unwrap();
+        let member_id = db
+            .register_user("alice", "alice@example.com", "strong-pass-5678")
+            .unwrap();
+        let cat_id = db.create_category("Rust", "Rust talk").unwrap();
+        let (thread_id, _) = db
+            .create_thread(
+                cat_id,
+                member_id,
+                "Async Axum tips",
+                None,
+                "Great post",
+                false,
+            )
+            .unwrap();
+        let reply = db.add_reply(thread_id, 1, "Thanks for sharing!").unwrap();
+
+        db.update_user_signature(member_id, "Rust + SQLite fan")
+            .unwrap();
+        let (profile, threads, posts) = db.get_user_profile("alice").unwrap().unwrap();
+        assert_eq!(profile.signature.as_deref(), Some("Rust + SQLite fan"));
+        assert_eq!(threads.len(), 1);
+        assert_eq!(posts.len(), 1);
+
+        assert_eq!(db.toggle_bookmark(member_id, reply.id).unwrap(), Some(true));
+        assert!(db
+            .list_user_bookmarked_post_ids(member_id, thread_id)
+            .unwrap()
+            .contains(&reply.id));
+        assert_eq!(db.list_user_bookmarks(member_id).unwrap().len(), 1);
+        assert_eq!(
+            db.toggle_bookmark(member_id, reply.id).unwrap(),
+            Some(false)
+        );
+        assert!(db.list_user_bookmarks(member_id).unwrap().is_empty());
+
+        assert!(db.create_post_report(reply.id, member_id, "spam").unwrap());
+        let open = db.list_open_reports(10).unwrap();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].post_id, reply.id);
+        assert!(db.resolve_report(open[0].id, 1, "resolved").unwrap());
+        assert!(db.list_open_reports(10).unwrap().is_empty());
     }
 }

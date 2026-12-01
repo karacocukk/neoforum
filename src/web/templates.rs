@@ -1,8 +1,9 @@
 use crate::{
     i18n::UiText,
     models::{
-        AuditLogEntry, Category, ForumStats, Pagination, PostView, ReactionCount, SearchHit,
-        ThreadDetail, ThreadPreview, ThreadSummary,
+        AuditLogEntry, BookmarkItem, Category, ForumStats, Pagination, PostView,
+        ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
+        ThreadSummary, UserProfile,
     },
 };
 use askama::Template;
@@ -113,6 +114,7 @@ pub(crate) struct AdminTemplate {
     pub(crate) admin_name: String,
     pub(crate) csrf_token: String,
     pub(crate) categories: Vec<Category>,
+    pub(crate) open_reports: Vec<ReportItem>,
     pub(crate) audit_logs: Vec<AuditLogEntry>,
     pub(crate) language: String,
     pub(crate) render_us: u128,
@@ -149,4 +151,51 @@ pub(crate) struct SearchPartial {
     pub(crate) ui: UiText,
     pub(crate) query: String,
     pub(crate) hits: Vec<SearchHit>,
+}
+
+#[derive(Template)]
+#[template(path = "partials/bookmark_btn.html")]
+pub(crate) struct BookmarkBtnPartial {
+    pub(crate) ui: UiText,
+    pub(crate) post_id: i64,
+    pub(crate) is_bookmarked: bool,
+}
+
+#[derive(Template)]
+#[template(path = "partials/report_btn.html")]
+pub(crate) struct ReportBtnPartial {
+    pub(crate) ui: UiText,
+}
+
+#[derive(Template)]
+#[template(path = "profile.html")]
+pub(crate) struct ProfileTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) active_tab: String,
+    pub(crate) profile: UserProfile,
+    pub(crate) threads: Vec<ThreadSummary>,
+    pub(crate) recent_posts: Vec<ProfilePostSummary>,
+    pub(crate) is_own_profile: bool,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "bookmarks.html")]
+pub(crate) struct BookmarksTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) active_tab: String,
+    pub(crate) bookmarks: Vec<BookmarkItem>,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
 }

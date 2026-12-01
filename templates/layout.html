@@ -80,12 +80,14 @@
         <div class="header-account">
           {% if is_admin %}
           <span class="account-avatar" aria-hidden="true">AD</span>
-          <span class="account-name">{{ account_name }}</span>
+          <a href="/u/{{ account_name }}" class="account-name">{{ account_name }}</a>
+          <a href="/bookmarks" class="account-admin-link">{{ ui.bookmarks_title }}</a>
           <a href="/admin" class="account-admin-link">{{ ui.admin }}</a>
           <form method="post" action="/logout" class="account-logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit">{{ ui.sign_out }}</button></form>
           {% else if account_name != ui.sign_in %}
           <span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('M') }}</span>
-          <span class="account-name">{{ account_name }}</span>
+          <a href="/u/{{ account_name }}" class="account-name">{{ account_name }}</a>
+          <a href="/bookmarks" class="account-admin-link">{{ ui.bookmarks_title }}</a>
           <form method="post" action="/logout" class="account-logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit">{{ ui.sign_out }}</button></form>
           {% else %}
           <a href="/login" class="account-name">{{ ui.sign_in }}</a>

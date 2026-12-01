@@ -119,6 +119,7 @@ pub struct PostView {
     pub created_ago: String,
     pub created_exact: String,
     pub is_recent: bool,
+    pub is_bookmarked: bool,
     pub total_reactions: i64,
     pub reaction_summary: String,
     pub reactions: Vec<ReactionCount>,
@@ -183,6 +184,51 @@ pub struct AuditLogEntry {
     pub target_type: String,
     pub target_id: i64,
     pub details: String,
+    pub created_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UserProfile {
+    pub id: i64,
+    pub username: String,
+    pub initials: String,
+    pub avatar_color: String,
+    pub role_label: String,
+    pub signature: Option<String>,
+    pub joined_display: String,
+    pub post_count: i64,
+    pub thread_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProfilePostSummary {
+    pub post_id: i64,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub thread_slug: String,
+    pub post_number: i64,
+    pub snippet: String,
+    pub created_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BookmarkItem {
+    pub post_id: i64,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub author_name: String,
+    pub snippet: String,
+    pub saved_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReportItem {
+    pub id: i64,
+    pub post_id: i64,
+    pub thread_title: String,
+    pub post_author: String,
+    pub reporter_name: String,
+    pub snippet: String,
     pub created_ago: String,
 }
 

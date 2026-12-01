@@ -1,0 +1,34 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ ui.bookmarks_title }} | {{ site_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ ui.bookmarks_title }}</span>
+</nav>
+
+<div class="page-head">
+  <h1>{{ ui.bookmarks_title }}</h1>
+</div>
+
+<section class="mr-board">
+  <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.bookmarks_subtitle }}</span></div>
+  {% if bookmarks.is_empty() %}
+  <div class="empty-state">
+    <p>{{ ui.bookmarks_empty }}</p>
+  </div>
+  {% else %}
+  <div class="profile-list">
+    {% for item in bookmarks %}
+    <a href="/posts/{{ item.post_id }}" class="profile-list-row">
+      <strong>{{ item.thread_title }}</strong>
+      <span>{{ item.snippet }}</span>
+      <small>{{ item.author_name }} &middot; {{ item.saved_ago }}</small>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
