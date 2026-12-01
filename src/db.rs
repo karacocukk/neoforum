@@ -635,59 +635,61 @@ impl Db {
             ",
         )?;
 
-        let raw_posts: Vec<(
-            i64,
-            i64,
-            i64,
-            i64,
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            String,
-            i64,
-            String,
-            String,
-            String,
-        )> = p_stmt
+        struct RawPostRow {
+            id: i64,
+            thread_id: i64,
+            post_number: i64,
+            author_id: i64,
+            username: String,
+            initials: String,
+            avatar_color: String,
+            role_label: String,
+            signature: Option<String>,
+            joined_at: String,
+            post_count: i64,
+            body_md: String,
+            body_html: String,
+            created_at: String,
+        }
+
+        let raw_posts: Vec<RawPostRow> = p_stmt
             .query_map(params![thread_id], |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                    r.get(7)?,
-                    r.get(8)?,
-                    r.get(9)?,
-                    r.get(10)?,
-                    r.get(11)?,
-                    r.get(12)?,
-                    r.get(13)?,
-                ))
+                Ok(RawPostRow {
+                    id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    post_number: r.get(2)?,
+                    author_id: r.get(3)?,
+                    username: r.get(4)?,
+                    initials: r.get(5)?,
+                    avatar_color: r.get(6)?,
+                    role_label: r.get(7)?,
+                    signature: r.get(8)?,
+                    joined_at: r.get(9)?,
+                    post_count: r.get(10)?,
+                    body_md: r.get(11)?,
+                    body_html: r.get(12)?,
+                    created_at: r.get(13)?,
+                })
             })?
             .collect::<Result<Vec<_>>>()?;
 
         let mut posts = Vec::with_capacity(raw_posts.len());
-        for (
-            pid,
-            tid,
-            pnum,
-            uid,
-            uname,
-            init,
-            color,
-            role,
-            sig,
-            u_joined,
-            uposts,
+        for RawPostRow {
+            id: pid,
+            thread_id: tid,
+            post_number: pnum,
+            author_id: uid,
+            username: uname,
+            initials: init,
+            avatar_color: color,
+            role_label: role,
+            signature: sig,
+            joined_at: u_joined,
+            post_count: uposts,
             body_md,
             body_html,
             created_at,
-        ) in raw_posts
+        } in raw_posts
         {
             let reactions = load_post_reactions(&conn, pid)?;
             let total_reactions: i64 = reactions.iter().map(|r| r.count).sum();

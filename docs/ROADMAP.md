@@ -25,8 +25,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Add basic administrator-managed forum/category creation so a fresh installation can be configured with real data.
 - [x] Add English and Turkish interface localization, selectable during setup and changeable in the admin panel.
 - [x] Add member registration, login, logout, and authenticated topic/reply posting.
-- [ ] Replace silent database-error fallbacks on user-facing pages with observable, useful error handling.
-- [ ] Add configuration for bind address, database path, and seed behavior.
+- [x] Replace silent database-error fallbacks on user-facing pages with observable, useful error handling.
+- [x] Add configuration for bind address, database path, and health checks (`NEOFORUM_BIND`, `NEOFORUM_DB`, `/healthz`).
 
 ## Phase 1 — Secure, usable first real forum
 

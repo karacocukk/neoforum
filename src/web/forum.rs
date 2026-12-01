@@ -8,110 +8,149 @@ use std::time::Instant;
 
 pub(crate) async fn index_trending(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let start = Instant::now();
-    let threads = state.db.list_trending(None).unwrap_or_default();
-    let categories = state.db.list_categories().unwrap_or_default();
+    let threads = match state.db.list_trending(None) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_trending"),
+    };
+    let categories = match state.db.list_categories() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
     let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
+    let page_title = chrome.ui.latest_page_title.clone();
+    let page_subtitle = chrome.ui.latest_page_subtitle.clone();
     render_html(TrendingTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "trending".into(),
-        page_title: ui_text(&state).latest_page_title,
-        page_subtitle: ui_text(&state).latest_page_subtitle,
+        page_title,
+        page_subtitle,
         active_category: None,
         threads,
         categories,
         stats,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
 }
 
 pub(crate) async fn new_posts_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let start = Instant::now();
-    let threads = state.db.list_new_posts().unwrap_or_default();
-    let categories = state.db.list_categories().unwrap_or_default();
+    let threads = match state.db.list_new_posts() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_new_posts"),
+    };
+    let categories = match state.db.list_categories() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
     let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
+    let page_title = chrome.ui.new_posts_page_title.clone();
+    let page_subtitle = chrome.ui.new_posts_page_subtitle.clone();
     render_html(TrendingTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "new_posts".into(),
-        page_title: ui_text(&state).new_posts_page_title,
-        page_subtitle: ui_text(&state).new_posts_page_subtitle,
+        page_title,
+        page_subtitle,
         active_category: None,
         threads,
         categories,
         stats,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
 }
 
 pub(crate) async fn unanswered_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let start = Instant::now();
-    let threads = state.db.list_unanswered().unwrap_or_default();
-    let categories = state.db.list_categories().unwrap_or_default();
+    let threads = match state.db.list_unanswered() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_unanswered"),
+    };
+    let categories = match state.db.list_categories() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
     let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
+    let page_title = chrome.ui.unanswered_page_title.clone();
+    let page_subtitle = chrome.ui.unanswered_page_subtitle.clone();
     render_html(TrendingTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "unanswered".into(),
-        page_title: ui_text(&state).unanswered_page_title,
-        page_subtitle: ui_text(&state).unanswered_page_subtitle,
+        page_title,
+        page_subtitle,
         active_category: None,
         threads,
         categories,
         stats,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
 }
 
 pub(crate) async fn wikipost_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let start = Instant::now();
-    let threads = state.db.list_wikiposts().unwrap_or_default();
-    let categories = state.db.list_categories().unwrap_or_default();
+    let threads = match state.db.list_wikiposts() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_wikiposts"),
+    };
+    let categories = match state.db.list_categories() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
     let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
+    let page_subtitle = chrome.ui.wikipost_page_subtitle.clone();
     render_html(TrendingTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "wikipost".into(),
         page_title: "WikiPost".into(),
-        page_subtitle: ui_text(&state).wikipost_page_subtitle,
+        page_subtitle,
         active_category: None,
         threads,
         categories,
         stats,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
 }
 
 pub(crate) async fn forum_list_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let start = Instant::now();
-    let categories = state.db.list_categories().unwrap_or_default();
+    let categories = match state.db.list_categories() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
     let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
     render_html(ForumsTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "forums".into(),
         categories,
         stats,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
 }
@@ -137,17 +176,21 @@ pub(crate) async fn category_page_noslash(
     Path(slug_id): Path<String>,
 ) -> Response {
     let cat_id = parse_dot_id(&slug_id);
-    let cat = if cat_id > 0 {
-        state.db.get_category_by_id(cat_id).ok().flatten()
+    let cat_res = if cat_id > 0 {
+        state.db.get_category_by_id(cat_id)
     } else {
-        state.db.get_category_by_slug(&slug_id).ok().flatten()
+        state.db.get_category_by_slug(&slug_id)
     };
-    let Some(cat) = cat else {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_category_not_found,
-        )
-            .into_response();
+    let cat = match cat_res {
+        Ok(Some(cat)) => cat,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_category_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "category_lookup"),
     };
     Redirect::permanent(&cat.url()).into_response()
 }
@@ -156,12 +199,16 @@ pub(crate) async fn legacy_category_redirect(
     State(state): State<AppState>,
     Path(slug): Path<String>,
 ) -> Response {
-    let Some(cat) = state.db.get_category_by_slug(&slug).ok().flatten() else {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_category_not_found,
-        )
-            .into_response();
+    let cat = match state.db.get_category_by_slug(&slug) {
+        Ok(Some(cat)) => cat,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_category_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "legacy_category_lookup"),
     };
     Redirect::permanent(&cat.url()).into_response()
 }
@@ -173,17 +220,21 @@ pub(crate) async fn category_page(
 ) -> Response {
     let start = Instant::now();
     let cat_id = parse_dot_id(&slug_id);
-    let cat = if cat_id > 0 {
-        state.db.get_category_by_id(cat_id).ok().flatten()
+    let cat_res = if cat_id > 0 {
+        state.db.get_category_by_id(cat_id)
     } else {
-        state.db.get_category_by_slug(&slug_id).ok().flatten()
+        state.db.get_category_by_slug(&slug_id)
     };
-    let Some(cat) = cat else {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_category_not_found,
-        )
-            .into_response();
+    let cat = match cat_res {
+        Ok(Some(cat)) => cat,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_category_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "category_page_lookup"),
     };
 
     let expected_segment = format!("{}.{}", cat.slug, cat.id);
@@ -191,13 +242,20 @@ pub(crate) async fn category_page(
         return Redirect::permanent(&cat.url()).into_response();
     }
 
-    let threads = state.db.list_trending(Some(&cat.slug)).unwrap_or_default();
-    let categories = state.db.list_categories().unwrap_or_default();
+    let threads = match state.db.list_trending(Some(&cat.slug)) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "category_list_trending"),
+    };
+    let categories = match state.db.list_categories() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
     let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
     let title = cat.name.clone();
     let subtitle = cat.description.clone();
     render_html(TrendingTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "forums".into(),
         page_title: title,
         page_subtitle: subtitle,
@@ -205,11 +263,11 @@ pub(crate) async fn category_page(
         threads,
         categories,
         stats,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
 }
@@ -220,12 +278,16 @@ pub(crate) async fn thread_page_noslash(
     Query(q): Query<ThreadSortQuery>,
 ) -> Response {
     let thread_id = parse_dot_id(&slug_id);
-    let Some((id, slug)) = state.db.get_thread_canonical(thread_id).ok().flatten() else {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response();
+    let (id, slug) = match state.db.get_thread_canonical(thread_id) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "thread_canonical_lookup"),
     };
     Redirect::permanent(&thread_redirect_url(&slug, id, q.view.as_deref())).into_response()
 }
@@ -240,12 +302,16 @@ pub(crate) async fn legacy_thread_redirect(
         .next()
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(0);
-    let Some((id, slug)) = state.db.get_thread_canonical(thread_id).ok().flatten() else {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response();
+    let (id, slug) = match state.db.get_thread_canonical(thread_id) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "legacy_thread_lookup"),
     };
     Redirect::permanent(&thread_redirect_url(&slug, id, q.view.as_deref())).into_response()
 }
@@ -258,12 +324,16 @@ pub(crate) async fn thread_page(
 ) -> Response {
     let start = Instant::now();
     let thread_id = parse_dot_id(&slug_id);
-    let Some((id, canonical_slug)) = state.db.get_thread_canonical(thread_id).ok().flatten() else {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response();
+    let (id, canonical_slug) = match state.db.get_thread_canonical(thread_id) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "thread_canonical_lookup"),
     };
 
     let expected_segment = format!("{}.{}", canonical_slug, id);
@@ -273,31 +343,56 @@ pub(crate) async fn thread_page(
     }
 
     let sort_by_reactions = q.view.as_deref() == Some("reaction_score");
-    let Some((thread, posts)) = state
-        .db
-        .get_thread_and_posts(id, sort_by_reactions)
-        .ok()
-        .flatten()
-    else {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response();
+    let (thread, posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
     let stats = default_stats(&state.db);
+    let chrome = load_page_chrome(&state, &headers);
     render_html(ThreadTemplate {
-        ui: ui_text(&state),
+        ui: chrome.ui,
         active_tab: "trending".into(),
         thread,
         posts,
         sort_by_reactions,
         stats,
-        site_name: branded(&state).0,
-        logo_url: branded(&state).1,
-        is_admin: is_admin_session(&state, &headers),
-        account_name: account_name(&state, &headers),
-        csrf_token: current_csrf_token(&state, &headers),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_trailing_dot_ids() {
+        assert_eq!(parse_dot_id("hello-world.42"), 42);
+        assert_eq!(parse_dot_id("v2.4.3-release.108"), 108);
+        assert_eq!(parse_dot_id("99"), 99);
+        assert_eq!(parse_dot_id("not-an-id"), 0);
+    }
+
+    #[test]
+    fn builds_canonical_thread_redirects() {
+        assert_eq!(
+            thread_redirect_url("rust-forum", 7, None),
+            "/threads/rust-forum.7/"
+        );
+        assert_eq!(
+            thread_redirect_url("rust-forum", 7, Some("reaction_score")),
+            "/threads/rust-forum.7/?view=reaction_score"
+        );
+    }
 }

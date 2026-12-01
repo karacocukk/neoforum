@@ -118,11 +118,14 @@ pub(crate) async fn install_action(
             _ => Redirect::to("/admin/login").into_response(),
         },
         Ok(false) => Redirect::to("/admin/login").into_response(),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            install_ui.error_admin_create,
-        )
-            .into_response(),
+        Err(err) => {
+            tracing::error!(?err, "failed to create initial administrator");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                install_ui.error_admin_create,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -172,11 +175,14 @@ pub(crate) async fn admin_create_category(
         Err(rusqlite::Error::SqliteFailure(_, _)) => {
             (StatusCode::CONFLICT, ui_text(&state).error_category_exists).into_response()
         }
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, {
-            let _ = err;
-            ui_text(&state).error_category_create
-        })
-            .into_response(),
+        Err(err) => {
+            tracing::error!(?err, "failed to create category");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_category_create,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -219,11 +225,14 @@ pub(crate) async fn admin_login_action(
             session_cookie_response(Redirect::to(target).into_response(), &token)
         }
         Ok(None) => (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response(),
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, {
-            let _ = err;
-            ui_text(&state).error_sign_in
-        })
-            .into_response(),
+        Err(err) => {
+            tracing::error!(?err, "failed to sign in user");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_sign_in,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -279,11 +288,14 @@ pub(crate) async fn register_action(
         Err(rusqlite::Error::SqliteFailure(_, _)) => {
             (StatusCode::CONFLICT, ui_text(&state).error_user_exists).into_response()
         }
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, {
-            let _ = err;
-            ui_text(&state).error_register
-        })
-            .into_response(),
+        Err(err) => {
+            tracing::error!(?err, "failed to register user");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_register,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -345,11 +357,14 @@ pub(crate) async fn admin_settings_action(
         .and_then(|_| state.db.save_forum_language(&form.language))
     {
         Ok(()) => Redirect::to("/admin").into_response(),
-        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, {
-            let _ = err;
-            ui_text(&state).error_settings_save
-        })
-            .into_response(),
+        Err(err) => {
+            tracing::error!(?err, "failed to save forum settings");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_settings_save,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -369,4 +384,17 @@ pub(crate) async fn logout(
         let _ = state.db.logout_user(&token);
     }
     clear_session_cookie(Redirect::to("/").into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_email;
+
+    #[test]
+    fn validates_basic_emails() {
+        assert!(valid_email("admin@example.com"));
+        assert!(!valid_email("not-an-email"));
+        assert!(!valid_email("user@localhost"));
+        assert!(!valid_email("bad email@example.com"));
+    }
 }

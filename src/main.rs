@@ -19,6 +19,29 @@ use crate::web::{
     forum,
 };
 
+struct Config {
+    bind_addr: String,
+    db_path: String,
+}
+
+impl Config {
+    fn from_env() -> Self {
+        let bind_addr = std::env::var("NEOFORUM_BIND")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "127.0.0.1:8080".into());
+        let db_path = std::env::var("NEOFORUM_DB")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "neo_forum.db".into());
+        Self { bind_addr, db_path }
+    }
+}
+
+async fn healthz() -> &'static str {
+    "ok"
+}
+
 #[tokio::main]
 async fn main() {
     tracing_subscriber::fmt()
@@ -28,10 +51,12 @@ async fn main() {
         )
         .init();
 
-    let db = Db::open("neo_forum.db").expect("Failed to initialize SQLite database");
+    let config = Config::from_env();
+    let db = Db::open(&config.db_path).expect("Failed to initialize SQLite database");
     let state = AppState::new(db);
 
     let app = Router::new()
+        .route("/healthz", get(healthz))
         .route("/", get(forum::index_trending))
         .route("/trending", get(forum::index_trending))
         .route("/new-posts", get(forum::new_posts_page))
@@ -84,10 +109,10 @@ async fn main() {
         .layer(CompressionLayer::new())
         .with_state(state);
 
-    let addr = "127.0.0.1:8080";
-    let listener = tokio::net::TcpListener::bind(addr)
+    let listener = tokio::net::TcpListener::bind(&config.bind_addr)
         .await
-        .expect("Failed to bind 127.0.0.1:8080");
-    println!("Neo_Forum running at http://{}", addr);
+        .unwrap_or_else(|err| panic!("Failed to bind {}: {}", config.bind_addr, err));
+    tracing::info!(bind = %config.bind_addr, db = %config.db_path, "NeoForum listening");
+    println!("NeoForum running at http://{}", config.bind_addr);
     axum::serve(listener, app).await.unwrap();
 }

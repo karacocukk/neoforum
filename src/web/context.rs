@@ -21,6 +21,20 @@ impl AppState {
     }
 }
 
+pub(crate) struct SessionView {
+    pub(crate) user_id: Option<i64>,
+    pub(crate) account_name: String,
+    pub(crate) is_admin: bool,
+    pub(crate) csrf_token: String,
+}
+
+pub(crate) struct PageChrome {
+    pub(crate) ui: UiText,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) session: SessionView,
+}
+
 pub(crate) fn session_token(headers: &HeaderMap) -> Option<String> {
     headers
         .get(header::COOKIE)?
@@ -31,6 +45,51 @@ pub(crate) fn session_token(headers: &HeaderMap) -> Option<String> {
             let (name, value) = part.trim().split_once('=')?;
             (name == SESSION_COOKIE).then(|| value.to_string())
         })
+}
+
+pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChrome {
+    let ui = ui_text(state);
+    let (site_name, logo_url) = branded(state);
+    let session = match session_token(headers).and_then(|token| {
+        state
+            .db
+            .session_context(&token)
+            .map_err(|err| tracing::error!(?err, "failed to load session context"))
+            .ok()
+            .flatten()
+    }) {
+        Some((user_id, username, is_admin, csrf_token)) => SessionView {
+            user_id: Some(user_id),
+            account_name: username,
+            is_admin,
+            csrf_token,
+        },
+        None => SessionView {
+            user_id: None,
+            account_name: ui.sign_in.clone(),
+            is_admin: false,
+            csrf_token: String::new(),
+        },
+    };
+    PageChrome {
+        ui,
+        site_name,
+        logo_url,
+        session,
+    }
+}
+
+pub(crate) fn db_error_response(
+    state: &AppState,
+    err: rusqlite::Error,
+    context: &'static str,
+) -> Response {
+    tracing::error!(?err, context, "database operation failed");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        ui_text(state).error_internal,
+    )
+        .into_response()
 }
 
 pub(crate) fn session_cookie_response(mut response: Response, token: &str) -> Response {
@@ -57,10 +116,10 @@ pub(crate) fn clear_session_cookie(mut response: Response) -> Response {
 }
 
 pub(crate) fn branded(state: &AppState) -> (String, String) {
-    state
-        .db
-        .forum_settings()
-        .unwrap_or_else(|_| ("NeoForum".into(), String::new()))
+    state.db.forum_settings().unwrap_or_else(|err| {
+        tracing::error!(?err, "failed to load forum branding settings");
+        ("NeoForum".into(), String::new())
+    })
 }
 
 pub(crate) fn ui_text(state: &AppState) -> UiText {
@@ -68,42 +127,24 @@ pub(crate) fn ui_text(state: &AppState) -> UiText {
 }
 
 pub(crate) fn default_stats(db: &Db) -> ForumStats {
-    db.get_stats().unwrap_or(ForumStats {
-        total_threads: 0,
-        total_posts: 0,
-        total_users: 0,
-        unanswered_threads: 0,
+    db.get_stats().unwrap_or_else(|err| {
+        tracing::error!(?err, "failed to load forum stats");
+        ForumStats {
+            total_threads: 0,
+            total_posts: 0,
+            total_users: 0,
+            unanswered_threads: 0,
+        }
     })
-}
-
-pub(crate) fn is_admin_session(state: &AppState, headers: &HeaderMap) -> bool {
-    session_token(headers)
-        .and_then(|token| state.db.session_context(&token).ok().flatten())
-        .is_some_and(|(_, _, is_admin, _)| is_admin)
-}
-
-pub(crate) fn account_name(state: &AppState, headers: &HeaderMap) -> String {
-    session_token(headers)
-        .and_then(|token| state.db.session_context(&token).ok().flatten())
-        .map(|(_, username, _, _)| username)
-        .unwrap_or_else(|| ui_text(state).sign_in)
-}
-
-pub(crate) fn current_csrf_token(state: &AppState, headers: &HeaderMap) -> String {
-    session_token(headers)
-        .and_then(|token| state.db.session_context(&token).ok().flatten())
-        .map(|(_, _, _, csrf)| csrf)
-        .unwrap_or_default()
 }
 
 pub(crate) fn render_html<T: Template>(tmpl: T) -> Response {
     match tmpl.render() {
         Ok(html) => Html(html).into_response(),
-        Err(err) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Template render error: {}", err),
-        )
-            .into_response(),
+        Err(err) => {
+            tracing::error!(?err, "template render failed");
+            (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response()
+        }
     }
 }
 
@@ -123,9 +164,11 @@ pub(crate) async fn installation_guard(
     next: Next,
 ) -> Response {
     let path = req.uri().path();
-    let installer_path = path == "/install" || path == "/admin/setup";
-    let static_asset = path.starts_with("/static/");
-    if !installer_path && !static_asset && !state.db.has_admin().unwrap_or(false) {
+    let bypass = path == "/install"
+        || path == "/admin/setup"
+        || path == "/healthz"
+        || path.starts_with("/static/");
+    if !bypass && !state.db.has_admin().unwrap_or(false) {
         return Redirect::to("/install").into_response();
     }
     next.run(req).await
