@@ -114,6 +114,9 @@
           <span class="meta-dot">&middot;</span>
           <a href="{{ t.category_url() }}" class="meta-cat">{{ t.category_name }}</a>
           <button type="button" class="meta-pill-btn" onclick="markRowRead(this)">{{ ui.mark_read }}</button>
+          {% if t.is_locked %}
+          <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
+          {% endif %}
           {% if t.is_wiki %}
           <span class="meta-pill-wiki">WikiPost</span>
           {% endif %}
@@ -146,4 +149,5 @@
   </div>
   {% endif %}
 </div>
+{% include "partials/pagination.html" %}
 {% endblock %}

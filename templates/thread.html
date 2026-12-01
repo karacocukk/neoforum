@@ -23,6 +23,9 @@
     {% when None %}
     {% endmatch %}
     <h1>{{ thread.title }}</h1>
+    {% if thread.is_locked %}
+    <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
+    {% endif %}
     {% if thread.is_wiki %}
     <span class="meta-pill-wiki">WikiPost</span>
     {% endif %}
@@ -65,8 +68,26 @@
   </div>
 
   <div class="toolbar-right">
-    <a href="#post-{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
+    {% if is_admin %}
+    <form method="post" action="/threads/{{ thread.id }}/pin" class="mod-inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="toolbar-btn">{% if thread.is_pinned %}{{ ui.mod_unpin }}{% else %}{{ ui.mod_pin }}{% endif %}</button>
+    </form>
+    <form method="post" action="/threads/{{ thread.id }}/lock" class="mod-inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="toolbar-btn">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
+    </form>
+    <form method="post" action="/threads/{{ thread.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="toolbar-btn toolbar-btn-danger">{{ ui.mod_delete_thread }}</button>
+    </form>
+    {% endif %}
+    {% if thread.last_post_id > 0 %}
+    <a href="/posts/{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
+    {% endif %}
+    {% if !thread.is_locked %}
     <a href="#quick-reply" class="toolbar-btn">{{ ui.reply }}</a>
+    {% endif %}
   </div>
 </div>
 
@@ -76,8 +97,12 @@
   {% endfor %}
 </div>
 
+{% include "partials/pagination.html" %}
+
 <section id="quick-reply" class="quick-reply-panel">
-  {% if account_name != ui.sign_in %}
+  {% if thread.is_locked %}
+  <p class="locked-notice">{{ ui.thread_locked_notice }}</p>
+  {% else if account_name != ui.sign_in %}
   <div class="quick-reply-head">{{ ui.write_reply }}</div>
   <form
     class="quick-reply-form"

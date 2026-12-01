@@ -75,13 +75,18 @@ async fn main() {
         .route("/threads/{slug_id}/", get(forum::thread_page))
         .route("/threads/{id}/reply", post(actions::add_reply_htmx))
         .route("/threads/{id}/preview", get(actions::preview_htmx))
+        .route("/threads/{id}/pin", post(actions::toggle_pin_action))
+        .route("/threads/{id}/lock", post(actions::toggle_lock_action))
+        .route("/threads/{id}/delete", post(actions::delete_thread_action))
         .route("/d/{id_slug}", get(forum::legacy_thread_redirect))
         .route("/d/{id}/reply", post(actions::add_reply_htmx))
         .route(
             "/new",
             get(actions::new_thread_form).post(actions::create_thread_action),
         )
+        .route("/posts/{id}", get(forum::post_permalink_redirect))
         .route("/posts/{id}/react", post(actions::react_htmx))
+        .route("/posts/{id}/delete", post(actions::delete_post_action))
         .route("/search", get(actions::search_htmx))
         .route("/admin", get(admin::admin_entry))
         .route(

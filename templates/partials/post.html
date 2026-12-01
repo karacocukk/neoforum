@@ -21,7 +21,7 @@
         {% if post.is_recent %}
         <span class="post-new-badge">{{ ui.new_badge }}</span>
         {% endif %}
-        <button type="button" class="post-util-btn" onclick="copyPostLink('#post-{{ post.id }}', this)" aria-label="{{ ui.share_post }}" title="{{ ui.copy_link }}">
+        <button type="button" class="post-util-btn" onclick="copyPostLink('/posts/{{ post.id }}', this)" aria-label="{{ ui.share_post }}" title="{{ ui.copy_link }}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="18" cy="5" r="3"></circle>
             <circle cx="6" cy="12" r="3"></circle>
@@ -35,7 +35,7 @@
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
           </svg>
         </button>
-        <a href="#post-{{ post.id }}" class="post-number-badge">#{{ post.post_number }}</a>
+        <a href="/posts/{{ post.id }}" class="post-number-badge">#{{ post.post_number }}</a>
       </div>
     </header>
 
@@ -74,6 +74,12 @@
           </svg>
           <span>{{ ui.report }}</span>
         </button>
+        {% if is_admin && !post.is_op %}
+        <form method="post" action="/posts/{{ post.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_post }}')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="mr-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>
+        </form>
+        {% endif %}
       </div>
 
       <div class="post-footer-right">

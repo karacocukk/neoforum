@@ -60,15 +60,15 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [ ] Category-level visibility and posting permissions.
 - [ ] Permission checks in handlers/services, never only in templates or client code.
 - [ ] Report queue and moderation actions: hide, review, remove, restore.
-- [ ] Lock, pin, move, merge, split, and restore threads/posts.
+- [x] Lock, pin, and delete threads/replies; move, merge, split, and restore remain to be added.
 - [ ] Warnings, temporary restrictions, muting, and bans.
-- [ ] Audit log for privileged and moderation actions.
+- [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
 - [ ] Basic anti-spam controls, including configurable restrictions for new accounts.
 
 ### Daily forum use
 
-- [ ] Pagination or load-more behavior for thread lists and long discussions.
-- [ ] Direct links to posts and a way to jump to a requested post.
+- [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
+- [x] Direct links to posts (`/posts/{id}`) and automatic page-aware jump to a requested post.
 - [ ] Following, bookmarks, drafts, unread state, and notification preferences.
 - [ ] Email notifications with configurable delivery settings.
 - [ ] Responsive mobile layout, keyboard accessibility, and usable empty/error states.

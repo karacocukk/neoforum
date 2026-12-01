@@ -324,7 +324,9 @@
 
       window.copyPostLink = function (hash, btn) {
         if (!navigator.clipboard) return;
-        var url = window.location.origin + window.location.pathname + (hash || '');
+        var url = hash && hash.charAt(0) === '/'
+          ? (window.location.origin + hash)
+          : (window.location.origin + window.location.pathname + (hash || ''));
         navigator.clipboard.writeText(url).then(function () {
           if (!btn) return;
           btn.classList.add('is-copied');

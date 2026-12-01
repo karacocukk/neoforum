@@ -137,7 +137,8 @@ pub(crate) async fn add_reply_htmx(
         )
             .into_response();
     };
-    let Some((user_id, _, _, _)) = state.db.session_context(&token).ok().flatten() else {
+    let Some((user_id, _, is_admin, csrf_token)) = state.db.session_context(&token).ok().flatten()
+    else {
         return (
             StatusCode::UNAUTHORIZED,
             ui_text(&state).error_sign_in_reply,
@@ -150,6 +151,20 @@ pub(crate) async fn add_reply_htmx(
         .unwrap_or(false)
     {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.is_thread_locked(thread_id) {
+        Ok(Some(true)) => {
+            return (StatusCode::FORBIDDEN, ui_text(&state).error_thread_locked).into_response();
+        }
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Ok(Some(false)) => {}
+        Err(err) => return db_error_response(&state, err, "check_thread_locked"),
     }
     let ip = client_ip(&headers, Some(peer));
     if let Err(retry_after) =
@@ -174,6 +189,8 @@ pub(crate) async fn add_reply_htmx(
         Ok(post) => render_html(PostPartial {
             ui: ui_text(&state),
             post,
+            is_admin,
+            csrf_token,
         }),
         Err(err) => db_error_response(&state, err, "add_reply"),
     }
@@ -278,4 +295,122 @@ pub(crate) async fn search_htmx(
         query,
         hits,
     })
+}
+
+fn require_admin_csrf(
+    state: &AppState,
+    headers: &HeaderMap,
+    submitted_csrf: &str,
+) -> Result<i64, Box<Response>> {
+    let Some(token) = session_token(headers) else {
+        return Err(Box::new(Redirect::to("/login").into_response()));
+    };
+    let Some((user_id, _, is_admin, _)) = state.db.session_context(&token).ok().flatten() else {
+        return Err(Box::new(Redirect::to("/login").into_response()));
+    };
+    if !is_admin {
+        return Err(Box::new(StatusCode::FORBIDDEN.into_response()));
+    }
+    if !state
+        .db
+        .validate_csrf(&token, submitted_csrf)
+        .unwrap_or(false)
+    {
+        return Err(Box::new(
+            (StatusCode::FORBIDDEN, ui_text(state).error_csrf_invalid).into_response(),
+        ));
+    }
+    Ok(user_id)
+}
+
+pub(crate) async fn toggle_pin_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+        Ok(id) => id,
+        Err(resp) => return *resp,
+    };
+    match state.db.toggle_thread_pin(thread_id, actor_id) {
+        Ok(Some((slug, _))) => {
+            Redirect::to(&format!("/threads/{}.{}/", slug, thread_id)).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "toggle_thread_pin"),
+    }
+}
+
+pub(crate) async fn toggle_lock_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+        Ok(id) => id,
+        Err(resp) => return *resp,
+    };
+    match state.db.toggle_thread_lock(thread_id, actor_id) {
+        Ok(Some((slug, _))) => {
+            Redirect::to(&format!("/threads/{}.{}/", slug, thread_id)).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "toggle_thread_lock"),
+    }
+}
+
+pub(crate) async fn delete_thread_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+        Ok(id) => id,
+        Err(resp) => return *resp,
+    };
+    match state.db.delete_thread(thread_id, actor_id) {
+        Ok(Some((cat_id, cat_slug))) => {
+            Redirect::to(&format!("/forums/{}.{}/", cat_slug, cat_id)).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "delete_thread"),
+    }
+}
+
+pub(crate) async fn delete_post_action(
+    State(state): State<AppState>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let actor_id = match require_admin_csrf(&state, &headers, &form.csrf_token) {
+        Ok(id) => id,
+        Err(resp) => return *resp,
+    };
+    match state.db.delete_post(post_id, actor_id) {
+        Ok(Some((thread_id, slug))) => {
+            Redirect::to(&format!("/threads/{}.{}/", slug, thread_id)).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "delete_post"),
+    }
 }

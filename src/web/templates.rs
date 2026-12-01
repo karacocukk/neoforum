@@ -1,8 +1,8 @@
 use crate::{
     i18n::UiText,
     models::{
-        Category, ForumStats, PostView, ReactionCount, SearchHit, ThreadDetail, ThreadPreview,
-        ThreadSummary,
+        AuditLogEntry, Category, ForumStats, Pagination, PostView, ReactionCount, SearchHit,
+        ThreadDetail, ThreadPreview, ThreadSummary,
     },
 };
 use askama::Template;
@@ -16,6 +16,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) page_subtitle: String,
     pub(crate) active_category: Option<Category>,
     pub(crate) threads: Vec<ThreadSummary>,
+    pub(crate) pagination: Pagination,
     pub(crate) categories: Vec<Category>,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
@@ -48,6 +49,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) active_tab: String,
     pub(crate) thread: ThreadDetail,
     pub(crate) posts: Vec<PostView>,
+    pub(crate) pagination: Pagination,
     pub(crate) sort_by_reactions: bool,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
@@ -111,6 +113,7 @@ pub(crate) struct AdminTemplate {
     pub(crate) admin_name: String,
     pub(crate) csrf_token: String,
     pub(crate) categories: Vec<Category>,
+    pub(crate) audit_logs: Vec<AuditLogEntry>,
     pub(crate) language: String,
     pub(crate) render_us: u128,
 }
@@ -136,6 +139,8 @@ pub(crate) struct ReactionsPartial {
 pub(crate) struct PostPartial {
     pub(crate) ui: UiText,
     pub(crate) post: PostView,
+    pub(crate) is_admin: bool,
+    pub(crate) csrf_token: String,
 }
 
 #[derive(Template)]

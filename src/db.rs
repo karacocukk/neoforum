@@ -11,8 +11,8 @@ use crate::i18n::{
 };
 use crate::markdown::{plain_snippet, render_safe_markdown, slugify};
 use crate::models::{
-    Category, ForumStats, PostView, ReactionCount, SearchHit, ThreadDetail, ThreadPreview,
-    ThreadSummary,
+    AuditLogEntry, Category, ForumStats, PostView, ReactionCount, SearchHit, ThreadDetail,
+    ThreadPreview, ThreadSummary,
 };
 
 #[derive(Clone)]
@@ -77,6 +77,7 @@ impl Db {
                 reply_count INTEGER NOT NULL DEFAULT 0,
                 reaction_count INTEGER NOT NULL DEFAULT 0,
                 is_pinned INTEGER NOT NULL DEFAULT 0,
+                is_locked INTEGER NOT NULL DEFAULT 0,
                 is_wiki INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 last_post_at TEXT NOT NULL,
@@ -138,10 +139,26 @@ impl Db {
                 expires_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS moderation_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor_id INTEGER NOT NULL REFERENCES users(id),
+                action TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id INTEGER NOT NULL,
+                details TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_mod_logs_created ON moderation_logs(created_at DESC);
+
             INSERT OR IGNORE INTO forum_settings (key, value) VALUES
                 ('forum_name', 'NeoForum'), ('forum_logo_url', ''), ('forum_language', 'en');
             ",
         )?;
+        let _ = conn.execute(
+            "ALTER TABLE threads ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
         let _ = conn.execute(
             "ALTER TABLE admin_sessions ADD COLUMN csrf_token TEXT NOT NULL DEFAULT ''",
             [],
@@ -438,7 +455,7 @@ impl Db {
                 u.username, u.initials, u.avatar_color,
                 lp.username, lp.initials, lp.avatar_color,
                 t.reply_count, t.view_count, t.reaction_count,
-                t.created_at, t.last_post_at, t.is_pinned, t.is_wiki
+                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -456,7 +473,8 @@ impl Db {
             let view_count: i64 = row.get(17)?;
             let reaction_count: i64 = row.get(18)?;
             let is_pinned = row.get::<_, i64>(21)? == 1;
-            let is_wiki = row.get::<_, i64>(22)? == 1;
+            let is_locked = row.get::<_, i64>(22)? == 1;
+            let is_wiki = row.get::<_, i64>(23)? == 1;
 
             let age_hours = parse_age_hours(&created_raw, now);
             let score =
@@ -486,6 +504,7 @@ impl Db {
                 created_ago: format_relative_time(&created_raw, &language),
                 last_post_ago: format_relative_time(&last_raw, &language),
                 is_pinned,
+                is_locked,
                 is_wiki,
                 needs_reply_slot: false,
                 trending_rank: None,
@@ -585,7 +604,7 @@ impl Db {
             SELECT
                 t.id, t.title, t.slug, t.prefix, t.prefix_color,
                 c.id, c.name, c.slug, u.username, t.author_id,
-                t.view_count, t.reply_count, t.is_pinned, t.is_wiki, t.created_at
+                t.view_count, t.reply_count, t.is_pinned, t.is_locked, t.is_wiki, t.created_at
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -599,7 +618,7 @@ impl Db {
         };
 
         let op_user_id: i64 = row.get(9)?;
-        let created_raw: String = row.get(14)?;
+        let created_raw: String = row.get(15)?;
         let mut thread = ThreadDetail {
             id: row.get(0)?,
             title: row.get(1)?,
@@ -613,7 +632,8 @@ impl Db {
             view_count: row.get(10)?,
             reply_count: row.get(11)?,
             is_pinned: row.get::<_, i64>(12)? == 1,
-            is_wiki: row.get::<_, i64>(13)? == 1,
+            is_locked: row.get::<_, i64>(13)? == 1,
+            is_wiki: row.get::<_, i64>(14)? == 1,
             created_display: format_relative_time(&created_raw, &language),
             last_post_id: 0,
         };
@@ -959,6 +979,246 @@ impl Db {
 
         rows.collect()
     }
+
+    pub fn is_thread_locked(&self, thread_id: i64) -> Result<Option<bool>> {
+        let conn = self.conn.lock().unwrap();
+        let res: rusqlite::Result<i64> = conn.query_row(
+            "SELECT is_locked FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| r.get(0),
+        );
+        match res {
+            Ok(v) => Ok(Some(v == 1)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn toggle_thread_pin(
+        &self,
+        thread_id: i64,
+        actor_id: i64,
+    ) -> Result<Option<(String, bool)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, String, i64)> = conn.query_row(
+            "SELECT slug, title, is_pinned FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (slug, title, current) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let next = if current == 1 { 0 } else { 1 };
+        conn.execute(
+            "UPDATE threads SET is_pinned = ?1 WHERE id = ?2",
+            params![next, thread_id],
+        )?;
+        let action = if next == 1 {
+            "pin_thread"
+        } else {
+            "unpin_thread"
+        };
+        record_audit_log(&conn, actor_id, action, "thread", thread_id, &title)?;
+        Ok(Some((slug, next == 1)))
+    }
+
+    pub fn toggle_thread_lock(
+        &self,
+        thread_id: i64,
+        actor_id: i64,
+    ) -> Result<Option<(String, bool)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, String, i64)> = conn.query_row(
+            "SELECT slug, title, is_locked FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (slug, title, current) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let next = if current == 1 { 0 } else { 1 };
+        conn.execute(
+            "UPDATE threads SET is_locked = ?1 WHERE id = ?2",
+            params![next, thread_id],
+        )?;
+        let action = if next == 1 {
+            "lock_thread"
+        } else {
+            "unlock_thread"
+        };
+        record_audit_log(&conn, actor_id, action, "thread", thread_id, &title)?;
+        Ok(Some((slug, next == 1)))
+    }
+
+    pub fn delete_thread(&self, thread_id: i64, actor_id: i64) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, String)> = conn.query_row(
+            "SELECT c.id, c.slug, t.title FROM threads t JOIN categories c ON c.id = t.category_id WHERE t.id = ?1",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (cat_id, cat_slug, title) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+
+        let mut counts_stmt = conn.prepare(
+            "SELECT author_id, COUNT(*) FROM posts WHERE thread_id = ?1 GROUP BY author_id",
+        )?;
+        let author_counts: Vec<(i64, i64)> = counts_stmt
+            .query_map(params![thread_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<Vec<_>>>()?;
+        drop(counts_stmt);
+
+        for (uid, cnt) in author_counts {
+            conn.execute(
+                "UPDATE users SET post_count = MAX(0, post_count - ?1) WHERE id = ?2",
+                params![cnt, uid],
+            )?;
+        }
+        conn.execute(
+            "DELETE FROM threads_fts WHERE thread_id = ?1",
+            params![thread_id],
+        )?;
+        conn.execute("DELETE FROM threads WHERE id = ?1", params![thread_id])?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "delete_thread",
+            "thread",
+            thread_id,
+            &title,
+        )?;
+        Ok(Some((cat_id, cat_slug)))
+    }
+
+    pub fn delete_post(&self, post_id: i64, actor_id: i64) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, i64, i64)> = conn.query_row(
+            "SELECT p.thread_id, t.slug, p.author_id, p.post_number
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1",
+            params![post_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        );
+        let (thread_id, slug, author_id, post_number) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if post_number <= 1 {
+            return Ok(None);
+        }
+
+        conn.execute("DELETE FROM posts WHERE id = ?1", params![post_id])?;
+        conn.execute(
+            "UPDATE users SET post_count = MAX(0, post_count - 1) WHERE id = ?1",
+            params![author_id],
+        )?;
+        let (last_at, last_poster): (String, i64) = conn.query_row(
+            "SELECT created_at, author_id FROM posts WHERE thread_id = ?1 ORDER BY post_number DESC LIMIT 1",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let reply_count: i64 = conn.query_row(
+            "SELECT MAX(0, COUNT(*) - 1) FROM posts WHERE thread_id = ?1",
+            params![thread_id],
+            |r| r.get(0),
+        )?;
+        conn.execute(
+            "UPDATE threads SET reply_count = ?1, last_post_at = ?2, last_poster_id = ?3 WHERE id = ?4",
+            params![reply_count, last_at, last_poster, thread_id],
+        )?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "delete_post",
+            "post",
+            post_id,
+            &format!("thread #{thread_id} post #{post_number}"),
+        )?;
+        Ok(Some((thread_id, slug)))
+    }
+
+    pub fn get_post_location(
+        &self,
+        post_id: i64,
+        per_page: usize,
+    ) -> Result<Option<(i64, String, usize)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, i64)> = conn.query_row(
+            "SELECT p.thread_id, t.slug, p.post_number
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1",
+            params![post_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (thread_id, slug, post_number) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let rank: usize = conn.query_row(
+            "SELECT COUNT(*) FROM posts WHERE thread_id = ?1 AND post_number <= ?2",
+            params![thread_id, post_number],
+            |r| r.get::<_, i64>(0).map(|v| v.max(1) as usize),
+        )?;
+        let page = ((rank - 1) / per_page.max(1)) + 1;
+        Ok(Some((thread_id, slug, page)))
+    }
+
+    pub fn list_recent_audit_logs(&self, limit: usize) -> Result<Vec<AuditLogEntry>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT m.id, u.username, m.action, m.target_type, m.target_id, m.details, m.created_at
+             FROM moderation_logs m
+             JOIN users u ON u.id = m.actor_id
+             ORDER BY m.id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            let created_raw: String = r.get(6)?;
+            Ok(AuditLogEntry {
+                id: r.get(0)?,
+                actor_name: r.get(1)?,
+                action: r.get(2)?,
+                target_type: r.get(3)?,
+                target_id: r.get(4)?,
+                details: r.get(5)?,
+                created_ago: format_relative_time(&created_raw, &language),
+            })
+        })?;
+        rows.collect()
+    }
+}
+
+fn record_audit_log(
+    conn: &Connection,
+    actor_id: i64,
+    action: &str,
+    target_type: &str,
+    target_id: i64,
+    details: &str,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO moderation_logs (actor_id, action, target_type, target_id, details, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            actor_id,
+            action,
+            target_type,
+            target_id,
+            details,
+            Utc::now().to_rfc3339()
+        ],
+    )?;
+    Ok(())
 }
 
 fn load_post_reactions(conn: &Connection, post_id: i64) -> Result<Vec<ReactionCount>> {
@@ -1000,4 +1260,45 @@ fn db_language(conn: &Connection) -> String {
         |r| r.get(0),
     )
     .unwrap_or_else(|_| "en".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Db;
+
+    #[test]
+    fn moderation_pin_lock_delete_and_audit_log_work() {
+        let db = Db::open(":memory:").expect("in-memory db");
+        assert!(db
+            .create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+            .unwrap());
+        let cat_id = db.create_category("General", "General talk").unwrap();
+        let (thread_id, slug) = db
+            .create_thread(cat_id, 1, "First test thread", None, "Hello world", false)
+            .unwrap();
+        let reply = db.add_reply(thread_id, 1, "Second post").unwrap();
+
+        let loc = db.get_post_location(reply.id, 1).unwrap().unwrap();
+        assert_eq!(loc, (thread_id, slug.clone(), 2));
+
+        let (_, pinned) = db.toggle_thread_pin(thread_id, 1).unwrap().unwrap();
+        assert!(pinned);
+        let (_, locked) = db.toggle_thread_lock(thread_id, 1).unwrap().unwrap();
+        assert!(locked);
+        assert_eq!(db.is_thread_locked(thread_id).unwrap(), Some(true));
+
+        let del_post = db.delete_post(reply.id, 1).unwrap();
+        assert_eq!(del_post, Some((thread_id, slug)));
+
+        let del_thread = db.delete_thread(thread_id, 1).unwrap();
+        assert!(del_thread.is_some());
+        assert_eq!(db.is_thread_locked(thread_id).unwrap(), None);
+
+        let logs = db.list_recent_audit_logs(10).unwrap();
+        assert_eq!(logs.len(), 4);
+        assert_eq!(logs[0].action, "delete_thread");
+        assert_eq!(logs[1].action, "delete_post");
+        assert_eq!(logs[2].action, "lock_thread");
+        assert_eq!(logs[3].action, "pin_thread");
+    }
 }

@@ -46,6 +46,7 @@ pub(crate) async fn admin_entry(State(state): State<AppState>, headers: HeaderMa
         csrf_token,
         is_admin: true,
         categories: state.db.list_categories().unwrap_or_default(),
+        audit_logs: state.db.list_recent_audit_logs(20).unwrap_or_default(),
         language: state.db.forum_language(),
         render_us: 0,
     })

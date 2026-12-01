@@ -1,4 +1,7 @@
-use crate::web::{context::*, forms::*, templates::*};
+use crate::{
+    models::Pagination,
+    web::{context::*, forms::*, templates::*},
+};
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
@@ -6,12 +9,34 @@ use axum::{
 };
 use std::time::Instant;
 
-pub(crate) async fn index_trending(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub(crate) const THREADS_PER_PAGE: usize = 25;
+pub(crate) const POSTS_PER_PAGE: usize = 20;
+
+fn paginate_vec<T>(
+    items: Vec<T>,
+    requested_page: Option<usize>,
+    per_page: usize,
+    base_url: impl Into<String>,
+    query_extra: impl Into<String>,
+) -> (Vec<T>, Pagination) {
+    let pagination =
+        Pagination::build(requested_page, items.len(), per_page, base_url, query_extra);
+    let offset = pagination.offset(per_page);
+    let page_items = items.into_iter().skip(offset).take(per_page).collect();
+    (page_items, pagination)
+}
+
+pub(crate) async fn index_trending(
+    State(state): State<AppState>,
+    Query(q): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
     let start = Instant::now();
-    let threads = match state.db.list_trending(None) {
+    let all_threads = match state.db.list_trending(None) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_trending"),
     };
+    let (threads, pagination) = paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/", "");
     let categories = match state.db.list_categories() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -27,6 +52,7 @@ pub(crate) async fn index_trending(State(state): State<AppState>, headers: Heade
         page_subtitle,
         active_category: None,
         threads,
+        pagination,
         categories,
         stats,
         site_name: chrome.site_name,
@@ -38,12 +64,18 @@ pub(crate) async fn index_trending(State(state): State<AppState>, headers: Heade
     })
 }
 
-pub(crate) async fn new_posts_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub(crate) async fn new_posts_page(
+    State(state): State<AppState>,
+    Query(q): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
     let start = Instant::now();
-    let threads = match state.db.list_new_posts() {
+    let all_threads = match state.db.list_new_posts() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_new_posts"),
     };
+    let (threads, pagination) =
+        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/new-posts", "");
     let categories = match state.db.list_categories() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -59,6 +91,7 @@ pub(crate) async fn new_posts_page(State(state): State<AppState>, headers: Heade
         page_subtitle,
         active_category: None,
         threads,
+        pagination,
         categories,
         stats,
         site_name: chrome.site_name,
@@ -70,12 +103,18 @@ pub(crate) async fn new_posts_page(State(state): State<AppState>, headers: Heade
     })
 }
 
-pub(crate) async fn unanswered_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub(crate) async fn unanswered_page(
+    State(state): State<AppState>,
+    Query(q): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
     let start = Instant::now();
-    let threads = match state.db.list_unanswered() {
+    let all_threads = match state.db.list_unanswered() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_unanswered"),
     };
+    let (threads, pagination) =
+        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/unanswered", "");
     let categories = match state.db.list_categories() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -91,6 +130,7 @@ pub(crate) async fn unanswered_page(State(state): State<AppState>, headers: Head
         page_subtitle,
         active_category: None,
         threads,
+        pagination,
         categories,
         stats,
         site_name: chrome.site_name,
@@ -102,12 +142,18 @@ pub(crate) async fn unanswered_page(State(state): State<AppState>, headers: Head
     })
 }
 
-pub(crate) async fn wikipost_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub(crate) async fn wikipost_page(
+    State(state): State<AppState>,
+    Query(q): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
     let start = Instant::now();
-    let threads = match state.db.list_wikiposts() {
+    let all_threads = match state.db.list_wikiposts() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_wikiposts"),
     };
+    let (threads, pagination) =
+        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/wikipost", "");
     let categories = match state.db.list_categories() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -122,6 +168,7 @@ pub(crate) async fn wikipost_page(State(state): State<AppState>, headers: Header
         page_subtitle,
         active_category: None,
         threads,
+        pagination,
         categories,
         stats,
         site_name: chrome.site_name,
@@ -216,6 +263,7 @@ pub(crate) async fn legacy_category_redirect(
 pub(crate) async fn category_page(
     State(state): State<AppState>,
     Path(slug_id): Path<String>,
+    Query(q): Query<PageQuery>,
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
@@ -242,10 +290,11 @@ pub(crate) async fn category_page(
         return Redirect::permanent(&cat.url()).into_response();
     }
 
-    let threads = match state.db.list_trending(Some(&cat.slug)) {
+    let all_threads = match state.db.list_trending(Some(&cat.slug)) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "category_list_trending"),
     };
+    let (threads, pagination) = paginate_vec(all_threads, q.page, THREADS_PER_PAGE, cat.url(), "");
     let categories = match state.db.list_categories() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -261,6 +310,7 @@ pub(crate) async fn category_page(
         page_subtitle: subtitle,
         active_category: Some(cat),
         threads,
+        pagination,
         categories,
         stats,
         site_name: chrome.site_name,
@@ -343,7 +393,7 @@ pub(crate) async fn thread_page(
     }
 
     let sort_by_reactions = q.view.as_deref() == Some("reaction_score");
-    let (thread, posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
+    let (thread, all_posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
         Ok(Some(v)) => v,
         Ok(None) => {
             return (
@@ -354,6 +404,13 @@ pub(crate) async fn thread_page(
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
+    let query_extra = if sort_by_reactions {
+        "view=reaction_score"
+    } else {
+        ""
+    };
+    let (posts, pagination) =
+        paginate_vec(all_posts, q.page, POSTS_PER_PAGE, thread.url(), query_extra);
     let stats = default_stats(&state.db);
     let chrome = load_page_chrome(&state, &headers);
     render_html(ThreadTemplate {
@@ -361,6 +418,7 @@ pub(crate) async fn thread_page(
         active_tab: "trending".into(),
         thread,
         posts,
+        pagination,
         sort_by_reactions,
         stats,
         site_name: chrome.site_name,
@@ -370,6 +428,31 @@ pub(crate) async fn thread_page(
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
+}
+
+pub(crate) async fn post_permalink_redirect(
+    State(state): State<AppState>,
+    Path(post_id): Path<i64>,
+) -> Response {
+    match state.db.get_post_location(post_id, POSTS_PER_PAGE) {
+        Ok(Some((thread_id, slug, page))) => {
+            let target = if page > 1 {
+                format!(
+                    "/threads/{}.{}/?page={}#post-{}",
+                    slug, thread_id, page, post_id
+                )
+            } else {
+                format!("/threads/{}.{}/#post-{}", slug, thread_id, post_id)
+            };
+            Redirect::to(&target).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "post_permalink_redirect"),
+    }
 }
 
 #[cfg(test)]

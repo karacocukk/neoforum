@@ -1948,6 +1948,118 @@ html[data-theme="dark"] .quick-reply-head {
   font-weight: 600;
 }
 
+/* ---------- Pagination & Moderation Controls ---------- */
+
+.mr-pagination {
+  margin: 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.page-numbers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.page-btn,
+.page-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 3px;
+  border: 1px solid var(--border-btn);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.page-btn:hover,
+.page-num:hover {
+  background: var(--bg-zebra);
+  border-color: var(--steel-top);
+  color: var(--link);
+  text-decoration: none;
+}
+
+.page-num.is-current {
+  background: var(--steel);
+  border-color: var(--steel);
+  color: #ffffff;
+}
+
+.page-btn.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.mod-inline-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.toolbar-btn-danger {
+  color: #b42318;
+  border-color: #f3c6c3;
+}
+
+.toolbar-btn-danger:hover {
+  background: #fef3f2;
+  border-color: #d92d20;
+  color: #912018;
+}
+
+html[data-theme="dark"] .toolbar-btn-danger {
+  color: #f97066;
+  border-color: #5a2b29;
+}
+
+html[data-theme="dark"] .toolbar-btn-danger:hover {
+  background: #3a1f1f;
+  border-color: #f04438;
+  color: #fda29b;
+}
+
+.meta-pill-locked {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #f4ecec;
+  border: 1px solid #e0c3c3;
+  color: #8c2d2d;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+html[data-theme="dark"] .meta-pill-locked {
+  background: #332022;
+  border-color: #5b3135;
+  color: #f29b9b;
+}
+
+.locked-notice {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.post-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .footer-timing {
   font-family: var(--font-mono);
   font-size: 0.74rem;

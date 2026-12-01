@@ -16,8 +16,19 @@ pub(crate) struct NewThreadQuery {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct PageQuery {
+    pub(crate) page: Option<usize>,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ThreadSortQuery {
     pub(crate) view: Option<String>,
+    pub(crate) page: Option<usize>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct CsrfOnlyForm {
+    pub(crate) csrf_token: String,
 }
 
 #[derive(Deserialize)]

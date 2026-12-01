@@ -40,6 +40,17 @@
     {% else %}
     <p class="admin-empty-note">{{ ui.no_forums_yet }}</p>
     {% endif %}
+    <div class="admin-divider"></div>
+    <div class="admin-panel-heading"><div><h2>{{ ui.audit_log_title }}</h2><p>{{ ui.audit_log_hint }}</p></div></div>
+    {% if !audit_logs.is_empty() %}
+    <div class="admin-category-list">
+      {% for entry in audit_logs %}
+      <div class="admin-category-row"><strong>{{ entry.action }}</strong><span>{{ entry.actor_name }} · {{ entry.details }}</span><small>{{ entry.created_ago }}</small></div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="admin-empty-note">{{ ui.audit_log_empty }}</p>
+    {% endif %}
   </section>
 </div>
 {% endblock %}
