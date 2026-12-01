@@ -19,13 +19,15 @@
   <h1>{{ page_title }}</h1>
   {% match active_category %}
   {% when Some with (cat) %}
-  <a href="/new?cat={{ cat.id }}" class="btn-mr-primary">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-    </svg>
-    <span>{{ ui.post_thread }}</span>
-  </a>
+    {% if cat.is_forum() && (cat.allow_posting || is_admin) %}
+    <a href="/new?cat={{ cat.id }}" class="btn-mr-primary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+      </svg>
+      <span>{{ ui.post_thread }}</span>
+    </a>
+    {% endif %}
   {% when None %}
   <a href="/new" class="btn-mr-primary">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -46,6 +48,67 @@
   <a href="/wikipost" class="mr-tab{% if active_tab == "wikipost" %} is-active{% endif %}">{{ ui.nav_wiki }}</a>
 </div>
 
+{% if !child_nodes.is_empty() %}
+<section class="mr-board xf-cat-block xf-subforums-block">
+  <header class="xf-cat-header">
+    <h2>{{ ui.subforums_label }}</h2>
+  </header>
+  <div class="node-list">
+    {% for node in child_nodes %}
+    <div class="node-row">
+      <div class="node-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+      </div>
+      <div class="node-body">
+        <h3 class="node-title"><a href="{{ node.url() }}">{{ node.name }}</a></h3>
+        {% if node.description != "" %}<p class="node-desc">{{ node.description }}</p>{% endif %}
+        {% if !node.subforums.is_empty() %}
+        <div class="node-subforums">
+          <span class="node-subforums-label">{{ ui.subforums_label }}:</span>
+          {% for sub in node.subforums %}
+          <a href="{{ sub.url }}" class="node-subforum-link">{{ sub.name }}</a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="node-counts">
+        {% if node.is_forum() %}
+        <div class="node-count-col">
+          <span class="node-count-label">{{ ui.threads }}</span>
+          <span class="node-count-val">{{ node.thread_count }}</span>
+        </div>
+        <div class="node-count-col">
+          <span class="node-count-label">{{ ui.messages }}</span>
+          <span class="node-count-val">{{ node.post_count }}</span>
+        </div>
+        {% endif %}
+      </div>
+      <div class="node-latest">
+        {% match node.latest_thread_title %}
+        {% when Some with (title) %}
+          {% match node.latest_thread_url %}
+          {% when Some with (url) %}
+          <a href="{{ url }}" class="node-latest-title">{{ title }}</a>
+          {% when None %}
+          <span class="node-latest-title">{{ title }}</span>
+          {% endmatch %}
+          <div class="node-latest-meta">
+            {% match node.latest_post_ago %}{% when Some with (ago) %}<span>{{ ago }}</span>{% when None %}{% endmatch %}
+            {% match node.latest_poster_name %}{% when Some with (poster) %}<span class="meta-dot">&middot;</span><span>{{ poster }}</span>{% when None %}{% endmatch %}
+          </div>
+        {% when None %}
+          <span class="node-latest-empty">{{ ui.no_posts }}</span>
+        {% endmatch %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if self.show_thread_board() %}
 <!-- Ice-Blue Filter Bar + 3px Steel-Blue Rule -->
 <div class="mr-board">
   <div class="mr-filter-bar">
@@ -67,10 +130,12 @@
         <div class="filter-popover-title">{{ ui.filter_forum }}</div>
         <a href="/" class="filter-item">{{ ui.all_forums }}</a>
         {% for cat in categories %}
+        {% if cat.is_forum() %}
         <a href="{{ cat.url() }}" class="filter-item">
-          <span>{{ cat.name }}</span>
+          <span>{{ cat.option_label() }}</span>
           <span class="filter-count">{{ cat.thread_count }}</span>
         </a>
+        {% endif %}
         {% endfor %}
       </div>
     </div>
@@ -150,4 +215,11 @@
   {% endif %}
 </div>
 {% include "partials/pagination.html" %}
+{% else if child_nodes.is_empty() %}
+<div class="mr-board">
+  <div class="empty-state">
+    <p>{{ ui.empty_forums }}</p>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

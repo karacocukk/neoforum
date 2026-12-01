@@ -220,10 +220,110 @@ pub fn rate_limited_response(retry_after_secs: u64, message: String) -> Response
     res
 }
 
+const MAX_LOGO_BYTES: usize = 300 * 1024;
+
+fn decode_base64_standard(input: &str) -> Result<Vec<u8>, &'static str> {
+    let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if clean.is_empty() || !clean.len().is_multiple_of(4) {
+        return Err("invalid base64 length");
+    }
+    let mut out = Vec::with_capacity((clean.len() / 4) * 3);
+    let val = |b: u8| -> Result<u8, &'static str> {
+        match b {
+            b'A'..=b'Z' => Ok(b - b'A'),
+            b'a'..=b'z' => Ok(b - b'a' + 26),
+            b'0'..=b'9' => Ok(b - b'0' + 52),
+            b'+' => Ok(62),
+            b'/' => Ok(63),
+            _ => Err("invalid base64 character"),
+        }
+    };
+    for chunk in clean.as_chunks::<4>().0 {
+        let a = val(chunk[0])?;
+        let b = val(chunk[1])?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = val(chunk[2])?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = val(chunk[3])?;
+                out.push((c << 6) | d);
+            }
+        } else if chunk[3] != b'=' {
+            return Err("invalid base64 padding");
+        }
+        if out.len() > MAX_LOGO_BYTES {
+            return Err("logo exceeds max size");
+        }
+    }
+    Ok(out)
+}
+
+pub fn detect_safe_image_ext(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() >= 8 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if bytes.len() >= 3 && bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("jpg")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("webp")
+    } else {
+        None
+    }
+}
+
+fn save_uploaded_image(data_url: &str, stem: &str) -> Result<String, &'static str> {
+    let trimmed = data_url.trim();
+    let (prefix, b64) = trimmed
+        .split_once(";base64,")
+        .ok_or("invalid image data URL")?;
+    if !matches!(
+        prefix,
+        "data:image/png" | "data:image/jpeg" | "data:image/webp"
+    ) {
+        return Err("unsupported image mime type");
+    }
+    let bytes = decode_base64_standard(b64)?;
+    let ext = detect_safe_image_ext(&bytes).ok_or("invalid image signature")?;
+    let dir = std::path::Path::new("static/uploads");
+    std::fs::create_dir_all(dir).map_err(|_| "failed to create uploads directory")?;
+    let filename = format!("{stem}.{ext}");
+    let dest = dir.join(&filename);
+    std::fs::write(&dest, &bytes).map_err(|_| "failed to write uploaded image")?;
+    let ts = chrono::Utc::now().timestamp();
+    Ok(format!("/static/uploads/{filename}?v={ts}"))
+}
+
+pub fn save_uploaded_logo(data_url: &str) -> Result<String, &'static str> {
+    save_uploaded_image(data_url, "forum-logo")
+}
+
+pub fn save_uploaded_avatar(user_id: i64, data_url: &str) -> Result<String, &'static str> {
+    save_uploaded_image(data_url, &format!("avatar-{user_id}"))
+}
+
+pub fn remove_uploaded_avatar(user_id: i64) {
+    let dir = std::path::Path::new("static/uploads");
+    for ext in ["png", "jpg", "webp"] {
+        let _ = std::fs::remove_file(dir.join(format!("avatar-{user_id}.{ext}")));
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{constant_time_eq, RateLimiter};
+    use super::{constant_time_eq, decode_base64_standard, detect_safe_image_ext, RateLimiter};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn validates_uploaded_image_magic_bytes_and_rejects_svg() {
+        // Minimal 1x1 PNG header bytes in base64
+        let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let bytes = decode_base64_standard(png_b64).expect("valid base64");
+        assert_eq!(detect_safe_image_ext(&bytes), Some("png"));
+        assert_eq!(
+            detect_safe_image_ext(b"<svg><script>alert(1)</script></svg>"),
+            None
+        );
+    }
 
     #[test]
     fn compares_tokens_in_constant_time() {

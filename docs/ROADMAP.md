@@ -35,7 +35,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Registration, login, and logout; email verification remains to be added.
 - [x] Secure password storage using Argon2.
 - [ ] One-time, expiring password-reset tokens.
-- [x] User profiles (`/u/{username}`), editable signature, join date, and activity lists; custom avatar uploads and username-change rules remain to be added.
+- [x] User profiles (`/u/{username}`), custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, editable signature, join date, activity lists, and `/account/security` (verified email/password changes & revoking other device sessions); username-change rules remain to be added.
 - [ ] Account deletion and user-data export considerations.
 
 ### Sessions and web security
@@ -63,7 +63,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Lock, pin, edit, and delete threads/replies; move, merge, split, and restore remain to be added.
 - [x] Account bans and unbans with immediate session revocation and audit logging; warnings and temporary mutes remain to be added.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
-- [ ] Basic anti-spam controls, including configurable restrictions for new accounts.
+- [x] Basic anti-spam controls: admin-configurable open/closed registration and new-account posting cooldown (`new_account_cooldown_mins`).
 
 ### Daily forum use
 

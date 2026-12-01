@@ -2,15 +2,16 @@
 
 NeoForum is a free, self-hosted forum engine written in Rust. It brings the dense, scannable layout of classic technology forums to a single lightweight server-rendered binary backed by SQLite, with a first-run installer, built-in moderation, online backups, and zero frontend JavaScript build pipeline.
 
-> **Project status: active `v0.1` alpha.** NeoForum includes accounts, roles, moderation, pagination, profiles, bookmarks, security hardening, and verified SQLite backup/restore tooling. Email verification, password recovery, file/avatar uploads, community importers, and the extension API are still on the roadmap. Contributions and feedback are welcome.
+> **Project status: active `v0.1` alpha.** NeoForum includes accounts, profiles, avatar & logo uploads, a hierarchical category/forum node tree, a 6-section admin console, moderation, pagination, bookmarks, security hardening, and verified SQLite backup/restore tooling. Email verification, password recovery, post attachments, community importers, and the extension API are still on the roadmap. Contributions and feedback are welcome.
 
 ## What works today
 
-- **First-run setup & administration:** `/install` creates the forum identity and initial administrator with zero seeded demo clutter. From `/admin`, administrators manage forum branding, language, categories, member roles, the report queue, and the moderation audit log.
-- **Accounts, profiles & bookmarks:** Argon2 password hashing, server-side expiring sessions, member profiles (`/u/{username}`) with editable forum signatures and recent activity, and persistent post bookmarks (`/bookmarks`).
+- **First-run setup & 6-section admin console:** `/install` detects browser language (`EN` / `TR`), uploads a custom logo, checks live password strength, and creates the initial administrator with zero seeded demo clutter. From `/admin`, administrators get an overview dashboard, general & policy settings (tagline, open/closed registrations, new-account cooldown, site-wide announcement banner), a hierarchical node tree, member search/filtering/session revocation, a filterable report queue & audit log, and live SQLite health diagnostics with 1-click verified `.db` backup downloads.
+- **Hierarchical node tree:** Organize communities with **Categories** (section headers), **Forums**, nested **Sub-forums**, and **Link forums**, with sibling display ordering, visibility/read-only toggles, cycle protection, and safe thread-migration deletion.
+- **Accounts, profiles & security center:** Argon2 password hashing, show/hide password toggles with live strength & match feedback, server-side expiring sessions, unified member profiles (`/u/{username}`) with custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, and forum signatures, persistent post bookmarks (`/bookmarks`), and `/account/security` for verified email/password changes and revoking other device sessions.
 - **Discussions & daily navigation:** Creating threads, HTMX replies, collapsible quotes, post editing (with `edited_at` markers and FTS5 sync), reactions, pagination (`25` threads/page, `20` posts/page), direct page-aware post permalinks (`/posts/{id}`), Latest / New posts / Unanswered / WikiPost feeds, FTS5 search, reaction-based reply sorting, and canonical slug redirects (`/threads/{slug}.{id}/`).
-- **Roles & moderation:** Centralized server-side `Actor` permissions (`src/permissions.rs`) for administrators, moderators, members, and guests. Moderators and admins can pin, lock, edit, and delete threads or replies, resolve or dismiss member reports, and ban/unban accounts with immediate session revocation and `moderation_logs` audit entries.
-- **Built-in operations CLI:** Single binary with `serve`, `backup` (WAL-safe `VACUUM INTO` + integrity verification), `restore` (pre-restore rollback copy + integrity check), and `doctor` diagnostics, plus versioned `schema_migrations`, `GET /healthz`, and `Dockerfile`.
+- **Roles & moderation:** Centralized server-side `Actor` permissions (`src/permissions.rs`) for administrators, moderators, members, and guests. Moderators and admins can pin, lock, edit, and delete threads or replies, resolve, dismiss, or delete-and-resolve member reports, and ban/unban accounts with immediate session revocation and `moderation_logs` audit entries.
+- **Built-in operations CLI:** Single binary with `serve`, `backup` (WAL-safe `VACUUM INTO` + integrity verification), `restore` (pre-restore rollback copy + integrity check), and `doctor` diagnostics, plus versioned `schema_migrations` (`v1` to `v5`), `GET /healthz`, and `Dockerfile`.
 - **Localization & classic UI:** English and Turkish interface copy (`locales/en.json` and `locales/tr.json`) embedded at compile time, sanitized server-rendered Markdown (`pulldown-cmark` + `ammonia`), responsive styling, dark mode, and wide layout toggle.
 
 ## Quick start
@@ -61,7 +62,7 @@ docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
 
 Passwords are hashed with Argon2 (12 to 128 characters). Sessions are stored server-side, use 64-character random tokens, expire automatically, rotate on sign-in, and are revoked immediately on logout, role changes, or bans. Cookies use `HttpOnly` and `SameSite=Strict` (plus `Secure` and HSTS when `NEOFORUM_COOKIE_SECURE=1`). All state-changing forms, including `/install`, `/login`, `/register`, posting, editing, bookmarks, reports, reactions, and moderation actions, enforce constant-time CSRF verification. Responses include `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`, backed by a 64 KB global body cap and per-IP sliding-window rate limits. See [docs/SECURITY.md](docs/SECURITY.md) for vulnerability reporting guidelines.
 
-Remaining work before a `1.0` production release includes email verification, password recovery, media/avatar uploads, category-level permissions, community migration importers, and a full OWASP ASVS review. Track progress in [docs/ROADMAP.md](docs/ROADMAP.md).
+Remaining work before a `1.0` production release includes email verification, password recovery, post media attachments, per-category granular permissions, community migration importers, and a full OWASP ASVS review. Track progress in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Screenshots
 
@@ -93,19 +94,19 @@ src/
   models.rs            # Shared forum data structures and pagination
   ops.rs               # Online SQLite backup, restore, and doctor CLI operations
   permissions.rs       # Centralized Actor role and authorization rules
-  security.rs          # Security headers, pre-auth CSRF, and sliding-window rate limiting
+  security.rs          # Security headers, pre-auth CSRF, rate limiting, and safe image uploads
   web/
     context.rs          # Shared state, sessions, and response helpers
-    forum.rs            # Forum, category, thread, profile, and bookmark pages
-    actions.rs          # Posting, editing, moderation, bookmarks, reports, and HTMX handlers
-    admin.rs            # Installer, accounts, roles, bans, report queue, and settings
+    forum.rs            # Forum list, category/sub-forum, thread, profile, and bookmark pages
+    actions.rs          # Posting, editing, moderation, account settings, bookmarks, and HTMX handlers
+    admin.rs            # Installer, 6-section admin console, node tree, roles, reports, and online backup
     forms.rs            # HTTP query and form types
     templates.rs        # Askama view models
 locales/
   en.json               # English interface text
   tr.json               # Turkish interface text
 templates/              # Askama HTML templates and HTMX partials
-static/                 # CSS, installer JS, and the default NeoForum icon
+static/                 # CSS, vanilla JS helpers (admin, logo/avatar upload, password UI), and icon
 docs/
   DEPLOYMENT.md         # Linux systemd, Caddy/Nginx HTTPS, backup/restore, and SQLite notes
   PROJECT_STRUCTURE.md  # Module boundaries and contribution notes

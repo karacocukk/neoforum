@@ -37,6 +37,38 @@ pub(crate) struct SignatureForm {
     pub(crate) csrf_token: String,
 }
 
+#[derive(Deserialize, Default)]
+pub(crate) struct AccountQuery {
+    pub(crate) notice: Option<String>,
+    pub(crate) err: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AccountProfileForm {
+    pub(crate) avatar_upload_data: Option<String>,
+    pub(crate) remove_avatar: Option<String>,
+    pub(crate) bio: String,
+    pub(crate) location: String,
+    pub(crate) website: String,
+    pub(crate) signature: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AccountEmailForm {
+    pub(crate) email: String,
+    pub(crate) current_password: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AccountPasswordForm {
+    pub(crate) current_password: String,
+    pub(crate) new_password: String,
+    pub(crate) confirm_password: String,
+    pub(crate) csrf_token: String,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct ResolveReportForm {
     pub(crate) resolution: String,
@@ -60,6 +92,7 @@ pub(crate) struct MemberActionForm {
 pub(crate) struct AdminSetupForm {
     pub(crate) forum_name: String,
     pub(crate) forum_logo_url: String,
+    pub(crate) logo_upload_data: Option<String>,
     pub(crate) language: String,
     pub(crate) username: String,
     pub(crate) email: String,
@@ -93,13 +126,80 @@ pub(crate) struct LogoutForm {
 pub(crate) struct AdminSettingsForm {
     pub(crate) forum_name: String,
     pub(crate) forum_logo_url: String,
+    pub(crate) logo_upload_data: Option<String>,
+    pub(crate) tagline: Option<String>,
     pub(crate) language: String,
+    pub(crate) registration_open: Option<String>,
+    pub(crate) announcement_text: Option<String>,
+    pub(crate) announcement_style: Option<String>,
+    pub(crate) new_account_cooldown_mins: Option<i64>,
     pub(crate) csrf_token: String,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct NewCategoryForm {
+    pub(crate) node_type: Option<String>,
+    pub(crate) parent_id: Option<String>,
     pub(crate) name: String,
+    pub(crate) custom_slug: Option<String>,
     pub(crate) description: String,
+    pub(crate) sort_order: Option<String>,
+    pub(crate) display_in_list: Option<String>,
+    pub(crate) display_in_list_present: Option<String>,
+    pub(crate) allow_posting: Option<String>,
+    pub(crate) allow_posting_present: Option<String>,
+    pub(crate) link_url: Option<String>,
     pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EditCategoryForm {
+    pub(crate) node_type: Option<String>,
+    pub(crate) parent_id: Option<String>,
+    pub(crate) name: String,
+    pub(crate) custom_slug: Option<String>,
+    pub(crate) description: String,
+    pub(crate) sort_order: Option<String>,
+    pub(crate) display_in_list: Option<String>,
+    pub(crate) display_in_list_present: Option<String>,
+    pub(crate) allow_posting: Option<String>,
+    pub(crate) allow_posting_present: Option<String>,
+    pub(crate) link_url: Option<String>,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ReorderCategoryForm {
+    pub(crate) direction: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct DeleteCategoryForm {
+    pub(crate) move_to_category_id: Option<String>,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct AdminNoticeQuery {
+    pub(crate) notice: Option<String>,
+    pub(crate) err: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct AdminMembersQuery {
+    pub(crate) q: Option<String>,
+    pub(crate) filter: Option<String>,
+    pub(crate) page: Option<usize>,
+    pub(crate) notice: Option<String>,
+    pub(crate) err: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct AdminModerationQuery {
+    pub(crate) report_status: Option<String>,
+    pub(crate) log_filter: Option<String>,
+    pub(crate) page: Option<usize>,
+    pub(crate) notice: Option<String>,
+    pub(crate) err: Option<String>,
 }

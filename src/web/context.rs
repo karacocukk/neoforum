@@ -20,13 +20,22 @@ const SESSION_COOKIE: &str = "neoforum_session";
 pub(crate) struct AppState {
     pub(crate) db: Db,
     pub(crate) rate_limiter: RateLimiter,
+    pub(crate) db_path: String,
+    pub(crate) bind_addr: String,
 }
 
 impl AppState {
+    #[cfg(test)]
     pub(crate) fn new(db: Db) -> Self {
+        Self::with_config(db, ":memory:".into(), "127.0.0.1:8080".into())
+    }
+
+    pub(crate) fn with_config(db: Db, db_path: String, bind_addr: String) -> Self {
         Self {
             db,
             rate_limiter: RateLimiter::new(),
+            db_path,
+            bind_addr,
         }
     }
 }
@@ -147,6 +156,9 @@ pub(crate) fn default_stats(db: &Db) -> ForumStats {
             total_posts: 0,
             total_users: 0,
             unanswered_threads: 0,
+            site_tagline: String::new(),
+            announcement_text: String::new(),
+            announcement_style: "info".into(),
         }
     })
 }

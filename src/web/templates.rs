@@ -1,9 +1,10 @@
 use crate::{
     i18n::UiText,
     models::{
-        AdminMemberRow, AuditLogEntry, BookmarkItem, Category, EditablePost, ForumStats,
-        Pagination, PostView, ProfilePostSummary, ReactionCount, ReportItem, SearchHit,
-        ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
+        AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, BookmarkItem, Category,
+        EditablePost, ForumExtendedSettings, ForumGroup, ForumStats, Pagination, PostView,
+        ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
+        ThreadSummary, UserProfile,
     },
 };
 use askama::Template;
@@ -16,6 +17,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) page_title: String,
     pub(crate) page_subtitle: String,
     pub(crate) active_category: Option<Category>,
+    pub(crate) child_nodes: Vec<Category>,
     pub(crate) threads: Vec<ThreadSummary>,
     pub(crate) pagination: Pagination,
     pub(crate) categories: Vec<Category>,
@@ -28,12 +30,20 @@ pub(crate) struct TrendingTemplate {
     pub(crate) render_us: u128,
 }
 
+impl TrendingTemplate {
+    pub(crate) fn show_thread_board(&self) -> bool {
+        self.active_category
+            .as_ref()
+            .is_none_or(|c| !c.is_category())
+    }
+}
+
 #[derive(Template)]
 #[template(path = "forums.html")]
 pub(crate) struct ForumsTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
-    pub(crate) categories: Vec<Category>,
+    pub(crate) groups: Vec<ForumGroup>,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -96,30 +106,120 @@ pub(crate) struct AdminAccessTemplate {
 #[derive(Template)]
 #[template(path = "install.html")]
 pub(crate) struct InstallerTemplate {
-    pub(crate) site_name: String,
     pub(crate) ui: UiText,
     pub(crate) language: String,
     pub(crate) csrf_token: String,
 }
 
+pub(crate) struct AdminAuditRow {
+    pub(crate) actor_name: String,
+    pub(crate) action_label: String,
+    pub(crate) action_tone: String,
+    pub(crate) details: String,
+    pub(crate) created_ago: String,
+}
+
 #[derive(Template)]
-#[template(path = "admin.html")]
-pub(crate) struct AdminTemplate {
+#[template(path = "admin_dashboard.html")]
+pub(crate) struct AdminDashboardTemplate {
     pub(crate) ui: UiText,
-    pub(crate) active_tab: String,
-    pub(crate) stats: ForumStats,
+    pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
-    pub(crate) is_admin: bool,
-    pub(crate) account_name: String,
     pub(crate) admin_name: String,
     pub(crate) csrf_token: String,
-    pub(crate) categories: Vec<Category>,
-    pub(crate) members: Vec<AdminMemberRow>,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) metrics: AdminDashboardMetrics,
     pub(crate) open_reports: Vec<ReportItem>,
-    pub(crate) audit_logs: Vec<AuditLogEntry>,
-    pub(crate) language: String,
-    pub(crate) render_us: u128,
+    pub(crate) recent_threads: Vec<ThreadSummary>,
+    pub(crate) audit_logs: Vec<AdminAuditRow>,
+    pub(crate) cookie_secure: bool,
+    pub(crate) has_custom_logo: bool,
+}
+
+#[derive(Template)]
+#[template(path = "admin_settings.html")]
+pub(crate) struct AdminSettingsTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) settings: ForumExtendedSettings,
+}
+
+#[derive(Template)]
+#[template(path = "admin_forums.html")]
+pub(crate) struct AdminForumsTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) categories: Vec<Category>,
+}
+
+#[derive(Template)]
+#[template(path = "admin_members.html")]
+pub(crate) struct AdminMembersTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) members: Vec<AdminMemberRow>,
+    pub(crate) query: String,
+    pub(crate) filter: String,
+    pub(crate) pagination: Pagination,
+}
+
+#[derive(Template)]
+#[template(path = "admin_moderation.html")]
+pub(crate) struct AdminModerationTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) reports: Vec<ReportItem>,
+    pub(crate) report_status: String,
+    pub(crate) audit_logs: Vec<AdminAuditRow>,
+    pub(crate) log_filter: String,
+    pub(crate) pagination: Pagination,
+}
+
+#[derive(Template)]
+#[template(path = "admin_system.html")]
+pub(crate) struct AdminSystemTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) sys: AdminSystemInfo,
+    pub(crate) metrics: AdminDashboardMetrics,
 }
 
 #[derive(Template)]
@@ -209,6 +309,40 @@ pub(crate) struct BookmarksTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
     pub(crate) bookmarks: Vec<BookmarkItem>,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "account_profile.html")]
+pub(crate) struct AccountProfileTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) active_tab: String,
+    pub(crate) profile: UserProfile,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "account_security.html")]
+pub(crate) struct AccountSecurityTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) active_tab: String,
+    pub(crate) profile: UserProfile,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,

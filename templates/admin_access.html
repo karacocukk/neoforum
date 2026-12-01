@@ -16,9 +16,26 @@
       <label for="email">{{ ui.email }}</label>
       <input id="email" name="email" type="email" maxlength="254" autocomplete="email" required />
       <label for="password">{{ ui.password }} <span class="field-optional">{{ ui.password_minimum }}</span></label>
-      <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required />
+      <div class="password-field-wrap">
+        <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required />
+        <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" title="{{ ui.pw_show }}" aria-pressed="false">
+          <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+        </button>
+      </div>
+      <div class="pw-strength" data-pw-strength data-level="0" data-weak="{{ ui.pw_strength_weak }}" data-fair="{{ ui.pw_strength_fair }}" data-good="{{ ui.pw_strength_good }}" data-strong="{{ ui.pw_strength_strong }}">
+        <div class="pw-strength-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        <small class="pw-strength-label" data-pw-strength-label></small>
+      </div>
       <label for="password_confirm">{{ ui.confirm_password }}</label>
-      <input id="password_confirm" name="password_confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required />
+      <div class="password-field-wrap">
+        <input id="password_confirm" name="password_confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required />
+        <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" title="{{ ui.pw_show }}" aria-pressed="false">
+          <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+        </button>
+      </div>
+      <small class="pw-match-label" data-pw-match data-ok="{{ ui.pw_match_ok }}" data-no="{{ ui.pw_match_no }}"></small>
       <button class="btn-mr-primary" type="submit">{{ ui.create_account }}</button>
     </form>
     <p class="admin-intro">{{ ui.already_registered }} <a href="/login">{{ ui.sign_in }}</a>.</p>
@@ -28,12 +45,19 @@
       <label for="login">{{ ui.username_or_email }}</label>
       <input id="login" name="login" maxlength="254" autocomplete="username" required />
       <label for="password">{{ ui.password }}</label>
-      <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required />
+      <div class="password-field-wrap">
+        <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required />
+        <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" title="{{ ui.pw_show }}" aria-pressed="false">
+          <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+        </button>
+      </div>
       <button class="btn-mr-primary" type="submit">{{ ui.sign_in }}</button>
     </form>
     <p class="admin-intro">{{ ui.new_to_forum }} <a href="/register">{{ ui.create_account }}</a>.</p>
     {% endif %}
     <a class="admin-back-link" href="/">{{ ui.back_to_forum }}</a>
+    <script src="/static/password_ui.js" defer></script>
   </section>
 </div>
 {% endblock %}

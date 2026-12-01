@@ -12,13 +12,36 @@ use crate::i18n::{
 };
 use crate::markdown::{plain_snippet, render_safe_markdown, slugify};
 use crate::models::{
-    AdminMemberRow, AuditLogEntry, BookmarkItem, Category, EditablePost, ForumStats, PostView,
-    ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
-    ThreadSummary, UserProfile,
+    AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, BookmarkItem, Category, EditablePost,
+    ForumExtendedSettings, ForumGroup, ForumStats, PostView, ProfilePostSummary, ReactionCount,
+    ReportItem, SearchHit, SubforumLink, ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
 };
 use crate::permissions::Actor;
 
 pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
+
+#[derive(Debug, Clone)]
+pub struct ProfileUpdate<'a> {
+    pub new_avatar_url: Option<&'a str>,
+    pub clear_avatar: bool,
+    pub bio: &'a str,
+    pub location: &'a str,
+    pub website: &'a str,
+    pub signature: &'a str,
+}
+
+#[derive(Debug, Clone)]
+pub struct NodeInput<'a> {
+    pub node_type: &'a str,
+    pub parent_id: Option<i64>,
+    pub name: &'a str,
+    pub custom_slug: Option<&'a str>,
+    pub description: &'a str,
+    pub sort_order: Option<i64>,
+    pub display_in_list: bool,
+    pub allow_posting: bool,
+    pub link_url: &'a str,
+}
 
 #[derive(Debug, Clone)]
 pub struct DoctorSummary {
@@ -245,6 +268,46 @@ impl Db {
         );
         let _ = conn.execute("ALTER TABLE posts ADD COLUMN edited_at TEXT", []);
         let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN location TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN website TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN parent_id INTEGER REFERENCES categories(id) ON DELETE SET NULL",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN node_type TEXT NOT NULL DEFAULT 'forum'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN display_in_list INTEGER NOT NULL DEFAULT 1",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN allow_posting INTEGER NOT NULL DEFAULT 1",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN link_url TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id, sort_order)",
+            [],
+        );
+        let _ = conn.execute(
             "UPDATE users SET is_admin = 1, password_hash = (SELECT password_hash FROM forum_admins WHERE user_id = users.id) WHERE id IN (SELECT user_id FROM forum_admins WHERE user_id IS NOT NULL)",
             [],
         );
@@ -344,6 +407,136 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         conn.execute("INSERT INTO forum_settings (key, value) VALUES ('forum_language', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![language])?;
         Ok(())
+    }
+
+    pub fn forum_extended_settings(&self) -> ForumExtendedSettings {
+        let conn = self.conn.lock().unwrap();
+        let get_str = |key: &str, default: &str| -> String {
+            conn.query_row(
+                "SELECT value FROM forum_settings WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| default.to_string())
+        };
+        let forum_name = get_str("forum_name", "NeoForum");
+        let logo_url = get_str("forum_logo_url", "");
+        let tagline = get_str("forum_tagline", "");
+        let language = get_str("forum_language", "en");
+        let registration_open = get_str("registration_open", "1") != "0";
+        let announcement_text = get_str("announcement_text", "");
+        let announcement_style = match get_str("announcement_style", "info").as_str() {
+            "warning" => "warning".into(),
+            _ => "info".into(),
+        };
+        let new_account_cooldown_mins = get_str("new_account_cooldown_mins", "0")
+            .parse::<i64>()
+            .unwrap_or(0)
+            .clamp(0, 1440);
+        ForumExtendedSettings {
+            forum_name,
+            logo_url,
+            tagline,
+            language,
+            registration_open,
+            announcement_text,
+            announcement_style,
+            new_account_cooldown_mins,
+        }
+    }
+
+    pub fn save_extended_settings(
+        &self,
+        actor_id: i64,
+        settings: &ForumExtendedSettings,
+    ) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let upsert = |key: &str, value: &str| -> Result<()> {
+            conn.execute(
+                "INSERT INTO forum_settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )?;
+            Ok(())
+        };
+        upsert("forum_name", settings.forum_name.trim())?;
+        upsert("forum_logo_url", settings.logo_url.trim())?;
+        upsert("forum_tagline", settings.tagline.trim())?;
+        upsert("forum_language", settings.language.trim())?;
+        upsert(
+            "registration_open",
+            if settings.registration_open { "1" } else { "0" },
+        )?;
+        upsert("announcement_text", settings.announcement_text.trim())?;
+        let style = if settings.announcement_style == "warning" {
+            "warning"
+        } else {
+            "info"
+        };
+        upsert("announcement_style", style)?;
+        let cooldown = settings
+            .new_account_cooldown_mins
+            .clamp(0, 1440)
+            .to_string();
+        upsert("new_account_cooldown_mins", &cooldown)?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "update_settings",
+            "settings",
+            0,
+            settings.forum_name.trim(),
+        )?;
+        Ok(())
+    }
+
+    pub fn registration_open(&self) -> bool {
+        self.conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'registration_open'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .map(|v| v != "0")
+            .unwrap_or(true)
+    }
+
+    pub fn new_account_cooldown_remaining_secs(&self, user_id: i64) -> Option<i64> {
+        let conn = self.conn.lock().unwrap();
+        let cooldown_mins: i64 = conn
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'new_account_cooldown_mins'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0);
+        if cooldown_mins <= 0 {
+            return None;
+        }
+        let row: rusqlite::Result<(i64, i64, String)> = conn.query_row(
+            "SELECT is_admin, COALESCE(is_moderator, 0), created_at FROM users WHERE id = ?1",
+            params![user_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let Ok((is_admin, is_mod, created_raw)) = row else {
+            return None;
+        };
+        if is_admin == 1 || is_mod == 1 {
+            return None;
+        }
+        let created = DateTime::parse_from_rfc3339(&created_raw)
+            .ok()?
+            .with_timezone(&Utc);
+        let elapsed = (Utc::now() - created).num_seconds();
+        let required = cooldown_mins * 60;
+        if elapsed < required {
+            Some(required - elapsed)
+        } else {
+            None
+        }
     }
 
     pub fn has_admin(&self) -> Result<bool> {
@@ -476,6 +669,7 @@ impl Db {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn create_category(&self, name: &str, description: &str) -> Result<i64> {
         let conn = self.conn.lock().unwrap();
         let order: i64 = conn.query_row(
@@ -491,6 +685,294 @@ impl Db {
         Ok(conn.last_insert_rowid())
     }
 
+    pub fn create_node(&self, actor_id: i64, input: &NodeInput<'_>) -> Result<i64> {
+        let conn = self.conn.lock().unwrap();
+        let node_type = match input.node_type {
+            "category" => "category",
+            "link" => "link",
+            _ => "forum",
+        };
+        let parent_id = input.parent_id.filter(|&pid| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM categories WHERE id = ?1 AND node_type != 'link'",
+                params![pid],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+                > 0
+        });
+        let order: i64 = match input.sort_order {
+            Some(v) if v >= 0 => v,
+            _ => match parent_id {
+                Some(pid) => conn.query_row(
+                    "SELECT COALESCE(MAX(sort_order), 0) + 10 FROM categories WHERE parent_id = ?1",
+                    params![pid],
+                    |r| r.get(0),
+                )?,
+                None => conn.query_row(
+                    "SELECT COALESCE(MAX(sort_order), 0) + 10 FROM categories WHERE parent_id IS NULL",
+                    [],
+                    |r| r.get(0),
+                )?,
+            },
+        };
+        let slug_source = input
+            .custom_slug
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(input.name);
+        let slug = slugify(slug_source);
+        let allow_posting = if node_type == "forum" && input.allow_posting {
+            1
+        } else {
+            0
+        };
+        let link_url = if node_type == "link" {
+            input.link_url.trim()
+        } else {
+            ""
+        };
+        conn.execute(
+            "INSERT INTO categories (name, slug, description, icon, accent_color, sort_order, parent_id, node_type, display_in_list, allow_posting, link_url)
+             VALUES (?1, ?2, ?3, ?4, '#5273a3', ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                input.name.trim(),
+                slug,
+                input.description.trim(),
+                node_type,
+                order,
+                parent_id,
+                node_type,
+                if input.display_in_list { 1 } else { 0 },
+                allow_posting,
+                link_url
+            ],
+        )?;
+        let id = conn.last_insert_rowid();
+        record_audit_log(
+            &conn,
+            actor_id,
+            "create_category",
+            "category",
+            id,
+            &format!("[{node_type}] {}", input.name.trim()),
+        )?;
+        Ok(id)
+    }
+
+    pub fn update_node(
+        &self,
+        actor_id: i64,
+        category_id: i64,
+        input: &NodeInput<'_>,
+    ) -> Result<std::result::Result<bool, &'static str>> {
+        let conn = self.conn.lock().unwrap();
+        let node_type = match input.node_type {
+            "category" => "category",
+            "link" => "link",
+            _ => "forum",
+        };
+        // Prevent converting a forum with threads into a non-forum
+        if node_type != "forum" {
+            let tc: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM threads WHERE category_id = ?1",
+                params![category_id],
+                |r| r.get(0),
+            )?;
+            if tc > 0 {
+                return Ok(Err("has_threads"));
+            }
+        }
+        // Prevent self-parenting or cycles
+        let parent_id = if let Some(pid) = input.parent_id {
+            if pid == category_id || is_descendant_of(&conn, pid, category_id)? {
+                return Ok(Err("cycle"));
+            }
+            let valid: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM categories WHERE id = ?1 AND node_type != 'link'",
+                params![pid],
+                |r| r.get(0),
+            )?;
+            if valid == 0 {
+                None
+            } else {
+                Some(pid)
+            }
+        } else {
+            None
+        };
+
+        let slug_source = input
+            .custom_slug
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(input.name);
+        let slug = slugify(slug_source);
+        let order = input.sort_order.unwrap_or(10).max(0);
+        let allow_posting = if node_type == "forum" && input.allow_posting {
+            1
+        } else {
+            0
+        };
+        let link_url = if node_type == "link" {
+            input.link_url.trim()
+        } else {
+            ""
+        };
+        let updated = conn.execute(
+            "UPDATE categories
+             SET name = ?1, slug = ?2, description = ?3, icon = ?4, sort_order = ?5,
+                 parent_id = ?6, node_type = ?7, display_in_list = ?8, allow_posting = ?9, link_url = ?10
+             WHERE id = ?11",
+            params![
+                input.name.trim(),
+                slug,
+                input.description.trim(),
+                node_type,
+                order,
+                parent_id,
+                node_type,
+                if input.display_in_list { 1 } else { 0 },
+                allow_posting,
+                link_url,
+                category_id
+            ],
+        )?;
+        if updated > 0 {
+            record_audit_log(
+                &conn,
+                actor_id,
+                "update_category",
+                "category",
+                category_id,
+                &format!("[{node_type}] {}", input.name.trim()),
+            )?;
+        }
+        Ok(Ok(updated > 0))
+    }
+
+    pub fn move_category_order(
+        &self,
+        actor_id: i64,
+        category_id: i64,
+        direction: &str,
+    ) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let parent_res: rusqlite::Result<Option<i64>> = conn.query_row(
+            "SELECT parent_id FROM categories WHERE id = ?1",
+            params![category_id],
+            |r| r.get(0),
+        );
+        let parent_id = match parent_res {
+            Ok(p) => p,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        let mut items: Vec<(i64, String)> = match parent_id {
+            Some(pid) => {
+                let mut stmt = conn.prepare(
+                    "SELECT id, name FROM categories WHERE parent_id = ?1 ORDER BY sort_order ASC, id ASC",
+                )?;
+                let rows = stmt
+                    .query_map(params![pid], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<Vec<_>>>()?;
+                rows
+            }
+            None => {
+                let mut stmt = conn.prepare(
+                    "SELECT id, name FROM categories WHERE parent_id IS NULL ORDER BY sort_order ASC, id ASC",
+                )?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<Vec<_>>>()?;
+                rows
+            }
+        };
+        let Some(pos) = items.iter().position(|(id, _)| *id == category_id) else {
+            return Ok(false);
+        };
+        let target_pos = match direction {
+            "up" if pos > 0 => pos - 1,
+            "down" if pos + 1 < items.len() => pos + 1,
+            _ => return Ok(false),
+        };
+        let moved_name = items[pos].1.clone();
+        items.swap(pos, target_pos);
+        for (idx, (id, _)) in items.iter().enumerate() {
+            conn.execute(
+                "UPDATE categories SET sort_order = ?1 WHERE id = ?2",
+                params![((idx + 1) * 10) as i64, id],
+            )?;
+        }
+        record_audit_log(
+            &conn,
+            actor_id,
+            "reorder_category",
+            "category",
+            category_id,
+            &format!("{moved_name} ({direction})"),
+        )?;
+        Ok(true)
+    }
+
+    pub fn delete_category(
+        &self,
+        actor_id: i64,
+        category_id: i64,
+        move_to_category_id: Option<i64>,
+    ) -> Result<std::result::Result<(), &'static str>> {
+        let mut conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, Option<i64>)> = conn.query_row(
+            "SELECT name, parent_id FROM categories WHERE id = ?1",
+            params![category_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        let (cat_name, parent_id) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(Err("not_found")),
+            Err(e) => return Err(e),
+        };
+        let thread_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE category_id = ?1",
+            params![category_id],
+            |r| r.get(0),
+        )?;
+        let tx = conn.transaction()?;
+        if thread_count > 0 {
+            let Some(target_id) = move_to_category_id.filter(|id| *id != category_id) else {
+                return Ok(Err("has_threads"));
+            };
+            let target_exists: i64 = tx.query_row(
+                "SELECT COUNT(*) FROM categories WHERE id = ?1 AND node_type = 'forum'",
+                params![target_id],
+                |r| r.get(0),
+            )?;
+            if target_exists == 0 {
+                return Ok(Err("invalid_target"));
+            }
+            tx.execute(
+                "UPDATE threads SET category_id = ?1 WHERE category_id = ?2",
+                params![target_id, category_id],
+            )?;
+        }
+        // Promote direct child nodes up to this node's parent so nothing becomes orphaned
+        tx.execute(
+            "UPDATE categories SET parent_id = ?1 WHERE parent_id = ?2",
+            params![parent_id, category_id],
+        )?;
+        tx.execute("DELETE FROM categories WHERE id = ?1", params![category_id])?;
+        record_audit_log(
+            &tx,
+            actor_id,
+            "delete_category",
+            "category",
+            category_id,
+            &cat_name,
+        )?;
+        tx.commit()?;
+        Ok(Ok(()))
+    }
+
     pub fn get_stats(&self) -> Result<ForumStats> {
         let conn = self.conn.lock().unwrap();
         let total_threads: i64 =
@@ -502,11 +984,35 @@ impl Db {
             [],
             |r| r.get(0),
         )?;
+        let site_tagline: String = conn
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'forum_tagline'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        let announcement_text: String = conn
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'announcement_text'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        let announcement_style: String = conn
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'announcement_style'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| "info".into());
         Ok(ForumStats {
             total_threads,
             total_posts,
             total_users,
             unanswered_threads,
+            site_tagline,
+            announcement_text,
+            announcement_style,
         })
     }
 
@@ -516,7 +1022,9 @@ impl Db {
         let mut stmt = conn.prepare(
             "
             SELECT
-                c.id, c.name, c.slug, c.description, c.icon, c.accent_color,
+                c.id, c.parent_id, COALESCE(c.node_type, 'forum'), c.name, c.slug, c.description,
+                c.icon, c.accent_color, c.sort_order,
+                COALESCE(c.display_in_list, 1), COALESCE(c.allow_posting, 1), COALESCE(c.link_url, ''),
                 (SELECT COUNT(*) FROM threads t WHERE t.category_id = c.id) AS thread_count,
                 (SELECT COUNT(*) FROM posts p JOIN threads t ON p.thread_id = t.id WHERE t.category_id = c.id) AS post_count,
                 (SELECT t.title FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_title,
@@ -528,26 +1036,100 @@ impl Db {
             ",
         )?;
 
-        let rows = stmt.query_map([], |row| {
-            let latest_slug: Option<String> = row.get(9)?;
-            let latest_at: Option<String> = row.get(10)?;
-            Ok(Category {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                slug: row.get(2)?,
-                description: row.get(3)?,
-                icon: row.get(4)?,
-                accent_color: row.get(5)?,
-                thread_count: row.get(6)?,
-                post_count: row.get(7)?,
-                latest_thread_title: row.get(8)?,
-                latest_thread_url: latest_slug.map(|s| format!("/threads/{}/", s)),
-                latest_post_ago: latest_at.map(|ts| format_relative_time(&ts, &language)),
-                latest_poster_name: row.get(11)?,
-            })
-        })?;
+        let flat: Vec<Category> = stmt
+            .query_map([], |row| {
+                let latest_slug: Option<String> = row.get(15)?;
+                let latest_at: Option<String> = row.get(16)?;
+                Ok(Category {
+                    id: row.get(0)?,
+                    parent_id: row.get(1)?,
+                    node_type: row.get(2)?,
+                    name: row.get(3)?,
+                    slug: row.get(4)?,
+                    description: row.get(5)?,
+                    icon: row.get(6)?,
+                    accent_color: row.get(7)?,
+                    sort_order: row.get(8)?,
+                    display_in_list: row.get::<_, i64>(9)? != 0,
+                    allow_posting: row.get::<_, i64>(10)? != 0,
+                    link_url: row.get(11)?,
+                    depth: 0,
+                    subforums: Vec::new(),
+                    thread_count: row.get(12)?,
+                    post_count: row.get(13)?,
+                    latest_thread_title: row.get(14)?,
+                    latest_thread_url: latest_slug.map(|s| format!("/threads/{}/", s)),
+                    latest_post_ago: latest_at.map(|ts| format_relative_time(&ts, &language)),
+                    latest_poster_name: row.get(17)?,
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
 
-        rows.collect()
+        Ok(build_depth_first_tree(flat))
+    }
+
+    pub fn list_forum_groups(&self) -> Result<Vec<ForumGroup>> {
+        let all = self.list_categories()?;
+        let visible: Vec<Category> = all.into_iter().filter(|c| c.display_in_list).collect();
+        let mut groups = Vec::new();
+        let mut ungrouped = Vec::new();
+
+        for node in &visible {
+            if node.parent_id.is_none() && !node.is_category() {
+                ungrouped.push(node.clone());
+            }
+        }
+        if !ungrouped.is_empty() {
+            groups.push(ForumGroup {
+                category: None,
+                forums: ungrouped,
+            });
+        }
+
+        for node in &visible {
+            if node.parent_id.is_none() && node.is_category() {
+                let children: Vec<Category> = visible
+                    .iter()
+                    .filter(|c| c.parent_id == Some(node.id))
+                    .cloned()
+                    .collect();
+                groups.push(ForumGroup {
+                    category: Some(node.clone()),
+                    forums: children,
+                });
+            }
+        }
+        Ok(groups)
+    }
+
+    pub fn list_child_nodes(&self, parent_id: i64) -> Result<Vec<Category>> {
+        let all = self.list_categories()?;
+        Ok(all
+            .into_iter()
+            .filter(|c| c.parent_id == Some(parent_id) && c.display_in_list)
+            .collect())
+    }
+
+    pub fn list_postable_forums(&self, can_moderate: bool) -> Result<Vec<Category>> {
+        let all = self.list_categories()?;
+        Ok(all
+            .into_iter()
+            .filter(|c| c.is_forum() && (c.allow_posting || can_moderate))
+            .collect())
+    }
+
+    pub fn can_post_in_category(&self, category_id: i64, can_moderate: bool) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let res: rusqlite::Result<(String, i64)> = conn.query_row(
+            "SELECT COALESCE(node_type, 'forum'), COALESCE(allow_posting, 1) FROM categories WHERE id = ?1",
+            params![category_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        match res {
+            Ok((node_type, allow)) => Ok(node_type == "forum" && (allow != 0 || can_moderate)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 
     pub fn get_category_by_slug(&self, slug: &str) -> Result<Option<Category>> {
@@ -1318,38 +1900,67 @@ impl Db {
     }
 
     pub fn list_recent_audit_logs(&self, limit: usize) -> Result<Vec<AuditLogEntry>> {
+        let (rows, _) = self.list_audit_logs_filtered("all", 0, limit)?;
+        Ok(rows)
+    }
+
+    pub fn list_audit_logs_filtered(
+        &self,
+        filter: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<(Vec<AuditLogEntry>, usize)> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
-        let mut stmt = conn.prepare(
+        let where_clause = match filter {
+            "moderation" => "WHERE m.action IN ('pin_thread','unpin_thread','lock_thread','unlock_thread','delete_thread','delete_post','edit_post','resolve_report','dismiss_report')",
+            "members" => "WHERE m.action IN ('grant_moderator','revoke_moderator','ban_user','unban_user','revoke_sessions')",
+            "settings" => "WHERE m.action IN ('update_settings','create_category','update_category','reorder_category','delete_category','purge_sessions')",
+            _ => "",
+        };
+        let count_sql = format!("SELECT COUNT(*) FROM moderation_logs m {where_clause}");
+        let total: i64 = conn.query_row(&count_sql, [], |r| r.get(0))?;
+
+        let sql = format!(
             "SELECT m.id, u.username, m.action, m.target_type, m.target_id, m.details, m.created_at
              FROM moderation_logs m
              JOIN users u ON u.id = m.actor_id
+             {where_clause}
              ORDER BY m.id DESC
-             LIMIT ?1",
-        )?;
-        let rows = stmt.query_map(params![limit as i64], |r| {
-            let created_raw: String = r.get(6)?;
-            Ok(AuditLogEntry {
-                id: r.get(0)?,
-                actor_name: r.get(1)?,
-                action: r.get(2)?,
-                target_type: r.get(3)?,
-                target_id: r.get(4)?,
-                details: r.get(5)?,
-                created_ago: format_relative_time(&created_raw, &language),
-            })
-        })?;
-        rows.collect()
+             LIMIT ?1 OFFSET ?2"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt
+            .query_map(params![limit as i64, offset as i64], |r| {
+                let created_raw: String = r.get(6)?;
+                Ok(AuditLogEntry {
+                    id: r.get(0)?,
+                    actor_name: r.get(1)?,
+                    action: r.get(2)?,
+                    target_type: r.get(3)?,
+                    target_id: r.get(4)?,
+                    details: r.get(5)?,
+                    created_ago: format_relative_time(&created_raw, &language),
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+        Ok((rows, total.max(0) as usize))
     }
 
     pub fn get_user_profile(&self, username: &str) -> Result<Option<UserProfileBundle>> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
+        let now = Utc::now().to_rfc3339();
         struct RawProfileRow {
             id: i64,
             uname: String,
+            email: String,
             initials: String,
             avatar_color: String,
+            avatar_url: String,
+            bio: String,
+            location: String,
+            website: String,
             role_label: String,
             is_admin: bool,
             is_moderator: bool,
@@ -1359,30 +1970,43 @@ impl Db {
             post_count: i64,
         }
         let row: rusqlite::Result<RawProfileRow> = conn.query_row(
-            "SELECT id, username, initials, avatar_color, role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0), signature, created_at, post_count
+            "SELECT id, username, COALESCE(email, ''), initials, avatar_color,
+                    COALESCE(avatar_url, ''), COALESCE(bio, ''), COALESCE(location, ''), COALESCE(website, ''),
+                    role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0),
+                    signature, created_at, post_count
              FROM users WHERE username = ?1 COLLATE NOCASE",
             params![username.trim()],
             |r| {
                 Ok(RawProfileRow {
                     id: r.get(0)?,
                     uname: r.get(1)?,
-                    initials: r.get(2)?,
-                    avatar_color: r.get(3)?,
-                    role_label: r.get(4)?,
-                    is_admin: r.get::<_, i64>(5)? == 1,
-                    is_moderator: r.get::<_, i64>(6)? == 1,
-                    is_banned: r.get::<_, i64>(7)? == 1,
-                    signature: r.get(8)?,
-                    joined_raw: r.get(9)?,
-                    post_count: r.get(10)?,
+                    email: r.get(2)?,
+                    initials: r.get(3)?,
+                    avatar_color: r.get(4)?,
+                    avatar_url: r.get(5)?,
+                    bio: r.get(6)?,
+                    location: r.get(7)?,
+                    website: r.get(8)?,
+                    role_label: r.get(9)?,
+                    is_admin: r.get::<_, i64>(10)? == 1,
+                    is_moderator: r.get::<_, i64>(11)? == 1,
+                    is_banned: r.get::<_, i64>(12)? == 1,
+                    signature: r.get(13)?,
+                    joined_raw: r.get(14)?,
+                    post_count: r.get(15)?,
                 })
             },
         );
         let RawProfileRow {
             id,
             uname,
+            email,
             initials,
             avatar_color,
+            avatar_url,
+            bio,
+            location,
+            website,
             role_label,
             is_admin,
             is_moderator,
@@ -1399,6 +2023,11 @@ impl Db {
         let thread_count: i64 = conn.query_row(
             "SELECT COUNT(*) FROM threads WHERE author_id = ?1",
             params![id],
+            |r| r.get(0),
+        )?;
+        let active_sessions: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM user_sessions WHERE user_id = ?1 AND expires_at > ?2",
+            params![id, now],
             |r| r.get(0),
         )?;
 
@@ -1482,8 +2111,13 @@ impl Db {
             UserProfile {
                 id,
                 username: uname,
+                email,
                 initials,
                 avatar_color,
+                avatar_url,
+                bio,
+                location,
+                website,
                 role_label,
                 is_admin,
                 is_moderator,
@@ -1492,10 +2126,157 @@ impl Db {
                 joined_display: format_joined_date(&joined_raw, &language),
                 post_count,
                 thread_count,
+                active_sessions,
             },
             threads,
             recent_posts,
         )))
+    }
+
+    pub fn get_account_profile(&self, user_id: i64) -> Result<Option<UserProfile>> {
+        let username: rusqlite::Result<String> = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT username FROM users WHERE id = ?1",
+                params![user_id],
+                |r| r.get(0),
+            )
+        };
+        let username = match username {
+            Ok(u) => u,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        Ok(self.get_user_profile(&username)?.map(|(p, _, _)| p))
+    }
+
+    pub fn update_user_profile(&self, user_id: i64, update: &ProfileUpdate<'_>) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let sig_trimmed = update.signature.trim();
+        let sig_val: Option<&str> = if sig_trimmed.is_empty() {
+            None
+        } else {
+            Some(sig_trimmed)
+        };
+        if update.clear_avatar {
+            conn.execute(
+                "UPDATE users SET avatar_url = '', bio = ?1, location = ?2, website = ?3, signature = ?4 WHERE id = ?5",
+                params![
+                    update.bio.trim(),
+                    update.location.trim(),
+                    update.website.trim(),
+                    sig_val,
+                    user_id
+                ],
+            )?;
+        } else if let Some(url) = update.new_avatar_url {
+            conn.execute(
+                "UPDATE users SET avatar_url = ?1, bio = ?2, location = ?3, website = ?4, signature = ?5 WHERE id = ?6",
+                params![
+                    url.trim(),
+                    update.bio.trim(),
+                    update.location.trim(),
+                    update.website.trim(),
+                    sig_val,
+                    user_id
+                ],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE users SET bio = ?1, location = ?2, website = ?3, signature = ?4 WHERE id = ?5",
+                params![
+                    update.bio.trim(),
+                    update.location.trim(),
+                    update.website.trim(),
+                    sig_val,
+                    user_id
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn update_user_email(
+        &self,
+        user_id: i64,
+        current_password: &str,
+        new_email: &str,
+    ) -> Result<std::result::Result<(), &'static str>> {
+        let conn = self.conn.lock().unwrap();
+        let hash_opt: Option<String> = conn.query_row(
+            "SELECT password_hash FROM users WHERE id = ?1",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+        let Some(hash_str) = hash_opt else {
+            return Ok(Err("wrong_password"));
+        };
+        let Ok(parsed) = PasswordHash::new(&hash_str) else {
+            return Ok(Err("wrong_password"));
+        };
+        if Argon2::default()
+            .verify_password(current_password.as_bytes(), &parsed)
+            .is_err()
+        {
+            return Ok(Err("wrong_password"));
+        }
+        match conn.execute(
+            "UPDATE users SET email = ?1 WHERE id = ?2",
+            params![new_email.trim(), user_id],
+        ) {
+            Ok(_) => Ok(Ok(())),
+            Err(rusqlite::Error::SqliteFailure(_, _)) => Ok(Err("email_taken")),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn change_user_password(
+        &self,
+        user_id: i64,
+        current_token: &str,
+        current_password: &str,
+        new_password: &str,
+    ) -> Result<std::result::Result<(), &'static str>> {
+        let conn = self.conn.lock().unwrap();
+        let hash_opt: Option<String> = conn.query_row(
+            "SELECT password_hash FROM users WHERE id = ?1",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+        let Some(hash_str) = hash_opt else {
+            return Ok(Err("wrong_password"));
+        };
+        let Ok(parsed) = PasswordHash::new(&hash_str) else {
+            return Ok(Err("wrong_password"));
+        };
+        if Argon2::default()
+            .verify_password(current_password.as_bytes(), &parsed)
+            .is_err()
+        {
+            return Ok(Err("wrong_password"));
+        }
+        let new_hash = Argon2::default()
+            .hash_password(new_password.as_bytes())
+            .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
+            .to_string();
+        conn.execute(
+            "UPDATE users SET password_hash = ?1 WHERE id = ?2",
+            params![new_hash, user_id],
+        )?;
+        // Revoke all other active sessions on password change
+        conn.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1 AND token != ?2",
+            params![user_id, current_token],
+        )?;
+        Ok(Ok(()))
+    }
+
+    pub fn revoke_other_user_sessions(&self, user_id: i64, current_token: &str) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1 AND token != ?2",
+            params![user_id, current_token],
+        )
     }
 
     pub fn update_user_signature(&self, user_id: i64, signature: &str) -> Result<()> {
@@ -1609,33 +2390,112 @@ impl Db {
     }
 
     pub fn list_open_reports(&self, limit: usize) -> Result<Vec<ReportItem>> {
+        self.list_reports_filtered("open", limit)
+    }
+
+    pub fn list_reports_filtered(&self, status: &str, limit: usize) -> Result<Vec<ReportItem>> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
-        let mut stmt = conn.prepare(
-            "SELECT r.id, r.post_id, t.title, pa.username, rep.username, p.body_md, r.created_at
-             FROM post_reports r
-             JOIN posts p ON p.id = r.post_id
-             JOIN threads t ON t.id = p.thread_id
-             JOIN users pa ON pa.id = p.author_id
-             JOIN users rep ON rep.id = r.reporter_id
-             WHERE r.status = 'open'
-             ORDER BY r.id DESC
-             LIMIT ?1",
-        )?;
-        let rows = stmt.query_map(params![limit as i64], |r| {
-            let md: String = r.get(5)?;
-            let created_raw: String = r.get(6)?;
-            Ok(ReportItem {
-                id: r.get(0)?,
-                post_id: r.get(1)?,
-                thread_title: r.get(2)?,
-                post_author: r.get(3)?,
-                reporter_name: r.get(4)?,
-                snippet: plain_snippet(&md, 120),
-                created_ago: format_relative_time(&created_raw, &language),
-            })
-        })?;
-        rows.collect()
+        let status_filter = match status {
+            "resolved" => Some("resolved"),
+            "dismissed" => Some("dismissed"),
+            "all" => None,
+            _ => Some("open"),
+        };
+        let mut out = Vec::new();
+        if let Some(st) = status_filter {
+            let mut stmt = conn.prepare(
+                "SELECT r.id, r.post_id, p.thread_id, t.title, pa.username, p.author_id, rep.username, p.body_md, r.status, r.created_at
+                 FROM post_reports r
+                 JOIN posts p ON p.id = r.post_id
+                 JOIN threads t ON t.id = p.thread_id
+                 JOIN users pa ON pa.id = p.author_id
+                 JOIN users rep ON rep.id = r.reporter_id
+                 WHERE r.status = ?1
+                 ORDER BY r.id DESC
+                 LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![st, limit as i64], |r| {
+                let md: String = r.get(7)?;
+                let created_raw: String = r.get(9)?;
+                Ok(ReportItem {
+                    id: r.get(0)?,
+                    post_id: r.get(1)?,
+                    thread_id: r.get(2)?,
+                    thread_title: r.get(3)?,
+                    post_author: r.get(4)?,
+                    post_author_id: r.get(5)?,
+                    reporter_name: r.get(6)?,
+                    snippet: plain_snippet(&md, 140),
+                    status: r.get(8)?,
+                    created_ago: format_relative_time(&created_raw, &language),
+                })
+            })?;
+            for r in rows {
+                out.push(r?);
+            }
+        } else {
+            let mut stmt = conn.prepare(
+                "SELECT r.id, r.post_id, p.thread_id, t.title, pa.username, p.author_id, rep.username, p.body_md, r.status, r.created_at
+                 FROM post_reports r
+                 JOIN posts p ON p.id = r.post_id
+                 JOIN threads t ON t.id = p.thread_id
+                 JOIN users pa ON pa.id = p.author_id
+                 JOIN users rep ON rep.id = r.reporter_id
+                 ORDER BY r.id DESC
+                 LIMIT ?1",
+            )?;
+            let rows = stmt.query_map(params![limit as i64], |r| {
+                let md: String = r.get(7)?;
+                let created_raw: String = r.get(9)?;
+                Ok(ReportItem {
+                    id: r.get(0)?,
+                    post_id: r.get(1)?,
+                    thread_id: r.get(2)?,
+                    thread_title: r.get(3)?,
+                    post_author: r.get(4)?,
+                    post_author_id: r.get(5)?,
+                    reporter_name: r.get(6)?,
+                    snippet: plain_snippet(&md, 140),
+                    status: r.get(8)?,
+                    created_ago: format_relative_time(&created_raw, &language),
+                })
+            })?;
+            for r in rows {
+                out.push(r?);
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn delete_post_and_resolve_report(&self, report_id: i64, actor_id: i64) -> Result<bool> {
+        let info: Option<(i64, i64, i64)> = {
+            let conn = self.conn.lock().unwrap();
+            let res: rusqlite::Result<(i64, i64, i64)> = conn.query_row(
+                "SELECT r.post_id, p.thread_id, p.post_number
+                 FROM post_reports r
+                 JOIN posts p ON p.id = r.post_id
+                 WHERE r.id = ?1 AND r.status = 'open'",
+                params![report_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            );
+            match res {
+                Ok(v) => Some(v),
+                Err(rusqlite::Error::QueryReturnedNoRows) => None,
+                Err(e) => return Err(e),
+            }
+        };
+        let Some((post_id, thread_id, post_number)) = info else {
+            return Ok(false);
+        };
+        // Mark resolved before deleting (post deletion cascades post_reports)
+        self.resolve_report(report_id, actor_id, "resolved")?;
+        if post_number == 1 {
+            let _ = self.delete_thread(thread_id, actor_id)?;
+        } else {
+            let _ = self.delete_post(post_id, actor_id)?;
+        }
+        Ok(true)
     }
 
     pub fn resolve_report(&self, report_id: i64, actor_id: i64, resolution: &str) -> Result<bool> {
@@ -1830,30 +2690,299 @@ impl Db {
         Ok(Some(username))
     }
 
-    pub fn list_members_for_admin(&self, limit: usize) -> Result<Vec<AdminMemberRow>> {
+    pub fn list_members_filtered(
+        &self,
+        query: &str,
+        filter: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<(Vec<AdminMemberRow>, usize)> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
-        let mut stmt = conn.prepare(
-            "SELECT id, username, role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0), post_count, created_at
-             FROM users
-             ORDER BY is_admin DESC, is_moderator DESC, id ASC
-             LIMIT ?1",
-        )?;
-        let rows = stmt.query_map(params![limit as i64], |r| {
-            let joined_raw: String = r.get(7)?;
-            Ok(AdminMemberRow {
-                id: r.get(0)?,
-                username: r.get(1)?,
-                role_label: r.get(2)?,
-                is_admin: r.get::<_, i64>(3)? == 1,
-                is_moderator: r.get::<_, i64>(4)? == 1,
-                is_banned: r.get::<_, i64>(5)? == 1,
-                post_count: r.get(6)?,
-                joined_display: format_joined_date(&joined_raw, &language),
-            })
-        })?;
-        rows.collect()
+        let now = Utc::now().to_rfc3339();
+        let q = query.trim();
+        let like = format!("%{q}%");
+        let role_clause = match filter {
+            "staff" => "(u.is_admin = 1 OR COALESCE(u.is_moderator, 0) = 1)",
+            "moderators" => "COALESCE(u.is_moderator, 0) = 1",
+            "banned" => "COALESCE(u.is_banned, 0) = 1",
+            _ => "1 = 1",
+        };
+        let search_clause = if q.is_empty() {
+            "1 = 1"
+        } else {
+            "(u.username LIKE ?1 OR COALESCE(u.email, '') LIKE ?1)"
+        };
+
+        let count_sql =
+            format!("SELECT COUNT(*) FROM users u WHERE {role_clause} AND {search_clause}");
+        let total: i64 = if q.is_empty() {
+            conn.query_row(&count_sql, [], |r| r.get(0))?
+        } else {
+            conn.query_row(&count_sql, params![like], |r| r.get(0))?
+        };
+
+        let mut out = Vec::new();
+        if q.is_empty() {
+            let sql = format!(
+                "SELECT u.id, u.username, COALESCE(u.email, ''), u.initials, u.avatar_color,
+                        u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
+                        u.post_count, u.created_at,
+                        (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS active_sessions
+                 FROM users u
+                 WHERE {role_clause}
+                 ORDER BY u.is_admin DESC, u.is_moderator DESC, u.id ASC
+                 LIMIT ?2 OFFSET ?3"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            let rows = stmt.query_map(params![now, limit as i64, offset as i64], |r| {
+                let joined_raw: String = r.get(10)?;
+                Ok(AdminMemberRow {
+                    id: r.get(0)?,
+                    username: r.get(1)?,
+                    email: r.get(2)?,
+                    initials: r.get(3)?,
+                    avatar_color: r.get(4)?,
+                    role_label: r.get(5)?,
+                    is_admin: r.get::<_, i64>(6)? == 1,
+                    is_moderator: r.get::<_, i64>(7)? == 1,
+                    is_banned: r.get::<_, i64>(8)? == 1,
+                    post_count: r.get(9)?,
+                    active_sessions: r.get(11)?,
+                    joined_display: format_joined_date(&joined_raw, &language),
+                })
+            })?;
+            for r in rows {
+                out.push(r?);
+            }
+        } else {
+            let sql = format!(
+                "SELECT u.id, u.username, COALESCE(u.email, ''), u.initials, u.avatar_color,
+                        u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
+                        u.post_count, u.created_at,
+                        (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?2) AS active_sessions
+                 FROM users u
+                 WHERE {role_clause} AND (u.username LIKE ?1 OR COALESCE(u.email, '') LIKE ?1)
+                 ORDER BY u.is_admin DESC, u.is_moderator DESC, u.id ASC
+                 LIMIT ?3 OFFSET ?4"
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            let rows = stmt.query_map(params![like, now, limit as i64, offset as i64], |r| {
+                let joined_raw: String = r.get(10)?;
+                Ok(AdminMemberRow {
+                    id: r.get(0)?,
+                    username: r.get(1)?,
+                    email: r.get(2)?,
+                    initials: r.get(3)?,
+                    avatar_color: r.get(4)?,
+                    role_label: r.get(5)?,
+                    is_admin: r.get::<_, i64>(6)? == 1,
+                    is_moderator: r.get::<_, i64>(7)? == 1,
+                    is_banned: r.get::<_, i64>(8)? == 1,
+                    post_count: r.get(9)?,
+                    active_sessions: r.get(11)?,
+                    joined_display: format_joined_date(&joined_raw, &language),
+                })
+            })?;
+            for r in rows {
+                out.push(r?);
+            }
+        }
+        Ok((out, total.max(0) as usize))
     }
+
+    pub fn revoke_user_sessions(
+        &self,
+        target_user_id: i64,
+        actor_id: i64,
+    ) -> Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, i64)> = conn.query_row(
+            "SELECT username, is_admin FROM users WHERE id = ?1",
+            params![target_user_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        let (username, is_admin) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if is_admin == 1 {
+            return Ok(None);
+        }
+        conn.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1",
+            params![target_user_id],
+        )?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "revoke_sessions",
+            "user",
+            target_user_id,
+            &username,
+        )?;
+        Ok(Some(username))
+    }
+
+    pub fn admin_dashboard_metrics(&self) -> Result<AdminDashboardMetrics> {
+        let conn = self.conn.lock().unwrap();
+        let since_7d = (Utc::now() - Duration::days(7)).to_rfc3339();
+        let now = Utc::now().to_rfc3339();
+        let total_users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+        let new_users_7d: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM users WHERE created_at >= ?1",
+            params![since_7d],
+            |r| r.get(0),
+        )?;
+        let total_threads: i64 =
+            conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
+        let new_threads_7d: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE created_at >= ?1",
+            params![since_7d],
+            |r| r.get(0),
+        )?;
+        let total_posts: i64 = conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))?;
+        let total_categories: i64 =
+            conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
+        let open_reports: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM post_reports WHERE status = 'open'",
+            [],
+            |r| r.get(0),
+        )?;
+        let banned_users: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM users WHERE COALESCE(is_banned, 0) = 1",
+            [],
+            |r| r.get(0),
+        )?;
+        let active_sessions: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM user_sessions WHERE expires_at > ?1",
+            params![now],
+            |r| r.get(0),
+        )?;
+        Ok(AdminDashboardMetrics {
+            total_users,
+            new_users_7d,
+            total_threads,
+            new_threads_7d,
+            total_posts,
+            total_categories,
+            open_reports,
+            banned_users,
+            active_sessions,
+        })
+    }
+
+    pub fn count_sessions_health(&self) -> Result<(i64, i64)> {
+        let conn = self.conn.lock().unwrap();
+        let now = Utc::now().to_rfc3339();
+        let active: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM user_sessions WHERE expires_at > ?1",
+            params![now],
+            |r| r.get(0),
+        )?;
+        let expired: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM user_sessions WHERE expires_at <= ?1",
+            params![now],
+            |r| r.get(0),
+        )?;
+        Ok((active, expired))
+    }
+
+    pub fn purge_expired_sessions(&self, actor_id: i64) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        let now = Utc::now().to_rfc3339();
+        let removed = conn.execute(
+            "DELETE FROM user_sessions WHERE expires_at <= ?1",
+            params![now],
+        )?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "purge_sessions",
+            "system",
+            0,
+            &format!("{removed} expired"),
+        )?;
+        Ok(removed)
+    }
+}
+
+fn is_descendant_of(conn: &Connection, candidate_parent: i64, node_id: i64) -> Result<bool> {
+    let mut cur = Some(candidate_parent);
+    for _ in 0..32 {
+        let Some(id) = cur else {
+            return Ok(false);
+        };
+        if id == node_id {
+            return Ok(true);
+        }
+        cur = conn
+            .query_row(
+                "SELECT parent_id FROM categories WHERE id = ?1",
+                params![id],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .ok()
+            .flatten();
+    }
+    Ok(false)
+}
+
+fn build_depth_first_tree(flat: Vec<Category>) -> Vec<Category> {
+    let mut subforum_map: std::collections::HashMap<i64, Vec<SubforumLink>> =
+        std::collections::HashMap::new();
+    for item in &flat {
+        if let Some(pid) = item.parent_id {
+            if item.display_in_list && !item.is_category() {
+                subforum_map.entry(pid).or_default().push(SubforumLink {
+                    id: item.id,
+                    name: item.name.clone(),
+                    url: item.url(),
+                    is_link: item.is_link(),
+                });
+            }
+        }
+    }
+
+    let mut children_map: std::collections::HashMap<Option<i64>, Vec<Category>> =
+        std::collections::HashMap::new();
+    for mut item in flat {
+        if let Some(subs) = subforum_map.remove(&item.id) {
+            item.subforums = subs;
+        }
+        children_map.entry(item.parent_id).or_default().push(item);
+    }
+
+    fn walk(
+        parent: Option<i64>,
+        depth: usize,
+        map: &mut std::collections::HashMap<Option<i64>, Vec<Category>>,
+        visited: &mut HashSet<i64>,
+        out: &mut Vec<Category>,
+    ) {
+        if let Some(nodes) = map.remove(&parent) {
+            for mut node in nodes {
+                if !visited.insert(node.id) {
+                    continue;
+                }
+                node.depth = depth;
+                let id = node.id;
+                out.push(node);
+                walk(Some(id), depth + 1, map, visited, out);
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut visited = HashSet::new();
+    walk(None, 0, &mut children_map, &mut visited, &mut out);
+    // Append any remaining detached nodes safely
+    let remaining_keys: Vec<Option<i64>> = children_map.keys().copied().collect();
+    for key in remaining_keys {
+        walk(key, 0, &mut children_map, &mut visited, &mut out);
+    }
+    out
 }
 
 fn record_audit_log(
@@ -1923,6 +3052,8 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (1, "initial_core_forum_schema"),
         (2, "accounts_sessions_and_forum_settings"),
         (3, "moderation_bookmarks_reports_and_roles"),
+        (4, "hierarchical_node_tree"),
+        (5, "user_profile_avatar_and_account_settings"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -1945,7 +3076,7 @@ fn db_language(conn: &Connection) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::Db;
+    use super::{Db, NodeInput, ProfileUpdate};
 
     #[test]
     fn moderation_pin_lock_delete_and_audit_log_work() {
@@ -2070,5 +3201,154 @@ mod tests {
             .is_some());
         assert!(db.session_context(&mod_token).unwrap().is_none());
         assert!(db.login_user("bob", "strong-pass-5678").unwrap().is_none());
+    }
+
+    #[test]
+    fn node_tree_hierarchy_ordering_and_cycle_guard_work() {
+        let db = Db::open(":memory:").expect("in-memory db");
+        db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+            .unwrap();
+        let cat_apple = db
+            .create_node(
+                1,
+                &NodeInput {
+                    node_type: "category",
+                    parent_id: None,
+                    name: "Apple World",
+                    custom_slug: None,
+                    description: "Apple devices",
+                    sort_order: Some(10),
+                    display_in_list: true,
+                    allow_posting: false,
+                    link_url: "",
+                },
+            )
+            .unwrap();
+        let forum_iphone = db
+            .create_node(
+                1,
+                &NodeInput {
+                    node_type: "forum",
+                    parent_id: Some(cat_apple),
+                    name: "iPhone",
+                    custom_slug: None,
+                    description: "iPhone discussion",
+                    sort_order: Some(10),
+                    display_in_list: true,
+                    allow_posting: true,
+                    link_url: "",
+                },
+            )
+            .unwrap();
+        let sub_accessories = db
+            .create_node(
+                1,
+                &NodeInput {
+                    node_type: "forum",
+                    parent_id: Some(forum_iphone),
+                    name: "iPhone Accessories",
+                    custom_slug: None,
+                    description: "Cases and chargers",
+                    sort_order: Some(10),
+                    display_in_list: true,
+                    allow_posting: true,
+                    link_url: "",
+                },
+            )
+            .unwrap();
+
+        let tree = db.list_categories().unwrap();
+        assert_eq!(tree.len(), 3);
+        assert_eq!(tree[0].depth, 0);
+        assert_eq!(tree[1].depth, 1);
+        assert_eq!(tree[1].subforums.len(), 1);
+        assert_eq!(tree[2].depth, 2);
+
+        // Categories cannot hold threads directly; forums can
+        assert!(!db.can_post_in_category(cat_apple, false).unwrap());
+        assert!(db.can_post_in_category(forum_iphone, false).unwrap());
+
+        // Cycle prevention: moving Apple World under iPhone Accessories must fail
+        let cycle = db
+            .update_node(
+                1,
+                cat_apple,
+                &NodeInput {
+                    node_type: "category",
+                    parent_id: Some(sub_accessories),
+                    name: "Apple World",
+                    custom_slug: None,
+                    description: "Apple devices",
+                    sort_order: Some(10),
+                    display_in_list: true,
+                    allow_posting: false,
+                    link_url: "",
+                },
+            )
+            .unwrap();
+        assert_eq!(cycle, Err("cycle"));
+
+        // Forum groups structure for /forums
+        let groups = db.list_forum_groups().unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].category.as_ref().unwrap().id, cat_apple);
+        assert_eq!(groups[0].forums.len(), 1);
+        assert_eq!(groups[0].forums[0].subforums.len(), 1);
+    }
+
+    #[test]
+    fn account_profile_email_password_and_other_sessions_work() {
+        let db = Db::open(":memory:").expect("in-memory db");
+        db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+            .unwrap();
+        let uid = db
+            .register_user("kara", "kara@example.com", "initial-pass-1234")
+            .unwrap();
+
+        db.update_user_profile(
+            uid,
+            &ProfileUpdate {
+                new_avatar_url: Some("/static/uploads/avatar-2.png"),
+                clear_avatar: false,
+                bio: "Rust forum builder",
+                location: "Istanbul",
+                website: "https://example.com",
+                signature: "Built with NeoForum",
+            },
+        )
+        .unwrap();
+        let p = db.get_account_profile(uid).unwrap().unwrap();
+        assert_eq!(p.avatar_url, "/static/uploads/avatar-2.png");
+        assert_eq!(p.bio, "Rust forum builder");
+        assert_eq!(p.location, "Istanbul");
+        assert_eq!(p.website, "https://example.com");
+        assert_eq!(p.signature.as_deref(), Some("Built with NeoForum"));
+
+        // Wrong password blocks email change; right password updates email
+        assert_eq!(
+            db.update_user_email(uid, "wrong-password", "new@example.com")
+                .unwrap(),
+            Err("wrong_password")
+        );
+        assert_eq!(
+            db.update_user_email(uid, "initial-pass-1234", "new@example.com")
+                .unwrap(),
+            Ok(())
+        );
+
+        // Two sessions: changing password keeps current session and revokes other session
+        let tok1 = db.login_user("kara", "initial-pass-1234").unwrap().unwrap();
+        let tok2 = db.login_user("kara", "initial-pass-1234").unwrap().unwrap();
+        assert_eq!(
+            db.change_user_password(uid, &tok1, "initial-pass-1234", "brand-new-pass-9999")
+                .unwrap(),
+            Ok(())
+        );
+        assert!(db.session_context(&tok1).unwrap().is_some());
+        assert!(db.session_context(&tok2).unwrap().is_none());
+        assert!(db
+            .login_user("kara", "brand-new-pass-9999")
+            .unwrap()
+            .is_some());
     }
 }

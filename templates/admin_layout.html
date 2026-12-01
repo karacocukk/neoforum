@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="{{ ui.locale }}" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>{% block title %}{{ ui.administration }} · {{ site_name }}{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{% if logo_url != "" %}{{ logo_url }}{% else %}/static/neoforum-icon.png{% endif %}" />
+  <link rel="stylesheet" href="/static/app.css" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('neo_theme_v3');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body class="admin-shell-body">
+  <div class="adm-shell">
+    <aside class="adm-sidebar" aria-label="{{ ui.administration }}">
+      <div class="adm-brand">
+        <a href="/admin" class="adm-brand-link">
+          <img class="adm-brand-logo" src="{% if logo_url != "" %}{{ logo_url }}{% else %}/static/neoforum-icon.png{% endif %}" alt="" />
+          <div class="adm-brand-text">
+            <strong>{{ site_name }}</strong>
+            <span>{{ ui.admin_console_badge }}</span>
+          </div>
+        </a>
+      </div>
+
+      <nav class="adm-nav">
+        <a href="/admin" class="adm-nav-item{% if section == "dashboard" %} is-active{% endif %}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
+          <span>{{ ui.admin_nav_dashboard }}</span>
+        </a>
+        <a href="/admin/settings" class="adm-nav-item{% if section == "settings" %} is-active{% endif %}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>{{ ui.admin_nav_settings }}</span>
+        </a>
+        <a href="/admin/forums" class="adm-nav-item{% if section == "forums" %} is-active{% endif %}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+          <span>{{ ui.admin_nav_forums }}</span>
+        </a>
+        <a href="/admin/members" class="adm-nav-item{% if section == "members" %} is-active{% endif %}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <span>{{ ui.admin_nav_members }}</span>
+        </a>
+        <a href="/admin/moderation" class="adm-nav-item{% if section == "moderation" %} is-active{% endif %}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+          <span>{{ ui.admin_nav_moderation }}</span>
+          {% if open_reports_count > 0 %}<span class="adm-nav-badge">{{ open_reports_count }}</span>{% endif %}
+        </a>
+        <a href="/admin/system" class="adm-nav-item{% if section == "system" %} is-active{% endif %}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+          <span>{{ ui.admin_nav_system }}</span>
+        </a>
+      </nav>
+
+      <div class="adm-sidebar-foot">
+        <a href="/" class="adm-back-forum">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+          <span>{{ ui.view_forum }}</span>
+        </a>
+        <div class="adm-user-row">
+          <div class="adm-user-chip">
+            <span class="adm-user-dot" aria-hidden="true">{{ admin_name.chars().next().unwrap_or('A') }}</span>
+            <a href="/u/{{ admin_name }}">{{ admin_name }}</a>
+          </div>
+          <form method="post" action="/logout" class="adm-logout-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-logout-btn">{{ ui.sign_out }}</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <div class="adm-main-wrap">
+      <header class="adm-topbar">
+        <div class="adm-topbar-left">
+          <span class="adm-topbar-crumb">{{ ui.administration }}</span>
+          <span class="adm-topbar-sep">/</span>
+          <h1 class="adm-topbar-title">{% block page_heading %}{{ ui.admin_nav_dashboard }}{% endblock %}</h1>
+        </div>
+        <div class="adm-topbar-right">
+          <button type="button" class="adm-icon-btn" id="adm-theme-toggle" title="{{ ui.theme_toggle }}" aria-label="{{ ui.theme_toggle }}">
+            <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+          </button>
+          <a href="/admin/forums#new-forum" class="adm-btn adm-btn-primary adm-btn-sm">+ {{ ui.create_forum }}</a>
+        </div>
+      </header>
+
+      <main class="adm-content">
+        {% if notice_text != "" %}
+        <div class="adm-alert is-ok" role="status" data-adm-alert>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          <span>{{ notice_text }}</span>
+          <button type="button" class="adm-alert-close" data-adm-dismiss aria-label="Close">&times;</button>
+        </div>
+        {% endif %}
+        {% if error_text != "" %}
+        <div class="adm-alert is-err" role="alert" data-adm-alert>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+          <span>{{ error_text }}</span>
+          <button type="button" class="adm-alert-close" data-adm-dismiss aria-label="Close">&times;</button>
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  <script src="/static/admin.js" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -89,17 +89,66 @@ fn build_router(state: AppState) -> Router {
             post(admin::toggle_moderator_action),
         )
         .route("/users/{id}/ban", post(admin::toggle_ban_action))
+        .route(
+            "/users/{id}/revoke-sessions",
+            post(admin::revoke_user_sessions_action),
+        )
         .route("/profile/signature", post(actions::update_signature_action))
+        .route("/account", get(actions::account_profile_page))
+        .route(
+            "/account/profile",
+            post(actions::update_account_profile_action).layer(DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/account/security", get(actions::account_security_page))
+        .route("/account/email", post(actions::update_account_email_action))
+        .route(
+            "/account/password",
+            post(actions::change_account_password_action),
+        )
+        .route(
+            "/account/revoke-sessions",
+            post(actions::revoke_other_sessions_action),
+        )
         .route("/bookmarks", get(forum::bookmarks_page))
         .route("/search", get(actions::search_htmx))
-        .route("/admin", get(admin::admin_entry))
+        .route("/admin", get(admin::admin_dashboard))
+        .route(
+            "/admin/settings",
+            get(admin::admin_settings_page)
+                .post(admin::admin_settings_action)
+                .layer(DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/admin/forums", get(admin::admin_forums_page))
+        .route("/admin/categories", post(admin::admin_create_category))
+        .route(
+            "/admin/categories/{id}/edit",
+            post(admin::admin_update_category),
+        )
+        .route(
+            "/admin/categories/{id}/move",
+            post(admin::admin_move_category),
+        )
+        .route(
+            "/admin/categories/{id}/delete",
+            post(admin::admin_delete_category),
+        )
+        .route("/admin/members", get(admin::admin_members_page))
+        .route("/admin/moderation", get(admin::admin_moderation_page))
         .route(
             "/admin/reports/{id}/resolve",
             post(admin::resolve_report_action),
         )
+        .route("/admin/system", get(admin::admin_system_page))
+        .route("/admin/system/backup", post(admin::admin_download_backup))
+        .route(
+            "/admin/system/purge-sessions",
+            post(admin::admin_purge_sessions),
+        )
         .route(
             "/install",
-            get(admin::install_page).post(admin::install_action),
+            get(admin::install_page)
+                .post(admin::install_action)
+                .layer(DefaultBodyLimit::max(512 * 1024)),
         )
         .route("/admin/setup", get(|| async { Redirect::to("/install") }))
         .route(
@@ -114,8 +163,6 @@ fn build_router(state: AppState) -> Router {
             "/register",
             get(admin::register_page).post(admin::register_action),
         )
-        .route("/admin/settings", post(admin::admin_settings_action))
-        .route("/admin/categories", post(admin::admin_create_category))
         .route("/logout", post(admin::logout))
         .nest_service("/static", ServeDir::new("static"))
         .layer(middleware::from_fn_with_state(
@@ -231,7 +278,7 @@ async fn main() {
         .init();
 
     let db = Db::open(&config.db_path).expect("Failed to initialize SQLite database");
-    let state = AppState::new(db);
+    let state = AppState::with_config(db, config.db_path.clone(), config.bind_addr.clone());
     let app = build_router(state);
 
     let listener = tokio::net::TcpListener::bind(&config.bind_addr)
@@ -371,8 +418,25 @@ mod http_integration_tests {
         assert_eq!(res.status, 303);
         assert_eq!(res.header("location"), Some("/install"));
 
-        // 3. GET /install issues pre-auth CSRF cookie
-        let res = send_http(addr, "GET", "/install", None, &[], None).await;
+        // 3. GET /install auto-detects Accept-Language and redirects to /install?lang=...
+        let tr_redir = send_http(
+            addr,
+            "GET",
+            "/install",
+            None,
+            &[("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.8")],
+            None,
+        )
+        .await;
+        assert_eq!(tr_redir.status, 303);
+        assert_eq!(tr_redir.header("location"), Some("/install?lang=tr"));
+
+        let en_redir = send_http(addr, "GET", "/install", None, &[], None).await;
+        assert_eq!(en_redir.status, 303);
+        assert_eq!(en_redir.header("location"), Some("/install?lang=en"));
+
+        // GET /install?lang=en issues pre-auth CSRF cookie
+        let res = send_http(addr, "GET", "/install?lang=en", None, &[], None).await;
         assert_eq!(res.status, 200);
         let auth_csrf = res.cookie("neoforum_auth_csrf").expect("auth csrf cookie");
         assert_eq!(extract_hidden_csrf(&res.body), auth_csrf);
@@ -525,7 +589,22 @@ mod http_integration_tests {
 
         let admin_after = send_http(addr, "GET", "/admin", Some(&sess_cookie), &[], None).await;
         assert_eq!(admin_after.status, 200);
-        assert!(admin_after.body.contains("lock_thread"));
+        assert!(admin_after.body.contains("Locked thread"));
         assert!(admin_after.body.contains("Hello NeoForum"));
+
+        let admin_mod = send_http(
+            addr,
+            "GET",
+            "/admin/moderation",
+            Some(&sess_cookie),
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(admin_mod.status, 200);
+        assert!(admin_mod.body.contains("Locked thread"));
+
+        let acct = send_http(addr, "GET", "/account", Some(&sess_cookie), &[], None).await;
+        assert_eq!(acct.status, 200);
     }
 }

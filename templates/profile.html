@@ -9,67 +9,100 @@
   <span>{{ profile.username }}</span>
 </nav>
 
-<section class="mr-board profile-hero">
-  <div class="profile-avatar" style="background: {{ profile.avatar_color }};" aria-hidden="true">{{ profile.initials }}</div>
-  <div class="profile-meta">
-    <div class="profile-head-row">
-      <h1>{{ profile.username }}</h1>
-      <span class="profile-role-pill">{{ profile.role_label }}</span>
-      {% if profile.is_banned %}
-      <span class="meta-pill-locked">{{ ui.banned_badge }}</span>
-      {% endif %}
-    </div>
-    <div class="profile-stats-line">
-      <span>{{ ui.joined }} {{ profile.joined_display }}</span>
-      <span class="meta-dot">&middot;</span>
-      <span><strong>{{ profile.thread_count }}</strong> {{ ui.threads }}</span>
-      <span class="meta-dot">&middot;</span>
-      <span><strong>{{ profile.post_count }}</strong> {{ ui.messages }}</span>
-    </div>
-    {% match profile.signature %}
-    {% when Some with (sig) %}
-    <p class="profile-signature">{{ sig }}</p>
-    {% when None %}
-    {% endmatch %}
-    {% if (is_admin && !profile.is_admin) || can_ban_profile %}
-    <div class="profile-mod-actions">
-      {% if is_admin && !profile.is_admin %}
-      <form method="post" action="/users/{{ profile.id }}/moderator" class="mod-inline-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="redirect" value="profile" />
-        <input type="hidden" name="enable" value="{% if profile.is_moderator %}0{% else %}1{% endif %}" />
-        <button type="submit" class="toolbar-btn">{% if profile.is_moderator %}{{ ui.mod_revoke_moderator }}{% else %}{{ ui.mod_make_moderator }}{% endif %}</button>
-      </form>
-      {% endif %}
-      {% if can_ban_profile %}
-      <form method="post" action="/users/{{ profile.id }}/ban" class="mod-inline-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="redirect" value="profile" />
-        <input type="hidden" name="enable" value="{% if profile.is_banned %}0{% else %}1{% endif %}" />
-        <button type="submit" class="toolbar-btn{% if !profile.is_banned %} toolbar-btn-danger{% endif %}">{% if profile.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}</button>
-      </form>
-      {% endif %}
-    </div>
+<section class="mr-board profile-hub-hero">
+  <div class="profile-hero-top">
+    {% if profile.avatar_url != "" %}
+    <img class="profile-avatar profile-avatar-img" src="{{ profile.avatar_url }}" alt="{{ profile.username }}" />
+    {% else %}
+    <div class="profile-avatar" style="background: {{ profile.avatar_color }};" aria-hidden="true">{{ profile.initials }}</div>
     {% endif %}
+
+    <div class="profile-meta">
+      <div class="profile-head-row">
+        <h1>{{ profile.username }}</h1>
+        <span class="profile-role-pill">{{ profile.role_label }}</span>
+        {% if profile.is_banned %}
+        <span class="meta-pill-locked">{{ ui.banned_badge }}</span>
+        {% endif %}
+      </div>
+
+      {% if profile.bio != "" %}
+      <p class="profile-bio">{{ profile.bio }}</p>
+      {% endif %}
+
+      <div class="profile-info-pills">
+        <span>{{ ui.joined }} {{ profile.joined_display }}</span>
+        {% if profile.location != "" %}
+        <span class="meta-dot">&middot;</span>
+        <span>{{ profile.location }}</span>
+        {% endif %}
+        {% if profile.website != "" %}
+        <span class="meta-dot">&middot;</span>
+        <a href="{{ profile.website }}" target="_blank" rel="noopener noreferrer ugc">{{ profile.website }}</a>
+        {% endif %}
+      </div>
+
+      {% if (is_admin && !profile.is_admin) || can_ban_profile %}
+      <div class="profile-mod-actions">
+        {% if is_admin && !profile.is_admin %}
+        <form method="post" action="/users/{{ profile.id }}/moderator" class="mod-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="redirect" value="profile" />
+          <input type="hidden" name="enable" value="{% if profile.is_moderator %}0{% else %}1{% endif %}" />
+          <button type="submit" class="toolbar-btn">{% if profile.is_moderator %}{{ ui.mod_revoke_moderator }}{% else %}{{ ui.mod_make_moderator }}{% endif %}</button>
+        </form>
+        {% endif %}
+        {% if can_ban_profile %}
+        <form method="post" action="/users/{{ profile.id }}/ban" class="mod-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="redirect" value="profile" />
+          <input type="hidden" name="enable" value="{% if profile.is_banned %}0{% else %}1{% endif %}" />
+          <button type="submit" class="toolbar-btn{% if !profile.is_banned %} toolbar-btn-danger{% endif %}">{% if profile.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="profile-stat-tiles">
+      <div class="profile-stat-tile">
+        <strong>{{ profile.thread_count }}</strong>
+        <span>{{ ui.threads }}</span>
+      </div>
+      <div class="profile-stat-tile">
+        <strong>{{ profile.post_count }}</strong>
+        <span>{{ ui.messages }}</span>
+      </div>
+    </div>
   </div>
+
+  {% if is_own_profile %}
+  <nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
+    <div class="profile-hub-links">
+      <a href="/u/{{ account_name }}" class="profile-hub-link is-active">{{ ui.account_tab_overview }}</a>
+      <a href="/account" class="profile-hub-link">{{ ui.account_tab_profile }}</a>
+      <a href="/account/security" class="profile-hub-link">{{ ui.account_tab_security }}</a>
+      <a href="/bookmarks" class="profile-hub-link">{{ ui.bookmarks_title }}</a>
+      {% if is_admin %}
+      <a href="/admin" class="profile-hub-link profile-hub-admin">{{ ui.administration }}</a>
+      {% endif %}
+    </div>
+    <form method="post" action="/logout" class="profile-logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="profile-logout-btn">{{ ui.sign_out }}</button>
+    </form>
+  </nav>
+  {% endif %}
 </section>
 
-{% if is_own_profile %}
-<section class="mr-board profile-edit-box">
-  <h2>{{ ui.profile_signature_label }}</h2>
-  <form method="post" action="/profile/signature" class="profile-sig-form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <input
-      type="text"
-      name="signature"
-      maxlength="160"
-      value="{% match profile.signature %}{% when Some with (sig) %}{{ sig }}{% when None %}{% endmatch %}"
-      placeholder="{{ ui.profile_signature_placeholder }}"
-    />
-    <button type="submit" class="btn-mr-primary">{{ ui.save }}</button>
-  </form>
+{% match profile.signature %}
+{% when Some with (sig) %}
+<section class="mr-board profile-sig-preview-card">
+  <span class="profile-sig-label">{{ ui.profile_signature_label }}</span>
+  <p class="profile-sig-text">{{ sig }}</p>
 </section>
-{% endif %}
+{% when None %}
+{% endmatch %}
 
 <div class="profile-grid">
   <section class="mr-board profile-section">

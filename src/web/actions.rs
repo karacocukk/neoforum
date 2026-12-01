@@ -1,7 +1,9 @@
 use crate::{
+    db::ProfileUpdate,
+    i18n::UiText,
     models::{NewReplyForm, NewThreadForm, ReactForm},
-    security::{client_ip, rate_limited_response},
-    web::{context::*, forms::*, templates::*},
+    security::{client_ip, rate_limited_response, remove_uploaded_avatar, save_uploaded_avatar},
+    web::{admin::valid_email, context::*, forms::*, templates::*},
 };
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
@@ -36,7 +38,10 @@ pub(crate) async fn new_thread_form(
     if chrome.session.user_id.is_none() {
         return Redirect::to("/login").into_response();
     }
-    let categories = match state.db.list_categories() {
+    let categories = match state
+        .db
+        .list_postable_forums(chrome.session.actor().can_moderate())
+    {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "new_thread_categories"),
     };
@@ -86,6 +91,26 @@ pub(crate) async fn create_thread_action(
             .check(&ip, "post", POST_RATE_LIMIT, POST_RATE_WINDOW)
     {
         return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if let Some(remaining_secs) = state.db.new_account_cooldown_remaining_secs(user_id) {
+        return rate_limited_response(
+            remaining_secs.max(1) as u64,
+            ui_text(&state).error_new_account_cooldown,
+        );
+    }
+    match state
+        .db
+        .can_post_in_category(form.category_id, ctx.actor().can_moderate())
+    {
+        Ok(true) => {}
+        Ok(false) => {
+            return (
+                StatusCode::FORBIDDEN,
+                ui_text(&state).error_forum_posting_disabled,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "can_post_in_category"),
     }
     let title = form.title.trim();
     let body = form.body.trim();
@@ -176,6 +201,12 @@ pub(crate) async fn add_reply_htmx(
             .check(&ip, "post", POST_RATE_LIMIT, POST_RATE_WINDOW)
     {
         return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if let Some(remaining_secs) = state.db.new_account_cooldown_remaining_secs(user_id) {
+        return rate_limited_response(
+            remaining_secs.max(1) as u64,
+            ui_text(&state).error_new_account_cooldown,
+        );
     }
     let body = form.body.trim();
     if body.chars().count() < 2 {
@@ -646,5 +677,254 @@ pub(crate) async fn report_post_htmx(
         }),
         Ok(false) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => db_error_response(&state, err, "create_post_report"),
+    }
+}
+
+fn account_notice_text(ui: &UiText, code: Option<&str>) -> String {
+    match code {
+        Some("profile_saved") => ui.account_notice_profile_saved.clone(),
+        Some("email_saved") => ui.account_notice_email_saved.clone(),
+        Some("password_saved") => ui.account_notice_password_saved.clone(),
+        Some("other_sessions_revoked") => ui.account_notice_sessions_revoked.clone(),
+        _ => String::new(),
+    }
+}
+
+fn account_error_text(ui: &UiText, code: Option<&str>) -> String {
+    match code {
+        Some("avatar_invalid") => ui.account_err_avatar_invalid.clone(),
+        Some("website_invalid") => ui.account_err_website_invalid.clone(),
+        Some("email_invalid") => ui.error_email_invalid.clone(),
+        Some("email_taken") => ui.error_user_exists.clone(),
+        Some("wrong_password") => ui.account_err_wrong_password.clone(),
+        Some("password_invalid") => ui.error_password_invalid.clone(),
+        _ => String::new(),
+    }
+}
+
+pub(crate) async fn account_profile_page(
+    State(state): State<AppState>,
+    Query(query): Query<AccountQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let Some(user_id) = chrome.session.user_id else {
+        return Redirect::to("/login").into_response();
+    };
+    let profile = match state.db.get_account_profile(user_id) {
+        Ok(Some(p)) => p,
+        Ok(None) => return Redirect::to("/login").into_response(),
+        Err(err) => return db_error_response(&state, err, "account_profile"),
+    };
+    let notice_text = account_notice_text(&chrome.ui, query.notice.as_deref());
+    let error_text = account_error_text(&chrome.ui, query.err.as_deref());
+    render_html(AccountProfileTemplate {
+        ui: chrome.ui,
+        active_tab: "account".into(),
+        profile,
+        notice_text,
+        error_text,
+        stats: default_stats(&state.db),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn update_account_profile_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AccountProfileForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let website = form.website.trim();
+    if !website.is_empty()
+        && (!website.starts_with("https://")
+            || website.len() > 200
+            || website.chars().any(char::is_control))
+    {
+        return Redirect::to("/account?err=website_invalid").into_response();
+    }
+    let clear_avatar = form.remove_avatar.as_deref() == Some("1");
+    let uploaded_avatar = if clear_avatar {
+        remove_uploaded_avatar(ctx.user_id);
+        None
+    } else if let Some(data_url) = form
+        .avatar_upload_data
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        match save_uploaded_avatar(ctx.user_id, data_url) {
+            Ok(path) => Some(path),
+            Err(_) => return Redirect::to("/account?err=avatar_invalid").into_response(),
+        }
+    } else {
+        None
+    };
+    let bio: String = form.bio.trim().chars().take(240).collect();
+    let location: String = form.location.trim().chars().take(80).collect();
+    let signature: String = form.signature.trim().chars().take(160).collect();
+    match state.db.update_user_profile(
+        ctx.user_id,
+        &ProfileUpdate {
+            new_avatar_url: uploaded_avatar.as_deref(),
+            clear_avatar,
+            bio: &bio,
+            location: &location,
+            website,
+            signature: &signature,
+        },
+    ) {
+        Ok(()) => Redirect::to("/account?notice=profile_saved").into_response(),
+        Err(err) => db_error_response(&state, err, "update_user_profile"),
+    }
+}
+
+pub(crate) async fn account_security_page(
+    State(state): State<AppState>,
+    Query(query): Query<AccountQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let Some(user_id) = chrome.session.user_id else {
+        return Redirect::to("/login").into_response();
+    };
+    let profile = match state.db.get_account_profile(user_id) {
+        Ok(Some(p)) => p,
+        Ok(None) => return Redirect::to("/login").into_response(),
+        Err(err) => return db_error_response(&state, err, "account_security"),
+    };
+    let notice_text = account_notice_text(&chrome.ui, query.notice.as_deref());
+    let error_text = account_error_text(&chrome.ui, query.err.as_deref());
+    render_html(AccountSecurityTemplate {
+        ui: chrome.ui,
+        active_tab: "account".into(),
+        profile,
+        notice_text,
+        error_text,
+        stats: default_stats(&state.db),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn update_account_email_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AccountEmailForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let email = form.email.trim();
+    if !valid_email(email) {
+        return Redirect::to("/account/security?err=email_invalid").into_response();
+    }
+    match state
+        .db
+        .update_user_email(ctx.user_id, &form.current_password, email)
+    {
+        Ok(Ok(())) => Redirect::to("/account/security?notice=email_saved").into_response(),
+        Ok(Err("wrong_password")) => {
+            Redirect::to("/account/security?err=wrong_password").into_response()
+        }
+        Ok(Err("email_taken")) => Redirect::to("/account/security?err=email_taken").into_response(),
+        Ok(Err(_)) => Redirect::to("/account/security?err=email_invalid").into_response(),
+        Err(err) => db_error_response(&state, err, "update_user_email"),
+    }
+}
+
+pub(crate) async fn change_account_password_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AccountPasswordForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if form.new_password.len() < 12
+        || form.new_password.len() > 128
+        || form.new_password != form.confirm_password
+    {
+        return Redirect::to("/account/security?err=password_invalid").into_response();
+    }
+    match state.db.change_user_password(
+        ctx.user_id,
+        &token,
+        &form.current_password,
+        &form.new_password,
+    ) {
+        Ok(Ok(())) => Redirect::to("/account/security?notice=password_saved").into_response(),
+        Ok(Err("wrong_password")) => {
+            Redirect::to("/account/security?err=wrong_password").into_response()
+        }
+        Ok(Err(_)) => Redirect::to("/account/security?err=password_invalid").into_response(),
+        Err(err) => db_error_response(&state, err, "change_user_password"),
+    }
+}
+
+pub(crate) async fn revoke_other_sessions_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.revoke_other_user_sessions(ctx.user_id, &token) {
+        Ok(_) => Redirect::to("/account/security?notice=other_sessions_revoked").into_response(),
+        Err(err) => db_error_response(&state, err, "revoke_other_user_sessions"),
     }
 }

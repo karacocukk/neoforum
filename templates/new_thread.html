@@ -15,7 +15,7 @@
 
 <div class="mr-board form-panel">
   {% if categories.is_empty() %}
-  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="/admin" class="btn-mr-primary">{{ ui.create_forum }}</a>{% else %}<a href="/login">{{ ui.sign_in }}</a>{% endif %}</div>
+  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="/admin/forums" class="btn-mr-primary">{{ ui.create_forum }}</a>{% else %}<a href="/login">{{ ui.sign_in }}</a>{% endif %}</div>
   {% else %}
   <form method="post" action="/new" class="thread-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -24,7 +24,7 @@
         <label for="category_id">{{ ui.nav_forums }}</label>
         <select id="category_id" name="category_id" required>
           {% for cat in categories %}
-          <option value="{{ cat.id }}" {% if cat.id == selected_category_id %}selected{% endif %}>{{ cat.name }}</option>
+          <option value="{{ cat.id }}" {% if cat.id == selected_category_id %}selected{% endif %}>{{ cat.option_label() }}</option>
           {% endfor %}
         </select>
       </div>

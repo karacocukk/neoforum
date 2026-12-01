@@ -1,0 +1,159 @@
+{% extends "admin_layout.html" %}
+
+{% block title %}{{ ui.admin_nav_dashboard }} · {{ ui.administration }} · {{ site_name }}{% endblock %}
+{% block page_heading %}{{ ui.admin_nav_dashboard }}{% endblock %}
+
+{% block content %}
+<section class="adm-kpi-grid">
+  <article class="adm-kpi-card">
+    <div class="adm-kpi-head">
+      <span class="adm-kpi-label">{{ ui.admin_kpi_members }}</span>
+      <span class="adm-kpi-pill is-info">+{{ metrics.new_users_7d }} {{ ui.admin_last_7d }}</span>
+    </div>
+    <strong class="adm-kpi-value">{{ metrics.total_users }}</strong>
+    <span class="adm-kpi-sub">{{ metrics.active_sessions }} {{ ui.admin_active_sessions_short }} · {{ metrics.banned_users }} {{ ui.admin_banned_short }}</span>
+  </article>
+
+  <article class="adm-kpi-card">
+    <div class="adm-kpi-head">
+      <span class="adm-kpi-label">{{ ui.admin_kpi_threads }}</span>
+      <span class="adm-kpi-pill is-info">+{{ metrics.new_threads_7d }} {{ ui.admin_last_7d }}</span>
+    </div>
+    <strong class="adm-kpi-value">{{ metrics.total_threads }}</strong>
+    <span class="adm-kpi-sub">{{ metrics.total_categories }} {{ ui.admin_categories_short }}</span>
+  </article>
+
+  <article class="adm-kpi-card">
+    <div class="adm-kpi-head">
+      <span class="adm-kpi-label">{{ ui.admin_kpi_posts }}</span>
+    </div>
+    <strong class="adm-kpi-value">{{ metrics.total_posts }}</strong>
+    <span class="adm-kpi-sub">{{ ui.admin_kpi_posts_sub }}</span>
+  </article>
+
+  <article class="adm-kpi-card{% if metrics.open_reports > 0 %} is-attention{% endif %}">
+    <div class="adm-kpi-head">
+      <span class="adm-kpi-label">{{ ui.admin_kpi_reports }}</span>
+      {% if metrics.open_reports > 0 %}
+      <span class="adm-kpi-pill is-danger">{{ ui.admin_needs_review }}</span>
+      {% else %}
+      <span class="adm-kpi-pill is-ok">{{ ui.admin_all_clear }}</span>
+      {% endif %}
+    </div>
+    <strong class="adm-kpi-value">{{ metrics.open_reports }}</strong>
+    <a href="/admin/moderation" class="adm-kpi-link">{{ ui.admin_open_queue_link }} &rarr;</a>
+  </article>
+</section>
+
+{% if metrics.total_categories == 0 || !has_custom_logo || !cookie_secure %}
+<section class="adm-card adm-checklist-card">
+  <div class="adm-card-head">
+    <div>
+      <h2>{{ ui.admin_checklist_title }}</h2>
+      <p>{{ ui.admin_checklist_hint }}</p>
+    </div>
+  </div>
+  <div class="adm-checklist">
+    <a href="/admin/forums#new-forum" class="adm-check-item{% if metrics.total_categories > 0 %} is-done{% endif %}">
+      <span class="adm-check-mark">{% if metrics.total_categories > 0 %}✓{% else %}1{% endif %}</span>
+      <div>
+        <strong>{{ ui.admin_check_forum_title }}</strong>
+        <p>{{ ui.admin_check_forum_desc }}</p>
+      </div>
+    </a>
+    <a href="/admin/settings" class="adm-check-item{% if has_custom_logo %} is-done{% endif %}">
+      <span class="adm-check-mark">{% if has_custom_logo %}✓{% else %}2{% endif %}</span>
+      <div>
+        <strong>{{ ui.admin_check_brand_title }}</strong>
+        <p>{{ ui.admin_check_brand_desc }}</p>
+      </div>
+    </a>
+    <a href="/admin/system" class="adm-check-item{% if cookie_secure %} is-done{% endif %}">
+      <span class="adm-check-mark">{% if cookie_secure %}✓{% else %}3{% endif %}</span>
+      <div>
+        <strong>{{ ui.admin_check_https_title }}</strong>
+        <p>{{ ui.admin_check_https_desc }}</p>
+      </div>
+    </a>
+  </div>
+</section>
+{% endif %}
+
+<section class="adm-two-col">
+  <div class="adm-card">
+    <div class="adm-card-head">
+      <div>
+        <h2>{% if !open_reports.is_empty() %}{{ ui.report_queue_title }}{% else %}{{ ui.admin_recent_threads_title }}{% endif %}</h2>
+        <p>{% if !open_reports.is_empty() %}{{ ui.report_queue_hint }}{% else %}{{ ui.admin_recent_threads_hint }}{% endif %}</p>
+      </div>
+      {% if !open_reports.is_empty() %}
+      <a href="/admin/moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_view_all }}</a>
+      {% else %}
+      <a href="/" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.view_forum }}</a>
+      {% endif %}
+    </div>
+
+    {% if !open_reports.is_empty() %}
+    <div class="adm-list">
+      {% for rep in open_reports %}
+      <div class="adm-list-row">
+        <div class="adm-list-main">
+          <a href="/posts/{{ rep.post_id }}" class="adm-row-title">{{ rep.thread_title }}</a>
+          <p class="adm-row-snippet">{{ rep.snippet }}</p>
+          <small class="adm-row-meta">{{ rep.post_author }} &middot; {{ ui.reported_by }} {{ rep.reporter_name }} &middot; {{ rep.created_ago }}</small>
+        </div>
+        <a href="/admin/moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_review_btn }}</a>
+      </div>
+      {% endfor %}
+    </div>
+    {% else if !recent_threads.is_empty() %}
+    <div class="adm-list">
+      {% for thread in recent_threads %}
+      <div class="adm-list-row">
+        <div class="adm-list-main">
+          <a href="{{ thread.url() }}" class="adm-row-title">{{ thread.title }}</a>
+          <small class="adm-row-meta">{{ thread.category_name }} &middot; {{ thread.author_name }} &middot; {{ thread.reply_count }} {{ ui.reply_count }} &middot; {{ thread.last_post_ago }}</small>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="adm-empty">
+      <p>{{ ui.empty_discussions }}</p>
+      <a href="/admin/forums#new-forum" class="adm-btn adm-btn-primary adm-btn-sm">{{ ui.create_forum }}</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="adm-card">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.audit_log_title }}</h2>
+        <p>{{ ui.audit_log_hint }}</p>
+      </div>
+      <a href="/admin/moderation#audit-log" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_view_all }}</a>
+    </div>
+
+    {% if !audit_logs.is_empty() %}
+    <div class="adm-list">
+      {% for entry in audit_logs %}
+      <div class="adm-list-row">
+        <div class="adm-list-main">
+          <div class="adm-audit-line">
+            <span class="adm-pill is-{{ entry.action_tone }}">{{ entry.action_label }}</span>
+            <strong>{{ entry.actor_name }}</strong>
+          </div>
+          {% if entry.details != "" %}<small class="adm-row-meta">{{ entry.details }}</small>{% endif %}
+        </div>
+        <span class="adm-time-cell">{{ entry.created_ago }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="adm-empty">
+      <p>{{ ui.audit_log_empty }}</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

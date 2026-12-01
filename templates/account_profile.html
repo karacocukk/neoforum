@@ -1,0 +1,103 @@
+{% extends "layout.html" %}
+
+{% block title %}{{ ui.account_tab_profile }} | {{ site_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <a href="/u/{{ account_name }}">{{ account_name }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ ui.account_tab_profile }}</span>
+</nav>
+
+<section class="mr-board account-nav-card">
+  <nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
+    <div class="profile-hub-links">
+      <a href="/u/{{ account_name }}" class="profile-hub-link">{{ ui.account_tab_overview }}</a>
+      <a href="/account" class="profile-hub-link is-active">{{ ui.account_tab_profile }}</a>
+      <a href="/account/security" class="profile-hub-link">{{ ui.account_tab_security }}</a>
+      <a href="/bookmarks" class="profile-hub-link">{{ ui.bookmarks_title }}</a>
+      {% if is_admin %}
+      <a href="/admin" class="profile-hub-link profile-hub-admin">{{ ui.administration }}</a>
+      {% endif %}
+    </div>
+    <form method="post" action="/logout" class="profile-logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="profile-logout-btn">{{ ui.sign_out }}</button>
+    </form>
+  </nav>
+</section>
+
+{% if notice_text != "" %}
+<div class="account-banner is-ok" role="status">{{ notice_text }}</div>
+{% endif %}
+{% if error_text != "" %}
+<div class="account-banner is-err" role="alert">{{ error_text }}</div>
+{% endif %}
+
+<section class="mr-board account-panel">
+  <div class="account-panel-head">
+    <h1>{{ ui.account_profile_heading }}</h1>
+    <p>{{ ui.account_profile_hint }}</p>
+  </div>
+
+  <form method="post" action="/account/profile" class="account-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+    <div class="account-avatar-section" data-logo-picker>
+      <input type="hidden" name="avatar_upload_data" data-logo-upload-data value="" />
+      <div class="account-avatar-preview-wrap">
+        <img class="account-avatar-img" src="{% if profile.avatar_url != "" %}{{ profile.avatar_url }}{% endif %}" alt="{{ profile.username }}" data-logo-preview {% if profile.avatar_url == "" %}hidden{% endif %} />
+        {% if profile.avatar_url == "" %}
+        <div class="account-avatar-fallback" style="background: {{ profile.avatar_color }};" aria-hidden="true">{{ profile.initials }}</div>
+        {% endif %}
+      </div>
+      <div class="account-avatar-controls">
+        <strong>{{ ui.account_avatar_label }}</strong>
+        <p class="field-help">{{ ui.account_avatar_hint }}</p>
+        <div class="account-avatar-btns">
+          <label class="logo-upload-btn">
+            <span>{{ ui.account_avatar_upload_btn }}</span>
+            <input type="file" accept="image/png,image/jpeg,image/webp" data-logo-file-input hidden />
+          </label>
+          <span class="logo-filename" data-logo-filename></span>
+          {% if profile.avatar_url != "" %}
+          <label class="account-remove-check">
+            <input type="checkbox" name="remove_avatar" value="1" />
+            <span>{{ ui.account_avatar_remove }}</span>
+          </label>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="account-field">
+      <label for="account-bio">{{ ui.account_bio_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+      <textarea id="account-bio" name="bio" rows="3" maxlength="240" placeholder="{{ ui.account_bio_placeholder }}">{{ profile.bio }}</textarea>
+    </div>
+
+    <div class="account-grid-2">
+      <div class="account-field">
+        <label for="account-location">{{ ui.account_location_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="account-location" name="location" value="{{ profile.location }}" maxlength="80" placeholder="{{ ui.account_location_placeholder }}" />
+      </div>
+
+      <div class="account-field">
+        <label for="account-website">{{ ui.account_website_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="account-website" name="website" value="{{ profile.website }}" maxlength="200" placeholder="https://example.com" />
+      </div>
+    </div>
+
+    <div class="account-field">
+      <label for="account-signature">{{ ui.profile_signature_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+      <input id="account-signature" name="signature" maxlength="160" value="{% match profile.signature %}{% when Some with (sig) %}{{ sig }}{% when None %}{% endmatch %}" placeholder="{{ ui.profile_signature_placeholder }}" />
+    </div>
+
+    <div class="account-actions">
+      <button type="submit" class="btn-mr-primary">{{ ui.save }}</button>
+    </div>
+  </form>
+</section>
+<script src="/static/logo_upload.js" defer></script>
+{% endblock %}

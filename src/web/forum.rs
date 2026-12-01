@@ -51,6 +51,7 @@ pub(crate) async fn index_trending(
         page_title,
         page_subtitle,
         active_category: None,
+        child_nodes: Vec::new(),
         threads,
         pagination,
         categories,
@@ -90,6 +91,7 @@ pub(crate) async fn new_posts_page(
         page_title,
         page_subtitle,
         active_category: None,
+        child_nodes: Vec::new(),
         threads,
         pagination,
         categories,
@@ -129,6 +131,7 @@ pub(crate) async fn unanswered_page(
         page_title,
         page_subtitle,
         active_category: None,
+        child_nodes: Vec::new(),
         threads,
         pagination,
         categories,
@@ -167,6 +170,7 @@ pub(crate) async fn wikipost_page(
         page_title: "WikiPost".into(),
         page_subtitle,
         active_category: None,
+        child_nodes: Vec::new(),
         threads,
         pagination,
         categories,
@@ -182,16 +186,16 @@ pub(crate) async fn wikipost_page(
 
 pub(crate) async fn forum_list_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let start = Instant::now();
-    let categories = match state.db.list_categories() {
+    let groups = match state.db.list_forum_groups() {
         Ok(v) => v,
-        Err(err) => return db_error_response(&state, err, "list_categories"),
+        Err(err) => return db_error_response(&state, err, "list_forum_groups"),
     };
     let stats = default_stats(&state.db);
     let chrome = load_page_chrome(&state, &headers);
     render_html(ForumsTemplate {
         ui: chrome.ui,
         active_tab: "forums".into(),
-        categories,
+        groups,
         stats,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
@@ -285,14 +289,22 @@ pub(crate) async fn category_page(
         Err(err) => return db_error_response(&state, err, "category_page_lookup"),
     };
 
+    if cat.is_link() && !cat.link_url.is_empty() {
+        return Redirect::temporary(&cat.link_url).into_response();
+    }
     let expected_segment = format!("{}.{}", cat.slug, cat.id);
     if slug_id != expected_segment {
         return Redirect::permanent(&cat.url()).into_response();
     }
 
-    let all_threads = match state.db.list_trending(Some(&cat.slug)) {
-        Ok(v) => v,
-        Err(err) => return db_error_response(&state, err, "category_list_trending"),
+    let child_nodes = state.db.list_child_nodes(cat.id).unwrap_or_default();
+    let all_threads = if cat.is_category() {
+        Vec::new()
+    } else {
+        match state.db.list_trending(Some(&cat.slug)) {
+            Ok(v) => v,
+            Err(err) => return db_error_response(&state, err, "category_list_trending"),
+        }
     };
     let (threads, pagination) = paginate_vec(all_threads, q.page, THREADS_PER_PAGE, cat.url(), "");
     let categories = match state.db.list_categories() {
@@ -309,6 +321,7 @@ pub(crate) async fn category_page(
         page_title: title,
         page_subtitle: subtitle,
         active_category: Some(cat),
+        child_nodes,
         threads,
         pagination,
         categories,

@@ -1,13 +1,29 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
+pub struct SubforumLink {
+    pub id: i64,
+    pub name: String,
+    pub url: String,
+    pub is_link: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Category {
     pub id: i64,
+    pub parent_id: Option<i64>,
+    pub node_type: String,
     pub name: String,
     pub slug: String,
     pub description: String,
     pub icon: String,
     pub accent_color: String,
+    pub sort_order: i64,
+    pub display_in_list: bool,
+    pub allow_posting: bool,
+    pub link_url: String,
+    pub depth: usize,
+    pub subforums: Vec<SubforumLink>,
     pub thread_count: i64,
     pub post_count: i64,
     pub latest_thread_title: Option<String>,
@@ -18,8 +34,42 @@ pub struct Category {
 
 impl Category {
     pub fn url(&self) -> String {
-        format!("/forums/{}.{}/", self.slug, self.id)
+        if self.node_type == "link" && !self.link_url.is_empty() {
+            self.link_url.clone()
+        } else {
+            format!("/forums/{}.{}/", self.slug, self.id)
+        }
     }
+
+    pub fn is_category(&self) -> bool {
+        self.node_type == "category"
+    }
+
+    pub fn is_forum(&self) -> bool {
+        self.node_type == "forum"
+    }
+
+    pub fn is_link(&self) -> bool {
+        self.node_type == "link"
+    }
+
+    pub fn has_parent(&self, id: &i64) -> bool {
+        self.parent_id == Some(*id)
+    }
+
+    pub fn option_label(&self) -> String {
+        if self.depth == 0 {
+            self.name.clone()
+        } else {
+            format!("{}↳ {}", "  ".repeat(self.depth), self.name)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ForumGroup {
+    pub category: Option<Category>,
+    pub forums: Vec<Category>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -161,6 +211,9 @@ pub struct ForumStats {
     pub total_posts: i64,
     pub total_users: i64,
     pub unanswered_threads: i64,
+    pub site_tagline: String,
+    pub announcement_text: String,
+    pub announcement_style: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -194,8 +247,13 @@ pub struct AuditLogEntry {
 pub struct UserProfile {
     pub id: i64,
     pub username: String,
+    pub email: String,
     pub initials: String,
     pub avatar_color: String,
+    pub avatar_url: String,
+    pub bio: String,
+    pub location: String,
+    pub website: String,
     pub role_label: String,
     pub is_admin: bool,
     pub is_moderator: bool,
@@ -204,6 +262,7 @@ pub struct UserProfile {
     pub joined_display: String,
     pub post_count: i64,
     pub thread_count: i64,
+    pub active_sessions: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -221,12 +280,55 @@ pub struct EditablePost {
 pub struct AdminMemberRow {
     pub id: i64,
     pub username: String,
+    pub email: String,
+    pub initials: String,
+    pub avatar_color: String,
     pub role_label: String,
     pub is_admin: bool,
     pub is_moderator: bool,
     pub is_banned: bool,
     pub post_count: i64,
+    pub active_sessions: i64,
     pub joined_display: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ForumExtendedSettings {
+    pub forum_name: String,
+    pub logo_url: String,
+    pub tagline: String,
+    pub language: String,
+    pub registration_open: bool,
+    pub announcement_text: String,
+    pub announcement_style: String,
+    pub new_account_cooldown_mins: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminDashboardMetrics {
+    pub total_users: i64,
+    pub new_users_7d: i64,
+    pub total_threads: i64,
+    pub new_threads_7d: i64,
+    pub total_posts: i64,
+    pub total_categories: i64,
+    pub open_reports: i64,
+    pub banned_users: i64,
+    pub active_sessions: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminSystemInfo {
+    pub integrity: String,
+    pub journal_mode: String,
+    pub schema_version: i64,
+    pub db_size_display: String,
+    pub active_sessions: i64,
+    pub expired_sessions: i64,
+    pub cookie_secure: bool,
+    pub trust_proxy: bool,
+    pub bind_addr: String,
+    pub version: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -254,10 +356,13 @@ pub struct BookmarkItem {
 pub struct ReportItem {
     pub id: i64,
     pub post_id: i64,
+    pub thread_id: i64,
     pub thread_title: String,
     pub post_author: String,
+    pub post_author_id: i64,
     pub reporter_name: String,
     pub snippet: String,
+    pub status: String,
     pub created_ago: String,
 }
 
