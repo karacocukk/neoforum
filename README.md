@@ -118,4 +118,4 @@ NeoForum is a side project by [karacocukk](https://github.com/karacocukk), who a
 
 ## License
 
-NeoForum is released under the MIT License. See [LICENSE](LICENSE). The NeoForum name and logo identify the official project.
+NeoForum's source code is released under the MIT License. See [LICENSE](LICENSE). The NeoForum name and logo (`static/neoforum-icon.png`) identify the official project and are excluded from the MIT License.
