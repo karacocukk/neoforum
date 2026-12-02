@@ -1,0 +1,138 @@
+/* ==========================================================================
+   NeoForum Editorial Stylesheet
+   3-tier header, pure white page canvas, steel-blue accents (#5273a3),
+   ice-blue author panels (#edf3fa), alternating zebra rows (#f4f8fc),
+   authentic quote headers, and understated reaction summaries.
+   ========================================================================== */
+
+:root {
+  --bg-page: #ffffff;
+  --bg-surface: #fcfcfc;
+  --bg-zebra: #f4f9fc;
+  --bg-hover: #ebf3fa;
+  --bg-ice: #e2eaf3;
+  --bg-author: #ebf3fa;
+  --bg-subnav: #e2eaf3;
+  --bg-quote-head: #e2eaf3;
+  --bg-quote-body: #f4f9fc;
+  --bg-code: #f4f9fc;
+
+  --navy: #142942;
+  --navy-deep: #0f2036;
+  --steel: #4d6b99;
+  --steel-hover: #3f587d;
+  --steel-top: #4d6b99;
+  --steel-num-bg: #c5d4e8;
+  --steel-num-text: #2b425e;
+
+  --border: #d7e2ef;
+  --border-soft: #e2eaf3;
+  --border-btn: #b2c1c7;
+
+  --text: #212121;
+  --text-secondary: #5d656f;
+  --text-muted: #5d656f;
+  --link: #2c435f;
+  --link-hover: #142942;
+
+  --new-bg: #71a437;
+  --wiki-bg: #f7ffed;
+  --wiki-border: #bddcc8;
+  --wiki-text: #193a1b;
+  --unanswered-bg: #fdf1d8;
+  --unanswered-border: #f0cf8a;
+  --unanswered-text: #6e5711;
+
+  --radius: 3px;
+  --container-max: 1080px;
+  --shadow-popover: 0 6px 20px rgba(20, 41, 66, 0.14);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[data-theme="dark"] {
+  --bg-page: #181b20;
+  --bg-surface: #1e2228;
+  --bg-zebra: #222730;
+  --bg-hover: #272e3a;
+  --bg-ice: #252c38;
+  --bg-author: #232a36;
+  --bg-subnav: #1f242c;
+  --bg-quote-head: #262c36;
+  --bg-quote-body: #20252d;
+  --bg-code: #272d37;
+
+  --navy: #102035;
+  --navy-deep: #0a1524;
+  --steel: #4f73a6;
+  --steel-hover: #6085b8;
+  --steel-top: #5d7ea8;
+  --steel-num-bg: #324663;
+  --steel-num-text: #dce8f8;
+
+  --border: #313845;
+  --border-soft: #29303b;
+  --border-btn: #3a4252;
+
+  --text: #e4e8ef;
+  --text-secondary: #a2aebf;
+  --text-muted: #7e8a9c;
+  --link: #7db0ea;
+  --link-hover: #9ec6f3;
+
+  --wiki-bg: #1a2d24;
+  --wiki-border: #2a4c3b;
+  --wiki-text: #74c99b;
+  --unanswered-bg: #312519;
+  --unanswered-border: #553d24;
+  --unanswered-text: #e2a463;
+
+  --shadow-popover: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+html[data-width="wide"] {
+  --container-max: 1380px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-page);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 0 18px;
+}
+
+
+/* Theme toggle icon visibility */
+html[data-theme="light"] .icon-sun { display: none; }
+html[data-theme="dark"] .icon-moon { display: none; }

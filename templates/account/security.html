@@ -1,0 +1,148 @@
+{% extends "forum/layout.html" %}
+
+{% block title %}{{ ui.account_tab_security }} | {{ site_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <a href="/u/{{ account_name }}">{{ account_name }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ ui.account_tab_security }}</span>
+</nav>
+
+<section class="mr-board account-nav-card">
+  <nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
+    <div class="profile-hub-links">
+      <a href="/u/{{ account_name }}" class="profile-hub-link">{{ ui.account_tab_overview }}</a>
+      <a href="/account" class="profile-hub-link">{{ ui.account_tab_profile }}</a>
+      <a href="/account/security" class="profile-hub-link is-active">{{ ui.account_tab_security }}</a>
+      <a href="/bookmarks" class="profile-hub-link">{{ ui.bookmarks_title }}</a>
+      {% if is_admin %}
+      <a href="/admin" class="profile-hub-link profile-hub-admin">{{ ui.administration }}</a>
+      {% endif %}
+    </div>
+    <form method="post" action="/logout" class="profile-logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="profile-logout-btn">{{ ui.sign_out }}</button>
+    </form>
+  </nav>
+</section>
+
+{% if notice_text != "" %}
+<div class="account-banner is-ok" role="status">{{ notice_text }}</div>
+{% endif %}
+{% if error_text != "" %}
+<div class="account-banner is-err" role="alert">{{ error_text }}</div>
+{% endif %}
+
+<div class="account-security-grid">
+  <section class="mr-board account-panel">
+    <div class="account-panel-head">
+      <div class="verify-status-row">
+        <h2>{{ ui.account_email_heading }}</h2>
+        {% if profile.email_verified %}
+        <span class="verify-pill is-verified">{{ ui.email_verified_badge }}</span>
+        {% else %}
+        <span class="verify-pill is-unverified">{{ ui.email_unverified_badge }}</span>
+        {% endif %}
+      </div>
+      <p>{{ ui.account_email_hint }}</p>
+    </div>
+    {% if !profile.email_verified && mail_enabled %}
+    <div class="verify-callout">
+      <span>{{ ui.email_unverified_callout }}</span>
+      <form method="post" action="/account/resend-verification">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="toolbar-btn">{{ ui.email_resend_verify_btn }}</button>
+      </form>
+    </div>
+    {% endif %}
+    <form method="post" action="/account/email" class="account-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="account-field">
+        <label for="sec-email">{{ ui.email }}</label>
+        <input id="sec-email" name="email" type="email" value="{{ profile.email }}" maxlength="254" required />
+      </div>
+      <div class="account-field">
+        <label for="sec-email-pw">{{ ui.account_current_password }}</label>
+        <div class="password-field-wrap">
+          <input id="sec-email-pw" name="current_password" type="password" autocomplete="current-password" required />
+          <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" aria-pressed="false">
+            <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+          </button>
+        </div>
+      </div>
+      <div class="account-actions">
+        <button type="submit" class="btn-mr-primary">{{ ui.save }}</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="mr-board account-panel">
+    <div class="account-panel-head">
+      <h2>{{ ui.account_password_heading }}</h2>
+      <p>{{ ui.account_password_hint }}</p>
+    </div>
+    <form method="post" action="/account/password" class="account-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="account-field">
+        <label for="sec-cur-pw">{{ ui.account_current_password }}</label>
+        <div class="password-field-wrap">
+          <input id="sec-cur-pw" name="current_password" type="password" autocomplete="current-password" required />
+          <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" aria-pressed="false">
+            <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="account-field">
+        <label for="password">{{ ui.account_new_password }} <span class="field-optional">{{ ui.password_minimum }}</span></label>
+        <div class="password-field-wrap">
+          <input id="password" name="new_password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="{{ ui.password_placeholder }}" required />
+          <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" aria-pressed="false">
+            <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+          </button>
+        </div>
+        <div class="pw-strength" data-pw-strength data-level="0" data-weak="{{ ui.pw_strength_weak }}" data-fair="{{ ui.pw_strength_fair }}" data-good="{{ ui.pw_strength_good }}" data-strong="{{ ui.pw_strength_strong }}">
+          <div class="pw-strength-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          <small class="pw-strength-label" data-pw-strength-label></small>
+        </div>
+      </div>
+
+      <div class="account-field">
+        <label for="password_confirm">{{ ui.confirm_password }}</label>
+        <div class="password-field-wrap">
+          <input id="password_confirm" name="confirm_password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="{{ ui.password_confirm_placeholder }}" required />
+          <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" aria-pressed="false">
+            <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+          </button>
+        </div>
+        <small class="pw-match-label" data-pw-match data-ok="{{ ui.pw_match_ok }}" data-no="{{ ui.pw_match_no }}"></small>
+      </div>
+
+      <div class="account-actions">
+        <button type="submit" class="btn-mr-primary">{{ ui.account_password_btn }}</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<section class="mr-board account-panel account-sessions-card">
+  <div class="account-sessions-row">
+    <div>
+      <h2>{{ ui.account_sessions_heading }}</h2>
+      <p>{{ ui.account_sessions_hint }} <strong>{{ profile.active_sessions }}</strong></p>
+    </div>
+    <form method="post" action="/account/revoke-sessions">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="toolbar-btn toolbar-btn-danger">{{ ui.account_revoke_others_btn }}</button>
+    </form>
+  </div>
+</section>
+<script src="/static/js/password_ui.js" defer></script>
+{% endblock %}

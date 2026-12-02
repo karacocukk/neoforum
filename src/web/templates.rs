@@ -11,7 +11,7 @@ use crate::{
 use askama::Template;
 
 #[derive(Template)]
-#[template(path = "trending.html")]
+#[template(path = "forum/trending.html")]
 pub(crate) struct TrendingTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -41,7 +41,7 @@ impl TrendingTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "forums.html")]
+#[template(path = "forum/forums.html")]
 pub(crate) struct ForumsTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -56,7 +56,7 @@ pub(crate) struct ForumsTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "thread.html")]
+#[template(path = "forum/thread.html")]
 pub(crate) struct ThreadTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -76,7 +76,7 @@ pub(crate) struct ThreadTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "new_thread.html")]
+#[template(path = "forum/new_thread.html")]
 pub(crate) struct NewThreadTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -92,7 +92,7 @@ pub(crate) struct NewThreadTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "admin_access.html")]
+#[template(path = "auth/access.html")]
 pub(crate) struct AdminAccessTemplate {
     pub(crate) ui: UiText,
     pub(crate) mode: String,
@@ -110,7 +110,7 @@ pub(crate) struct AdminAccessTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "forgot_password.html")]
+#[template(path = "auth/forgot_password.html")]
 pub(crate) struct ForgotPasswordTemplate {
     pub(crate) ui: UiText,
     pub(crate) site_name: String,
@@ -127,7 +127,7 @@ pub(crate) struct ForgotPasswordTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "reset_password.html")]
+#[template(path = "auth/reset_password.html")]
 pub(crate) struct ResetPasswordTemplate {
     pub(crate) ui: UiText,
     pub(crate) site_name: String,
@@ -145,7 +145,7 @@ pub(crate) struct ResetPasswordTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "verify_email.html")]
+#[template(path = "auth/verify_email.html")]
 pub(crate) struct VerifyEmailTemplate {
     pub(crate) ui: UiText,
     pub(crate) site_name: String,
@@ -161,7 +161,7 @@ pub(crate) struct VerifyEmailTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "install.html")]
+#[template(path = "auth/install.html")]
 pub(crate) struct InstallerTemplate {
     pub(crate) ui: UiText,
     pub(crate) language: String,
@@ -177,7 +177,7 @@ pub(crate) struct AdminAuditRow {
 }
 
 #[derive(Template)]
-#[template(path = "admin_dashboard.html")]
+#[template(path = "admin/dashboard.html")]
 pub(crate) struct AdminDashboardTemplate {
     pub(crate) ui: UiText,
     pub(crate) section: String,
@@ -197,7 +197,7 @@ pub(crate) struct AdminDashboardTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "admin_settings.html")]
+#[template(path = "admin/settings.html")]
 pub(crate) struct AdminSettingsTemplate {
     pub(crate) ui: UiText,
     pub(crate) section: String,
@@ -212,7 +212,7 @@ pub(crate) struct AdminSettingsTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "admin_email.html")]
+#[template(path = "admin/email.html")]
 pub(crate) struct AdminEmailTemplate {
     pub(crate) ui: UiText,
     pub(crate) section: String,
@@ -232,7 +232,7 @@ pub(crate) struct AdminEmailTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "admin_forums.html")]
+#[template(path = "admin/forums.html")]
 pub(crate) struct AdminForumsTemplate {
     pub(crate) ui: UiText,
     pub(crate) section: String,
@@ -247,7 +247,7 @@ pub(crate) struct AdminForumsTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "admin_members.html")]
+#[template(path = "admin/members.html")]
 pub(crate) struct AdminMembersTemplate {
     pub(crate) ui: UiText,
     pub(crate) section: String,
@@ -265,7 +265,7 @@ pub(crate) struct AdminMembersTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "admin_moderation.html")]
+#[template(path = "admin/moderation.html")]
 pub(crate) struct AdminModerationTemplate {
     pub(crate) ui: UiText,
     pub(crate) section: String,
@@ -284,7 +284,7 @@ pub(crate) struct AdminModerationTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "admin_system.html")]
+#[template(path = "admin/system.html")]
 pub(crate) struct AdminSystemTemplate {
     pub(crate) ui: UiText,
     pub(crate) section: String,
@@ -347,7 +347,7 @@ pub(crate) struct ReportBtnPartial {
 }
 
 #[derive(Template)]
-#[template(path = "profile.html")]
+#[template(path = "forum/profile.html")]
 pub(crate) struct ProfileTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -366,7 +366,7 @@ pub(crate) struct ProfileTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "edit_post.html")]
+#[template(path = "forum/edit_post.html")]
 pub(crate) struct EditPostTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -381,7 +381,7 @@ pub(crate) struct EditPostTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "bookmarks.html")]
+#[template(path = "account/bookmarks.html")]
 pub(crate) struct BookmarksTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -396,7 +396,7 @@ pub(crate) struct BookmarksTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "account_profile.html")]
+#[template(path = "account/profile.html")]
 pub(crate) struct AccountProfileTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
@@ -413,7 +413,7 @@ pub(crate) struct AccountProfileTemplate {
 }
 
 #[derive(Template)]
-#[template(path = "account_security.html")]
+#[template(path = "account/security.html")]
 pub(crate) struct AccountSecurityTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,

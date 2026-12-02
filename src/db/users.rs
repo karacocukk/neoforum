@@ -1,0 +1,571 @@
+use super::{db_language, record_audit_log, Db, ProfileUpdate, SessionContext, UserProfileBundle};
+use argon2::{
+    password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
+    Argon2,
+};
+use chrono::{Duration, Utc};
+use rusqlite::{params, Result};
+
+use crate::i18n::{format_joined_date, format_relative_time};
+use crate::markdown::plain_snippet;
+use crate::models::{ProfilePostSummary, ThreadSummary, UserProfile};
+use crate::permissions::Actor;
+
+impl Db {
+    pub fn has_admin(&self) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let count: i64 =
+            conn.query_row("SELECT COUNT(*) FROM users WHERE is_admin = 1", [], |r| {
+                r.get(0)
+            })?;
+        Ok(count > 0)
+    }
+
+    pub fn create_first_admin(&self, username: &str, email: &str, password: &str) -> Result<bool> {
+        if self.has_admin()? {
+            return Ok(false);
+        }
+        self.insert_user(username, email, password, true)?;
+        Ok(true)
+    }
+
+    pub fn register_user(&self, username: &str, email: &str, password: &str) -> Result<i64> {
+        self.insert_user(username, email, password, false)
+    }
+
+    fn insert_user(
+        &self,
+        username: &str,
+        email: &str,
+        password: &str,
+        is_admin: bool,
+    ) -> Result<i64> {
+        let password_hash = Argon2::default()
+            .hash_password(password.as_bytes())
+            .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
+            .to_string();
+        let name = username.trim();
+        let initials = name
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(2)
+            .collect::<String>()
+            .to_uppercase();
+        let palette = [
+            "#2d5a8c", "#5b4b8a", "#2c6e63", "#336644", "#8c4a2d", "#7c3f58",
+        ];
+        let color = palette[name.len() % palette.len()];
+        let conn = self.conn.lock().unwrap();
+        let now = Utc::now().to_rfc3339();
+        let verified_at: Option<&str> = if is_admin { Some(&now) } else { None };
+        conn.execute(
+            "INSERT INTO users (username, email, password_hash, is_admin, initials, avatar_color, role_label, post_count, created_at, email_verified_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9)",
+            params![name, email.trim(), password_hash, is_admin as i64, initials, color, if is_admin { "Administrator" } else { "Member" }, now, verified_at],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn login_user(&self, login: &str, password: &str) -> Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, i64)> = conn.query_row(
+            "SELECT id, password_hash, COALESCE(is_banned, 0) FROM users WHERE (username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE) AND password_hash IS NOT NULL",
+            params![login.trim()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (user_id, hash, is_banned) = match row {
+            Ok(row) => row,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(err) => return Err(err),
+        };
+        if is_banned == 1 {
+            return Ok(None);
+        }
+        let parsed = match PasswordHash::new(&hash) {
+            Ok(hash) => hash,
+            Err(_) => return Ok(None),
+        };
+        if Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_err()
+        {
+            return Ok(None);
+        }
+        let now = Utc::now();
+        let _ = conn.execute(
+            "DELETE FROM user_sessions WHERE expires_at <= ?1",
+            params![now.to_rfc3339()],
+        );
+        let token = crate::security::generate_token();
+        let csrf = crate::security::generate_token();
+        let expires = (now + Duration::days(14)).to_rfc3339();
+        conn.execute("INSERT INTO user_sessions (token, user_id, csrf_token, expires_at) VALUES (?1, ?2, ?3, ?4)", params![token, user_id, csrf, expires])?;
+        Ok(Some(token))
+    }
+
+    pub fn session_context(&self, token: &str) -> Result<Option<SessionContext>> {
+        let conn = self.conn.lock().unwrap();
+        let result = conn.query_row(
+            "SELECT u.id, u.username, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0), s.csrf_token
+             FROM user_sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token = ?1 AND s.expires_at > ?2 AND COALESCE(u.is_banned, 0) = 0",
+            params![token, Utc::now().to_rfc3339()],
+            |r| {
+                Ok(SessionContext {
+                    user_id: r.get(0)?,
+                    username: r.get(1)?,
+                    is_admin: r.get::<_, i64>(2)? == 1,
+                    is_moderator: r.get::<_, i64>(3)? == 1,
+                    is_banned: r.get::<_, i64>(4)? == 1,
+                    csrf_token: r.get(5)?,
+                })
+            },
+        );
+        match result {
+            Ok(context) => Ok(Some(context)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
+    pub fn validate_csrf(&self, token: &str, submitted: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let stored: rusqlite::Result<String> = conn.query_row(
+            "SELECT csrf_token FROM user_sessions WHERE token = ?1 AND expires_at > ?2",
+            params![token, Utc::now().to_rfc3339()],
+            |r| r.get(0),
+        );
+        Ok(stored
+            .map(|value| crate::security::constant_time_eq(value.as_bytes(), submitted.as_bytes()))
+            .unwrap_or(false))
+    }
+
+    pub fn logout_user(&self, token: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM user_sessions WHERE token = ?1", params![token])?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn get_user_profile(&self, username: &str) -> Result<Option<UserProfileBundle>> {
+        self.get_user_profile_for(
+            username,
+            Actor {
+                user_id: Some(1),
+                is_admin: true,
+                is_moderator: false,
+                is_banned: false,
+            },
+        )
+    }
+
+    pub fn get_user_profile_for(
+        &self,
+        username: &str,
+        viewer: Actor,
+    ) -> Result<Option<UserProfileBundle>> {
+        let visible_cats = self.visible_category_ids_for(viewer)?;
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let now = Utc::now().to_rfc3339();
+        struct RawProfileRow {
+            id: i64,
+            uname: String,
+            email: String,
+            initials: String,
+            avatar_color: String,
+            avatar_url: String,
+            bio: String,
+            location: String,
+            website: String,
+            role_label: String,
+            is_admin: bool,
+            is_moderator: bool,
+            is_banned: bool,
+            email_verified: bool,
+            signature: Option<String>,
+            joined_raw: String,
+            post_count: i64,
+        }
+        let row: rusqlite::Result<RawProfileRow> = conn.query_row(
+            "SELECT id, username, COALESCE(email, ''), initials, avatar_color,
+                    COALESCE(avatar_url, ''), COALESCE(bio, ''), COALESCE(location, ''), COALESCE(website, ''),
+                    role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0),
+                    email_verified_at, signature, created_at, post_count
+             FROM users WHERE username = ?1 COLLATE NOCASE",
+            params![username.trim()],
+            |r| {
+                let verified_at: Option<String> = r.get(13)?;
+                Ok(RawProfileRow {
+                    id: r.get(0)?,
+                    uname: r.get(1)?,
+                    email: r.get(2)?,
+                    initials: r.get(3)?,
+                    avatar_color: r.get(4)?,
+                    avatar_url: r.get(5)?,
+                    bio: r.get(6)?,
+                    location: r.get(7)?,
+                    website: r.get(8)?,
+                    role_label: r.get(9)?,
+                    is_admin: r.get::<_, i64>(10)? == 1,
+                    is_moderator: r.get::<_, i64>(11)? == 1,
+                    is_banned: r.get::<_, i64>(12)? == 1,
+                    email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
+                    signature: r.get(14)?,
+                    joined_raw: r.get(15)?,
+                    post_count: r.get(16)?,
+                })
+            },
+        );
+        let RawProfileRow {
+            id,
+            uname,
+            email,
+            initials,
+            avatar_color,
+            avatar_url,
+            bio,
+            location,
+            website,
+            role_label,
+            is_admin,
+            is_moderator,
+            is_banned,
+            email_verified,
+            signature,
+            joined_raw,
+            post_count,
+        } = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+
+        let thread_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE author_id = ?1",
+            params![id],
+            |r| r.get(0),
+        )?;
+        let active_sessions: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM user_sessions WHERE user_id = ?1 AND expires_at > ?2",
+            params![id, now],
+            |r| r.get(0),
+        )?;
+
+        let mut t_stmt = conn.prepare(
+            "SELECT
+                t.id, t.title, t.slug, t.prefix, t.prefix_color,
+                c.id, c.name, c.slug, c.icon, c.accent_color,
+                u.username, u.initials, u.avatar_color,
+                lp.username, lp.initials, lp.avatar_color,
+                t.reply_count, t.view_count, t.reaction_count,
+                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
+             FROM threads t
+             JOIN categories c ON t.category_id = c.id
+             JOIN users u ON t.author_id = u.id
+             JOIN users lp ON t.last_poster_id = lp.id
+             WHERE t.author_id = ?1
+             ORDER BY t.created_at DESC
+             LIMIT 30",
+        )?;
+        let threads: Vec<ThreadSummary> = t_stmt
+            .query_map(params![id], |r| {
+                let created_raw: String = r.get(19)?;
+                let last_raw: String = r.get(20)?;
+                Ok(ThreadSummary {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    slug: r.get(2)?,
+                    prefix: r.get(3)?,
+                    prefix_color: r.get(4)?,
+                    category_id: r.get(5)?,
+                    category_name: r.get(6)?,
+                    category_slug: r.get(7)?,
+                    category_icon: r.get(8)?,
+                    category_color: r.get(9)?,
+                    author_name: r.get(10)?,
+                    author_initials: r.get(11)?,
+                    author_color: r.get(12)?,
+                    last_poster_name: r.get(13)?,
+                    last_poster_initials: r.get(14)?,
+                    last_poster_color: r.get(15)?,
+                    reply_count: r.get(16)?,
+                    view_count: r.get(17)?,
+                    reaction_count: r.get(18)?,
+                    created_ago: format_relative_time(&created_raw, &language),
+                    last_post_ago: format_relative_time(&last_raw, &language),
+                    is_pinned: r.get::<_, i64>(21)? == 1,
+                    is_locked: r.get::<_, i64>(22)? == 1,
+                    is_wiki: r.get::<_, i64>(23)? == 1,
+                    needs_reply_slot: false,
+                    trending_rank: None,
+                    trending_score: 0.0,
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|t| visible_cats.contains(&t.category_id))
+            .take(15)
+            .collect();
+
+        let mut p_stmt = conn.prepare(
+            "SELECT p.id, p.thread_id, t.title, t.slug, p.post_number, p.body_md, p.created_at, t.category_id
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             WHERE p.author_id = ?1
+             ORDER BY p.created_at DESC
+             LIMIT 30",
+        )?;
+        let recent_posts: Vec<ProfilePostSummary> = p_stmt
+            .query_map(params![id], |r| {
+                let md: String = r.get(5)?;
+                let created_raw: String = r.get(6)?;
+                let cat_id: i64 = r.get(7)?;
+                Ok((
+                    cat_id,
+                    ProfilePostSummary {
+                        post_id: r.get(0)?,
+                        thread_id: r.get(1)?,
+                        thread_title: r.get(2)?,
+                        thread_slug: r.get(3)?,
+                        post_number: r.get(4)?,
+                        snippet: plain_snippet(&md, 140),
+                        created_ago: format_relative_time(&created_raw, &language),
+                    },
+                ))
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(cat_id, _)| visible_cats.contains(cat_id))
+            .map(|(_, p)| p)
+            .take(15)
+            .collect();
+
+        Ok(Some((
+            UserProfile {
+                id,
+                username: uname,
+                email,
+                initials,
+                avatar_color,
+                avatar_url,
+                bio,
+                location,
+                website,
+                role_label,
+                is_admin,
+                is_moderator,
+                is_banned,
+                email_verified,
+                signature,
+                joined_display: format_joined_date(&joined_raw, &language),
+                post_count,
+                thread_count,
+                active_sessions,
+            },
+            threads,
+            recent_posts,
+        )))
+    }
+
+    pub fn get_account_profile(&self, user_id: i64) -> Result<Option<UserProfile>> {
+        let username: rusqlite::Result<String> = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT username FROM users WHERE id = ?1",
+                params![user_id],
+                |r| r.get(0),
+            )
+        };
+        let username = match username {
+            Ok(u) => u,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let self_actor = Actor {
+            user_id: Some(user_id),
+            is_admin: true,
+            is_moderator: false,
+            is_banned: false,
+        };
+        Ok(self
+            .get_user_profile_for(&username, self_actor)?
+            .map(|(p, _, _)| p))
+    }
+
+    pub fn update_user_profile(&self, user_id: i64, update: &ProfileUpdate<'_>) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let sig_trimmed = update.signature.trim();
+        let sig_val: Option<&str> = if sig_trimmed.is_empty() {
+            None
+        } else {
+            Some(sig_trimmed)
+        };
+        if update.clear_avatar {
+            conn.execute(
+                "UPDATE users SET avatar_url = '', bio = ?1, location = ?2, website = ?3, signature = ?4 WHERE id = ?5",
+                params![
+                    update.bio.trim(),
+                    update.location.trim(),
+                    update.website.trim(),
+                    sig_val,
+                    user_id
+                ],
+            )?;
+        } else if let Some(url) = update.new_avatar_url {
+            conn.execute(
+                "UPDATE users SET avatar_url = ?1, bio = ?2, location = ?3, website = ?4, signature = ?5 WHERE id = ?6",
+                params![
+                    url.trim(),
+                    update.bio.trim(),
+                    update.location.trim(),
+                    update.website.trim(),
+                    sig_val,
+                    user_id
+                ],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE users SET bio = ?1, location = ?2, website = ?3, signature = ?4 WHERE id = ?5",
+                params![
+                    update.bio.trim(),
+                    update.location.trim(),
+                    update.website.trim(),
+                    sig_val,
+                    user_id
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn update_user_email(
+        &self,
+        user_id: i64,
+        current_password: &str,
+        new_email: &str,
+    ) -> Result<std::result::Result<(), &'static str>> {
+        let conn = self.conn.lock().unwrap();
+        let hash_opt: Option<String> = conn.query_row(
+            "SELECT password_hash FROM users WHERE id = ?1",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+        let Some(hash_str) = hash_opt else {
+            return Ok(Err("wrong_password"));
+        };
+        let Ok(parsed) = PasswordHash::new(&hash_str) else {
+            return Ok(Err("wrong_password"));
+        };
+        if Argon2::default()
+            .verify_password(current_password.as_bytes(), &parsed)
+            .is_err()
+        {
+            return Ok(Err("wrong_password"));
+        }
+        match conn.execute(
+            "UPDATE users SET email = ?1, email_verified_at = NULL WHERE id = ?2",
+            params![new_email.trim(), user_id],
+        ) {
+            Ok(_) => Ok(Ok(())),
+            Err(rusqlite::Error::SqliteFailure(_, _)) => Ok(Err("email_taken")),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn change_user_password(
+        &self,
+        user_id: i64,
+        current_token: &str,
+        current_password: &str,
+        new_password: &str,
+    ) -> Result<std::result::Result<(), &'static str>> {
+        let conn = self.conn.lock().unwrap();
+        let hash_opt: Option<String> = conn.query_row(
+            "SELECT password_hash FROM users WHERE id = ?1",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+        let Some(hash_str) = hash_opt else {
+            return Ok(Err("wrong_password"));
+        };
+        let Ok(parsed) = PasswordHash::new(&hash_str) else {
+            return Ok(Err("wrong_password"));
+        };
+        if Argon2::default()
+            .verify_password(current_password.as_bytes(), &parsed)
+            .is_err()
+        {
+            return Ok(Err("wrong_password"));
+        }
+        let new_hash = Argon2::default()
+            .hash_password(new_password.as_bytes())
+            .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
+            .to_string();
+        conn.execute(
+            "UPDATE users SET password_hash = ?1 WHERE id = ?2",
+            params![new_hash, user_id],
+        )?;
+        // Revoke all other active sessions on password change
+        conn.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1 AND token != ?2",
+            params![user_id, current_token],
+        )?;
+        Ok(Ok(()))
+    }
+
+    pub fn revoke_other_user_sessions(&self, user_id: i64, current_token: &str) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1 AND token != ?2",
+            params![user_id, current_token],
+        )
+    }
+
+    pub fn update_user_signature(&self, user_id: i64, signature: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let trimmed = signature.trim();
+        let val: Option<&str> = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
+        conn.execute(
+            "UPDATE users SET signature = ?1 WHERE id = ?2",
+            params![val, user_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn count_sessions_health(&self) -> Result<(i64, i64)> {
+        let conn = self.conn.lock().unwrap();
+        let now = Utc::now().to_rfc3339();
+        let active: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM user_sessions WHERE expires_at > ?1",
+            params![now],
+            |r| r.get(0),
+        )?;
+        let expired: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM user_sessions WHERE expires_at <= ?1",
+            params![now],
+            |r| r.get(0),
+        )?;
+        Ok((active, expired))
+    }
+
+    pub fn purge_expired_sessions(&self, actor_id: i64) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        let now = Utc::now().to_rfc3339();
+        let removed = conn.execute(
+            "DELETE FROM user_sessions WHERE expires_at <= ?1",
+            params![now],
+        )?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "purge_sessions",
+            "system",
+            0,
+            &format!("{removed} expired"),
+        )?;
+        Ok(removed)
+    }
+}

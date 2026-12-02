@@ -1,0 +1,403 @@
+use neo_forum::{build_router, db::Db, AppState};
+use std::net::SocketAddr;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+
+struct HttpResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl HttpResponse {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn cookie(&self, name: &str) -> Option<String> {
+        let prefix = format!("{name}=");
+        for (k, v) in &self.headers {
+            if k.eq_ignore_ascii_case("set-cookie") {
+                if let Some(rest) = v.strip_prefix(&prefix) {
+                    let val = rest.split(';').next().unwrap_or("");
+                    if !val.is_empty() {
+                        return Some(val.to_string());
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+async fn send_http(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    cookie: Option<&str>,
+    extra_headers: &[(&str, &str)],
+    body: Option<&str>,
+) -> HttpResponse {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let body_bytes = body.unwrap_or("").as_bytes();
+    let mut req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nAccept-Encoding: identity\r\n"
+        );
+    if let Some(c) = cookie {
+        req.push_str(&format!("Cookie: {c}\r\n"));
+    }
+    for (k, v) in extra_headers {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    if body.is_some() {
+        req.push_str("Content-Type: application/x-www-form-urlencoded\r\n");
+        req.push_str(&format!("Content-Length: {}\r\n", body_bytes.len()));
+    }
+    req.push_str("\r\n");
+    stream.write_all(req.as_bytes()).await.unwrap();
+    if !body_bytes.is_empty() {
+        stream.write_all(body_bytes).await.unwrap();
+    }
+    let mut buf = Vec::new();
+    stream.read_to_end(&mut buf).await.unwrap();
+    let raw = String::from_utf8_lossy(&buf);
+    let (head, body_part) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+    let mut lines = head.lines();
+    let status_line = lines.next().unwrap_or("");
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(0);
+    let headers = lines
+        .filter_map(|line| {
+            let (k, v) = line.split_once(':')?;
+            Some((k.trim().to_string(), v.trim().to_string()))
+        })
+        .collect();
+    HttpResponse {
+        status,
+        headers,
+        body: body_part.to_string(),
+    }
+}
+
+fn extract_hidden_csrf(html: &str) -> String {
+    let needle = "name=\"csrf_token\" value=\"";
+    let start = html.find(needle).expect("csrf_token hidden input") + needle.len();
+    let rest = &html[start..];
+    let end = rest.find('"').expect("closing quote");
+    rest[..end].to_string()
+}
+
+#[tokio::test]
+async fn full_forum_http_lifecycle_works_end_to_end() {
+    let db = Db::open(":memory:").unwrap();
+    let app = build_router(AppState::new(db));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
+    });
+
+    // 1. Health check + security headers
+    let res = send_http(addr, "GET", "/healthz", None, &[], None).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.body, "ok");
+    assert_eq!(res.header("x-frame-options"), Some("DENY"));
+    assert_eq!(res.header("x-content-type-options"), Some("nosniff"));
+    assert!(res.header("content-security-policy").is_some());
+
+    // 2. Uninstalled forum redirects to /install
+    let res = send_http(addr, "GET", "/", None, &[], None).await;
+    assert_eq!(res.status, 303);
+    assert_eq!(res.header("location"), Some("/install"));
+
+    // 3. GET /install auto-detects Accept-Language and redirects to /install?lang=...
+    let tr_redir = send_http(
+        addr,
+        "GET",
+        "/install",
+        None,
+        &[("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.8")],
+        None,
+    )
+    .await;
+    assert_eq!(tr_redir.status, 303);
+    assert_eq!(tr_redir.header("location"), Some("/install?lang=tr"));
+
+    let en_redir = send_http(addr, "GET", "/install", None, &[], None).await;
+    assert_eq!(en_redir.status, 303);
+    assert_eq!(en_redir.header("location"), Some("/install?lang=en"));
+
+    // GET /install?lang=en issues pre-auth CSRF cookie
+    let res = send_http(addr, "GET", "/install?lang=en", None, &[], None).await;
+    assert_eq!(res.status, 200);
+    let auth_csrf = res.cookie("neoforum_auth_csrf").expect("auth csrf cookie");
+    assert_eq!(extract_hidden_csrf(&res.body), auth_csrf);
+
+    // 4. POST /install without CSRF is rejected with 403
+    let bad_install = send_http(
+            addr,
+            "POST",
+            "/install",
+            None,
+            &[],
+            Some("forum_name=TestForum&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=supersecret1234&password_confirm=supersecret1234&csrf_token=wrong"),
+        )
+        .await;
+    assert_eq!(bad_install.status, 403);
+
+    // 5. POST /install with valid CSRF creates admin and issues session cookie
+    let auth_cookie = format!("neoforum_auth_csrf={auth_csrf}");
+    let install_body = format!(
+            "forum_name=TestForum&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=supersecret1234&password_confirm=supersecret1234&csrf_token={auth_csrf}"
+        );
+    let ok_install = send_http(
+        addr,
+        "POST",
+        "/install",
+        Some(&auth_cookie),
+        &[],
+        Some(&install_body),
+    )
+    .await;
+    assert_eq!(ok_install.status, 303);
+    assert_eq!(ok_install.header("location"), Some("/admin"));
+    let session = ok_install
+        .cookie("neoforum_session")
+        .expect("session cookie");
+    let sess_cookie = format!("neoforum_session={session}");
+
+    // 6. GET /admin -> extract session CSRF token -> create category
+    let admin_page = send_http(addr, "GET", "/admin", Some(&sess_cookie), &[], None).await;
+    assert_eq!(admin_page.status, 200);
+    let csrf = extract_hidden_csrf(&admin_page.body);
+    let cat_body = format!("name=Rust&description=Rust+discussions&csrf_token={csrf}");
+    let cat_res = send_http(
+        addr,
+        "POST",
+        "/admin/categories",
+        Some(&sess_cookie),
+        &[],
+        Some(&cat_body),
+    )
+    .await;
+    assert_eq!(cat_res.status, 303);
+
+    // 7. Create thread, post reply, edit reply, bookmark, and report
+    let thread_body = format!(
+        "category_id=1&prefix=News&title=Hello+NeoForum&body=First+thread+body&csrf_token={csrf}"
+    );
+    let t_res = send_http(
+        addr,
+        "POST",
+        "/new",
+        Some(&sess_cookie),
+        &[],
+        Some(&thread_body),
+    )
+    .await;
+    assert_eq!(t_res.status, 303);
+    let thread_url = t_res.header("location").unwrap().to_string();
+    assert!(thread_url.starts_with("/threads/hello-neoforum.1/"));
+
+    let reply_body = format!("body=Second+post+reply&csrf_token={csrf}");
+    let r_res = send_http(
+        addr,
+        "POST",
+        "/threads/1/reply",
+        Some(&sess_cookie),
+        &[],
+        Some(&reply_body),
+    )
+    .await;
+    assert_eq!(r_res.status, 200);
+    assert!(r_res.body.contains("Second post reply"));
+
+    let edit_body = format!("body=Edited+reply+content&csrf_token={csrf}");
+    let e_res = send_http(
+        addr,
+        "POST",
+        "/posts/2/edit",
+        Some(&sess_cookie),
+        &[],
+        Some(&edit_body),
+    )
+    .await;
+    assert_eq!(e_res.status, 303);
+
+    let bm_res = send_http(
+        addr,
+        "POST",
+        "/posts/2/bookmark",
+        Some(&sess_cookie),
+        &[("X-CSRF-Token", &csrf)],
+        None,
+    )
+    .await;
+    assert_eq!(bm_res.status, 200);
+    assert!(bm_res.body.contains("is-bookmarked"));
+
+    let rep_res = send_http(
+        addr,
+        "POST",
+        "/posts/2/report",
+        Some(&sess_cookie),
+        &[("X-CSRF-Token", &csrf)],
+        None,
+    )
+    .await;
+    assert_eq!(rep_res.status, 200);
+
+    // 8. Lock thread -> replying must return 403 Forbidden
+    let lock_body = format!("csrf_token={csrf}");
+    let lock_res = send_http(
+        addr,
+        "POST",
+        "/threads/1/lock",
+        Some(&sess_cookie),
+        &[],
+        Some(&lock_body),
+    )
+    .await;
+    assert_eq!(lock_res.status, 303);
+
+    let blocked_reply = send_http(
+        addr,
+        "POST",
+        "/threads/1/reply",
+        Some(&sess_cookie),
+        &[],
+        Some(&reply_body),
+    )
+    .await;
+    assert_eq!(blocked_reply.status, 403);
+
+    // 9. Verify profile, bookmarks, and admin report queue + audit log render cleanly
+    let prof = send_http(addr, "GET", "/u/admin", Some(&sess_cookie), &[], None).await;
+    assert_eq!(prof.status, 200);
+    assert!(prof.body.contains("Hello NeoForum"));
+
+    let bms = send_http(addr, "GET", "/bookmarks", Some(&sess_cookie), &[], None).await;
+    assert_eq!(bms.status, 200);
+    assert!(bms.body.contains("Edited reply content"));
+
+    let admin_after = send_http(addr, "GET", "/admin", Some(&sess_cookie), &[], None).await;
+    assert_eq!(admin_after.status, 200);
+    assert!(admin_after.body.contains("Locked thread"));
+    assert!(admin_after.body.contains("Hello NeoForum"));
+
+    let admin_mod = send_http(
+        addr,
+        "GET",
+        "/admin/moderation",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(admin_mod.status, 200);
+    assert!(admin_mod.body.contains("Locked thread"));
+
+    let acct = send_http(addr, "GET", "/account", Some(&sess_cookie), &[], None).await;
+    assert_eq!(acct.status, 200);
+
+    // 10. Admin email console: save Postmark/Resend config, verify secret is never echoed in HTML, save custom HTML template
+    let mail_save = format!(
+            "site_base_url=https%3A%2F%2Fforum.example.com&provider=postmark&from_name=NeoForum&from_email=noreply%40example.com&reply_to=&smtp_host=&smtp_port=587&smtp_security=starttls&smtp_username=&smtp_password=&api_key=pm_super_secret_999&mailgun_domain=&mailgun_region=us&postmark_stream=outbound&require_email_verification_present=1&send_welcome_email_present=1&csrf_token={csrf}"
+        );
+    let ms_res = send_http(
+        addr,
+        "POST",
+        "/admin/email/settings",
+        Some(&sess_cookie),
+        &[],
+        Some(&mail_save),
+    )
+    .await;
+    assert_eq!(ms_res.status, 303);
+
+    let email_page = send_http(addr, "GET", "/admin/email", Some(&sess_cookie), &[], None).await;
+    assert_eq!(email_page.status, 200);
+    assert!(email_page.body.contains("Postmark"));
+    assert!(!email_page.body.contains("pm_super_secret_999"));
+
+    let tpl_body = format!(
+            "subject=Custom+Reset+Title&html_body=%3Ch1%3ECustom+HTML%3C%2Fh1%3E&text_body=&csrf_token={csrf}"
+        );
+    let tpl_res = send_http(
+        addr,
+        "POST",
+        "/admin/email/templates/password_reset",
+        Some(&sess_cookie),
+        &[],
+        Some(&tpl_body),
+    )
+    .await;
+    assert_eq!(tpl_res.status, 303);
+
+    // 11. Staff-only forum must be hidden (404) from guests and search, visible to admin
+    let staff_cat_body = format!(
+            "node_type=forum&name=Staff+Lounge&description=Internal+only&display_in_list_present=1&display_in_list=1&view_access=staff&post_access=staff&reply_access=staff&csrf_token={csrf}"
+        );
+    let sc_res = send_http(
+        addr,
+        "POST",
+        "/admin/categories",
+        Some(&sess_cookie),
+        &[],
+        Some(&staff_cat_body),
+    )
+    .await;
+    assert_eq!(sc_res.status, 303);
+
+    let guest_forums = send_http(addr, "GET", "/forums", None, &[], None).await;
+    assert_eq!(guest_forums.status, 200);
+    assert!(!guest_forums.body.contains("Staff Lounge"));
+
+    let guest_staff_direct =
+        send_http(addr, "GET", "/forums/staff-lounge.2/", None, &[], None).await;
+    assert_eq!(guest_staff_direct.status, 404);
+
+    let admin_forums = send_http(addr, "GET", "/forums", Some(&sess_cookie), &[], None).await;
+    assert_eq!(admin_forums.status, 200);
+    assert!(admin_forums.body.contains("Staff Lounge"));
+
+    // 12. Public forgot-password & invalid reset/verify token endpoints render cleanly
+    let fp = send_http(addr, "GET", "/forgot-password", None, &[], None).await;
+    assert_eq!(fp.status, 200);
+    assert!(fp.body.contains("Send reset link"));
+
+    let bad_reset = send_http(
+        addr,
+        "GET",
+        "/reset-password/invalidtokenvalue000000000000000000",
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(bad_reset.status, 200);
+    assert!(bad_reset.body.contains("invalid or has expired"));
+
+    let bad_verify = send_http(
+        addr,
+        "GET",
+        "/verify-email/invalidtokenvalue000000000000000000",
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(bad_verify.status, 200);
+    assert!(bad_verify.body.contains("invalid or has expired"));
+}

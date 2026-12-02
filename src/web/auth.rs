@@ -1,0 +1,537 @@
+use crate::{
+    mail::{render_template, resolve_public_base_url, send_email, TemplateVars},
+    security::{
+        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, pre_auth_csrf_token,
+        rate_limited_response, verify_pre_auth_csrf,
+    },
+    web::{context::*, forms::*, templates::*},
+};
+use axum::{
+    extract::{ConnectInfo, Path, Query, State},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Redirect, Response},
+    Form,
+};
+use std::{net::SocketAddr, time::Duration};
+
+const AUTH_RATE_LIMIT: usize = 10;
+const AUTH_RATE_WINDOW: Duration = Duration::from_secs(300);
+
+pub(crate) async fn admin_login_page(
+    State(state): State<AppState>,
+    Query(query): Query<AuthPageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    if !state.db.has_admin().unwrap_or(false) {
+        return Redirect::to("/install").into_response();
+    }
+    let (site_name, logo_url) = branded(&state);
+    let ui = ui_text(&state);
+    let notice_text = match query.notice.as_deref() {
+        Some("password_reset") => ui.reset_pw_notice_done.clone(),
+        Some("email_verified") => ui.account_notice_email_verified.clone(),
+        _ => String::new(),
+    };
+    let error_text = match query.err.as_deref() {
+        Some("invalid_token") => ui.reset_pw_err_invalid.clone(),
+        _ => String::new(),
+    };
+    let mail_enabled = state.db.mail_settings().is_enabled();
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(AdminAccessTemplate {
+        account_name: ui.sign_in.clone(),
+        ui,
+        mode: "login".into(),
+        site_name,
+        logo_url,
+        is_admin: false,
+        csrf_token: csrf_token.clone(),
+        active_tab: "admin".into(),
+        notice_text,
+        error_text,
+        mail_enabled,
+        stats: default_stats(&state.db),
+        render_us: 0,
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token)
+}
+
+pub(crate) async fn admin_login_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Form(form): Form<AdminLoginForm>,
+) -> Response {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "auth", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    if form.login.trim().len() > 254 || form.password.len() > 128 {
+        return (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response();
+    }
+    match state.db.login_user(&form.login, &form.password) {
+        Ok(Some(token)) => {
+            if let Some(old_token) = session_token(&headers) {
+                let _ = state.db.logout_user(&old_token);
+            }
+            let target = if state
+                .db
+                .session_context(&token)
+                .ok()
+                .flatten()
+                .is_some_and(|ctx| ctx.actor().can_admin())
+            {
+                "/admin"
+            } else {
+                "/"
+            };
+            let res = clear_pre_auth_csrf_cookie(Redirect::to(target).into_response());
+            session_cookie_response(res, &token)
+        }
+        Ok(None) => (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response(),
+        Err(err) => {
+            tracing::error!(?err, "failed to sign in user");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_sign_in,
+            )
+                .into_response()
+        }
+    }
+}
+
+pub(crate) async fn register_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if !state.db.registration_open() {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_registration_closed,
+        )
+            .into_response();
+    }
+    let (site_name, logo_url) = branded(&state);
+    let ui = ui_text(&state);
+    let mail_enabled = state.db.mail_settings().is_enabled();
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(AdminAccessTemplate {
+        account_name: ui.sign_in.clone(),
+        ui,
+        mode: "register".into(),
+        site_name,
+        logo_url,
+        is_admin: false,
+        csrf_token: csrf_token.clone(),
+        active_tab: "register".into(),
+        notice_text: String::new(),
+        error_text: String::new(),
+        mail_enabled,
+        stats: default_stats(&state.db),
+        render_us: 0,
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token)
+}
+
+pub(crate) async fn register_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Form(form): Form<RegisterForm>,
+) -> Response {
+    if !state.db.registration_open() {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_registration_closed,
+        )
+            .into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "auth", AUTH_RATE_LIMIT, AUTH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    let username = form.username.trim();
+    let email = form.email.trim();
+    if username.len() < 3
+        || username.len() > 32
+        || !username
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            ui_text(&state).error_username_invalid,
+        )
+            .into_response();
+    }
+    if !valid_email(email) {
+        return (StatusCode::BAD_REQUEST, ui_text(&state).error_email_invalid).into_response();
+    }
+    if form.password.len() < 12
+        || form.password.len() > 128
+        || form.password != form.password_confirm
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            ui_text(&state).error_password_invalid,
+        )
+            .into_response();
+    }
+    match state.db.register_user(username, email, &form.password) {
+        Ok(new_user_id) => {
+            if let Some(old_token) = session_token(&headers) {
+                let _ = state.db.logout_user(&old_token);
+            }
+            let mail_cfg = state.db.mail_settings();
+            if mail_cfg.is_enabled() {
+                let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+                let (forum_name, _) = branded(&state);
+                let db_clone = state.db.clone();
+                let uname = username.to_string();
+                let target_email = email.to_string();
+                let verify_tok = state
+                    .db
+                    .create_auth_token(new_user_id, "email_verify", 1440)
+                    .ok();
+                tokio::spawn(async move {
+                    if let Some(raw_tok) = verify_tok {
+                        let action_url = format!("{base_url}/verify-email/{raw_tok}");
+                        if let Ok(tpl) = db_clone.get_email_template("email_verification") {
+                            let rendered = render_template(
+                                &tpl,
+                                &TemplateVars {
+                                    forum_name: &forum_name,
+                                    site_url: &base_url,
+                                    username: &uname,
+                                    email: &target_email,
+                                    action_url: &action_url,
+                                    expires_minutes: 1440,
+                                },
+                            );
+                            match send_email(&mail_cfg, &target_email, &rendered).await {
+                                Ok(()) => db_clone.record_mail_log(
+                                    "email_verification",
+                                    &target_email,
+                                    &mail_cfg.provider,
+                                    "sent",
+                                    "",
+                                ),
+                                Err(err) => db_clone.record_mail_log(
+                                    "email_verification",
+                                    &target_email,
+                                    &mail_cfg.provider,
+                                    "failed",
+                                    &err,
+                                ),
+                            }
+                        }
+                    }
+                    if mail_cfg.send_welcome_email {
+                        if let Ok(tpl) = db_clone.get_email_template("welcome") {
+                            let rendered = render_template(
+                                &tpl,
+                                &TemplateVars {
+                                    forum_name: &forum_name,
+                                    site_url: &base_url,
+                                    username: &uname,
+                                    email: &target_email,
+                                    action_url: &base_url,
+                                    expires_minutes: 0,
+                                },
+                            );
+                            match send_email(&mail_cfg, &target_email, &rendered).await {
+                                Ok(()) => db_clone.record_mail_log(
+                                    "welcome",
+                                    &target_email,
+                                    &mail_cfg.provider,
+                                    "sent",
+                                    "",
+                                ),
+                                Err(err) => db_clone.record_mail_log(
+                                    "welcome",
+                                    &target_email,
+                                    &mail_cfg.provider,
+                                    "failed",
+                                    &err,
+                                ),
+                            }
+                        }
+                    }
+                });
+            }
+            match state.db.login_user(username, &form.password) {
+                Ok(Some(token)) => {
+                    let res = clear_pre_auth_csrf_cookie(Redirect::to("/").into_response());
+                    session_cookie_response(res, &token)
+                }
+                _ => clear_pre_auth_csrf_cookie(Redirect::to("/login").into_response()),
+            }
+        }
+        Err(rusqlite::Error::SqliteFailure(_, _)) => {
+            (StatusCode::CONFLICT, ui_text(&state).error_user_exists).into_response()
+        }
+        Err(err) => {
+            tracing::error!(?err, "failed to register user");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_register,
+            )
+                .into_response()
+        }
+    }
+}
+
+pub(crate) fn valid_email(email: &str) -> bool {
+    email.len() <= 254
+        && email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty() && domain.contains('.') && !email.chars().any(char::is_whitespace)
+        })
+}
+
+pub(crate) async fn logout(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<LogoutForm>,
+) -> Response {
+    if let Some(token) = session_token(&headers) {
+        if !state
+            .db
+            .validate_csrf(&token, &form.csrf_token)
+            .unwrap_or(false)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let _ = state.db.logout_user(&token);
+    }
+    clear_session_cookie(Redirect::to("/").into_response())
+}
+
+pub(crate) async fn forgot_password_page(
+    State(state): State<AppState>,
+    Query(query): Query<AuthPageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let (site_name, logo_url) = branded(&state);
+    let ui = ui_text(&state);
+    let mail_enabled = state.db.mail_settings().is_enabled();
+    let sent = query.notice.as_deref() == Some("sent");
+    let error_text = match query.err.as_deref() {
+        Some("email_invalid") => ui.error_email_invalid.clone(),
+        _ => String::new(),
+    };
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(ForgotPasswordTemplate {
+        account_name: ui.sign_in.clone(),
+        ui,
+        site_name,
+        logo_url,
+        is_admin: false,
+        csrf_token: csrf_token.clone(),
+        active_tab: "admin".into(),
+        mail_enabled,
+        sent,
+        error_text,
+        stats: default_stats(&state.db),
+        render_us: 0,
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token)
+}
+
+pub(crate) async fn forgot_password_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Form(form): Form<ForgotPasswordForm>,
+) -> Response {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "forgot_pw", 5, Duration::from_secs(900))
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    let email = form.email.trim();
+    if !valid_email(email) {
+        return Redirect::to("/forgot-password?err=email_invalid").into_response();
+    }
+    let mail_cfg = state.db.mail_settings();
+    if !mail_cfg.is_enabled() {
+        return Redirect::to("/forgot-password").into_response();
+    }
+    // Always return the exact same confirmation to prevent account enumeration
+    if let Ok(Some((user_id, username, target_email, is_banned))) =
+        state.db.find_user_for_password_reset(email)
+    {
+        if !is_banned {
+            if let Ok(raw_tok) = state.db.create_auth_token(user_id, "password_reset", 30) {
+                let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+                let action_url = format!("{base_url}/reset-password/{raw_tok}");
+                let (forum_name, _) = branded(&state);
+                let db_clone = state.db.clone();
+                tokio::spawn(async move {
+                    if let Ok(tpl) = db_clone.get_email_template("password_reset") {
+                        let rendered = render_template(
+                            &tpl,
+                            &TemplateVars {
+                                forum_name: &forum_name,
+                                site_url: &base_url,
+                                username: &username,
+                                email: &target_email,
+                                action_url: &action_url,
+                                expires_minutes: 30,
+                            },
+                        );
+                        match send_email(&mail_cfg, &target_email, &rendered).await {
+                            Ok(()) => db_clone.record_mail_log(
+                                "password_reset",
+                                &target_email,
+                                &mail_cfg.provider,
+                                "sent",
+                                "",
+                            ),
+                            Err(err) => db_clone.record_mail_log(
+                                "password_reset",
+                                &target_email,
+                                &mail_cfg.provider,
+                                "failed",
+                                &err,
+                            ),
+                        }
+                    }
+                });
+            }
+        }
+    }
+    Redirect::to("/forgot-password?notice=sent").into_response()
+}
+
+pub(crate) async fn reset_password_page(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    Query(query): Query<AuthPageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let (site_name, logo_url) = branded(&state);
+    let ui = ui_text(&state);
+    let peek = state
+        .db
+        .peek_valid_auth_token(&token, "password_reset")
+        .ok()
+        .flatten();
+    let (token_valid, target_username) = match peek {
+        Some((_, uname, _)) => (true, uname),
+        None => (false, String::new()),
+    };
+    let error_text = match query.err.as_deref() {
+        Some("password_invalid") => ui.error_password_invalid.clone(),
+        _ => String::new(),
+    };
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(ResetPasswordTemplate {
+        account_name: ui.sign_in.clone(),
+        ui,
+        site_name,
+        logo_url,
+        is_admin: false,
+        csrf_token: csrf_token.clone(),
+        active_tab: "admin".into(),
+        token,
+        token_valid,
+        target_username,
+        error_text,
+        stats: default_stats(&state.db),
+        render_us: 0,
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token)
+}
+
+pub(crate) async fn reset_password_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+    Form(form): Form<ResetPasswordForm>,
+) -> Response {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "reset_pw", 10, Duration::from_secs(900))
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    if form.new_password.len() < 12
+        || form.new_password.len() > 128
+        || form.new_password != form.confirm_password
+    {
+        return Redirect::to(&format!("/reset-password/{token}?err=password_invalid"))
+            .into_response();
+    }
+    match state
+        .db
+        .consume_password_reset_token(&token, &form.new_password)
+    {
+        Ok(Some(_)) => {
+            clear_pre_auth_csrf_cookie(Redirect::to("/login?notice=password_reset").into_response())
+        }
+        Ok(None) => Redirect::to("/login?err=invalid_token").into_response(),
+        Err(err) => db_error_response(&state, err, "consume_password_reset_token"),
+    }
+}
+
+pub(crate) async fn verify_email_page(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let chrome = load_page_chrome(&state, &headers);
+    let (verified, verified_username) = match state.db.consume_email_verification_token(&token) {
+        Ok(Some(uname)) => (true, uname),
+        Ok(None) => (false, String::new()),
+        Err(err) => return db_error_response(&state, err, "consume_email_verification_token"),
+    };
+    render_html(VerifyEmailTemplate {
+        ui: chrome.ui,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        csrf_token: chrome.session.csrf_token,
+        active_tab: "account".into(),
+        verified,
+        verified_username,
+        stats: default_stats(&state.db),
+        render_us: 0,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_email;
+
+    #[test]
+    fn validates_basic_emails() {
+        assert!(valid_email("admin@example.com"));
+        assert!(!valid_email("not-an-email"));
+        assert!(!valid_email("user@localhost"));
+        assert!(!valid_email("bad email@example.com"));
+    }
+}

@@ -17,7 +17,7 @@ use std::time::Instant;
 const SESSION_COOKIE: &str = "neoforum_session";
 
 #[derive(Clone)]
-pub(crate) struct AppState {
+pub struct AppState {
     pub(crate) db: Db,
     pub(crate) rate_limiter: RateLimiter,
     pub(crate) db_path: String,
@@ -25,12 +25,11 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
-    #[cfg(test)]
-    pub(crate) fn new(db: Db) -> Self {
+    pub fn new(db: Db) -> Self {
         Self::with_config(db, ":memory:".into(), "127.0.0.1:8080".into())
     }
 
-    pub(crate) fn with_config(db: Db, db_path: String, bind_addr: String) -> Self {
+    pub fn with_config(db: Db, db_path: String, bind_addr: String) -> Self {
         Self {
             db,
             rate_limiter: RateLimiter::new(),

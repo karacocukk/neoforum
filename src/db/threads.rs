@@ -1,0 +1,883 @@
+use super::{db_language, parse_age_hours, record_audit_log, Db};
+use chrono::Utc;
+use rusqlite::{params, Connection, Result};
+use std::collections::HashSet;
+
+use crate::i18n::{
+    format_exact_date, format_joined_date, format_reaction_count, format_relative_time, UiText,
+};
+use crate::markdown::{plain_snippet, render_safe_markdown, slugify};
+use crate::models::{
+    BookmarkItem, EditablePost, ForumStats, PostView, ReactionCount, SearchHit, ThreadDetail,
+    ThreadPreview, ThreadSummary,
+};
+use crate::permissions::Actor;
+
+impl Db {
+    pub fn get_stats(&self) -> Result<ForumStats> {
+        let conn = self.conn.lock().unwrap();
+        let total_threads: i64 =
+            conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
+        let total_posts: i64 = conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))?;
+        let total_users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
+        let unanswered_threads: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE reply_count = 0",
+            [],
+            |r| r.get(0),
+        )?;
+        let site_tagline: String = conn
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'forum_tagline'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        let announcement_text: String = conn
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'announcement_text'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        let announcement_style: String = conn
+            .query_row(
+                "SELECT value FROM forum_settings WHERE key = 'announcement_style'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| "info".into());
+        Ok(ForumStats {
+            total_threads,
+            total_posts,
+            total_users,
+            unanswered_threads,
+            site_tagline,
+            announcement_text,
+            announcement_style,
+        })
+    }
+
+    pub fn get_thread_canonical(&self, thread_id: i64) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let res = conn.query_row(
+            "SELECT id, slug FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        match res {
+            Ok(pair) => Ok(Some(pair)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn fetch_all_thread_summaries(
+        &self,
+        category_slug: Option<&str>,
+    ) -> Result<Vec<ThreadSummary>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let sql = "
+            SELECT
+                t.id, t.title, t.slug, t.prefix, t.prefix_color,
+                c.id, c.name, c.slug, c.icon, c.accent_color,
+                u.username, u.initials, u.avatar_color,
+                lp.username, lp.initials, lp.avatar_color,
+                t.reply_count, t.view_count, t.reaction_count,
+                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
+            FROM threads t
+            JOIN categories c ON t.category_id = c.id
+            JOIN users u ON t.author_id = u.id
+            JOIN users lp ON t.last_poster_id = lp.id
+            WHERE (?1 IS NULL OR c.slug = ?1)
+            ORDER BY t.is_pinned DESC, t.last_post_at DESC
+        ";
+        let mut stmt = conn.prepare(sql)?;
+        let now = Utc::now();
+
+        let rows = stmt.query_map(params![category_slug], |row| {
+            let created_raw: String = row.get(19)?;
+            let last_raw: String = row.get(20)?;
+            let reply_count: i64 = row.get(16)?;
+            let view_count: i64 = row.get(17)?;
+            let reaction_count: i64 = row.get(18)?;
+            let is_pinned = row.get::<_, i64>(21)? == 1;
+            let is_locked = row.get::<_, i64>(22)? == 1;
+            let is_wiki = row.get::<_, i64>(23)? == 1;
+
+            let age_hours = parse_age_hours(&created_raw, now);
+            let score =
+                (reply_count as f64 * 2.5 + reaction_count as f64 * 1.8 + view_count as f64 * 0.04)
+                    / (age_hours + 2.0).powf(1.45);
+
+            Ok(ThreadSummary {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                slug: row.get(2)?,
+                prefix: row.get(3)?,
+                prefix_color: row.get(4)?,
+                category_id: row.get(5)?,
+                category_name: row.get(6)?,
+                category_slug: row.get(7)?,
+                category_icon: row.get(8)?,
+                category_color: row.get(9)?,
+                author_name: row.get(10)?,
+                author_initials: row.get(11)?,
+                author_color: row.get(12)?,
+                last_poster_name: row.get(13)?,
+                last_poster_initials: row.get(14)?,
+                last_poster_color: row.get(15)?,
+                reply_count,
+                view_count,
+                reaction_count,
+                created_ago: format_relative_time(&created_raw, &language),
+                last_post_ago: format_relative_time(&last_raw, &language),
+                is_pinned,
+                is_locked,
+                is_wiki,
+                needs_reply_slot: false,
+                trending_rank: None,
+                trending_score: score,
+            })
+        })?;
+
+        rows.collect()
+    }
+
+    pub fn list_trending_for(
+        &self,
+        category_slug: Option<&str>,
+        actor: Actor,
+    ) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        let all = self
+            .fetch_all_thread_summaries(category_slug)?
+            .into_iter()
+            .filter(|t| visible.contains(&t.category_id))
+            .collect::<Vec<_>>();
+        Ok(rank_trending_threads(all))
+    }
+
+    pub fn list_new_posts(&self) -> Result<Vec<ThreadSummary>> {
+        self.fetch_all_thread_summaries(None)
+    }
+
+    pub fn list_new_posts_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(self
+            .fetch_all_thread_summaries(None)?
+            .into_iter()
+            .filter(|t| visible.contains(&t.category_id))
+            .collect())
+    }
+
+    pub fn list_unanswered_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(self
+            .fetch_all_thread_summaries(None)?
+            .into_iter()
+            .filter(|t| t.reply_count == 0 && visible.contains(&t.category_id))
+            .map(|mut t| {
+                t.needs_reply_slot = true;
+                t
+            })
+            .collect())
+    }
+
+    pub fn list_wikiposts_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(self
+            .fetch_all_thread_summaries(None)?
+            .into_iter()
+            .filter(|t| t.is_wiki && visible.contains(&t.category_id))
+            .collect())
+    }
+
+    pub fn get_thread_and_posts(
+        &self,
+        thread_id: i64,
+        sort_by_reactions: bool,
+    ) -> Result<Option<(ThreadDetail, Vec<PostView>)>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let _ = conn.execute(
+            "UPDATE threads SET view_count = view_count + 1 WHERE id = ?1",
+            params![thread_id],
+        );
+
+        let mut t_stmt = conn.prepare(
+            "
+            SELECT
+                t.id, t.title, t.slug, t.prefix, t.prefix_color,
+                c.id, c.name, c.slug, u.username, t.author_id,
+                t.view_count, t.reply_count, t.is_pinned, t.is_locked, t.is_wiki, t.created_at
+            FROM threads t
+            JOIN categories c ON t.category_id = c.id
+            JOIN users u ON t.author_id = u.id
+            WHERE t.id = ?1
+            ",
+        )?;
+
+        let mut rows = t_stmt.query(params![thread_id])?;
+        let Some(row) = rows.next()? else {
+            return Ok(None);
+        };
+
+        let op_user_id: i64 = row.get(9)?;
+        let created_raw: String = row.get(15)?;
+        let mut thread = ThreadDetail {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            slug: row.get(2)?,
+            prefix: row.get(3)?,
+            prefix_color: row.get(4)?,
+            category_id: row.get(5)?,
+            category_name: row.get(6)?,
+            category_slug: row.get(7)?,
+            author_name: row.get(8)?,
+            view_count: row.get(10)?,
+            reply_count: row.get(11)?,
+            is_pinned: row.get::<_, i64>(12)? == 1,
+            is_locked: row.get::<_, i64>(13)? == 1,
+            is_wiki: row.get::<_, i64>(14)? == 1,
+            created_display: format_relative_time(&created_raw, &language),
+            last_post_id: 0,
+        };
+        drop(rows);
+        drop(t_stmt);
+
+        let mut p_stmt = conn.prepare(
+            "
+            SELECT
+                p.id, p.thread_id, p.post_number, p.author_id,
+                u.username, u.initials, u.avatar_color, u.role_label, u.signature, u.created_at, u.post_count,
+                p.body_md, p.body_html, p.created_at, p.edited_at
+            FROM posts p
+            JOIN users u ON p.author_id = u.id
+            WHERE p.thread_id = ?1
+            ORDER BY p.post_number ASC
+            ",
+        )?;
+
+        struct RawPostRow {
+            id: i64,
+            thread_id: i64,
+            post_number: i64,
+            author_id: i64,
+            username: String,
+            initials: String,
+            avatar_color: String,
+            role_label: String,
+            signature: Option<String>,
+            joined_at: String,
+            post_count: i64,
+            body_md: String,
+            body_html: String,
+            created_at: String,
+            edited_at: Option<String>,
+        }
+
+        let raw_posts: Vec<RawPostRow> = p_stmt
+            .query_map(params![thread_id], |r| {
+                Ok(RawPostRow {
+                    id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    post_number: r.get(2)?,
+                    author_id: r.get(3)?,
+                    username: r.get(4)?,
+                    initials: r.get(5)?,
+                    avatar_color: r.get(6)?,
+                    role_label: r.get(7)?,
+                    signature: r.get(8)?,
+                    joined_at: r.get(9)?,
+                    post_count: r.get(10)?,
+                    body_md: r.get(11)?,
+                    body_html: r.get(12)?,
+                    created_at: r.get(13)?,
+                    edited_at: r.get(14)?,
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+
+        let mut posts = Vec::with_capacity(raw_posts.len());
+        for RawPostRow {
+            id: pid,
+            thread_id: tid,
+            post_number: pnum,
+            author_id: uid,
+            username: uname,
+            initials: init,
+            avatar_color: color,
+            role_label: role,
+            signature: sig,
+            joined_at: u_joined,
+            post_count: uposts,
+            body_md,
+            body_html,
+            created_at,
+            edited_at,
+        } in raw_posts
+        {
+            let reactions = load_post_reactions(&conn, pid)?;
+            let total_reactions: i64 = reactions.iter().map(|r| r.count).sum();
+            let is_recent = parse_age_hours(&created_at, Utc::now()) <= 3.0;
+            thread.last_post_id = pid;
+            posts.push(PostView {
+                id: pid,
+                thread_id: tid,
+                post_number: pnum,
+                author_id: uid,
+                author_name: uname,
+                author_initials: init,
+                author_color: color,
+                author_role: role,
+                author_signature: sig,
+                author_joined: format_joined_date(&u_joined, &language),
+                author_posts: uposts,
+                is_op: uid == op_user_id,
+                body_html,
+                quote_text: plain_snippet(&body_md, 180),
+                created_ago: format_relative_time(&created_at, &language),
+                created_exact: format_exact_date(&created_at, &language),
+                edited_ago: edited_at
+                    .as_deref()
+                    .map(|ts| format_relative_time(ts, &language)),
+                is_recent,
+                is_bookmarked: false,
+                can_edit: false,
+                total_reactions,
+                reaction_summary: format_reaction_count(total_reactions, &language),
+                reactions,
+            });
+        }
+
+        if sort_by_reactions && posts.len() > 1 {
+            // Keep OP (#1) first, sort remaining replies by total reaction score descending
+            let op = posts.remove(0);
+            posts.sort_by(|a, b| {
+                b.total_reactions
+                    .cmp(&a.total_reactions)
+                    .then_with(|| a.post_number.cmp(&b.post_number))
+            });
+            posts.insert(0, op);
+        }
+
+        Ok(Some((thread, posts)))
+    }
+
+    pub fn get_thread_preview(&self, thread_id: i64) -> Result<Option<ThreadPreview>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "
+            SELECT t.id, t.title, u.username, c.name, p.body_md, t.reply_count, t.view_count
+            FROM threads t
+            JOIN users u ON t.author_id = u.id
+            JOIN categories c ON t.category_id = c.id
+            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1
+            WHERE t.id = ?1
+            ",
+        )?;
+        let mut rows = stmt.query(params![thread_id])?;
+        let Some(row) = rows.next()? else {
+            return Ok(None);
+        };
+        let md: String = row.get(4)?;
+        Ok(Some(ThreadPreview {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            author_name: row.get(2)?,
+            category_name: row.get(3)?,
+            snippet: plain_snippet(&md, 220),
+            reply_count: row.get(5)?,
+            view_count: row.get(6)?,
+        }))
+    }
+
+    pub fn react_to_post(&self, post_id: i64, kind: &str) -> Result<Vec<ReactionCount>> {
+        let allowed = match kind {
+            "like" | "love" | "insight" => kind,
+            _ => "like",
+        };
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO post_reactions (post_id, kind, count) VALUES (?1, ?2, 1)
+             ON CONFLICT(post_id, kind) DO UPDATE SET count = count + 1",
+            params![post_id, allowed],
+        )?;
+        let thread_id: i64 = conn.query_row(
+            "SELECT thread_id FROM posts WHERE id = ?1",
+            params![post_id],
+            |r| r.get(0),
+        )?;
+        conn.execute(
+            "UPDATE threads SET reaction_count = reaction_count + 1 WHERE id = ?1",
+            params![thread_id],
+        )?;
+        load_post_reactions(&conn, post_id)
+    }
+
+    pub fn add_reply(&self, thread_id: i64, user_id: i64, body_md: &str) -> Result<PostView> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let op_user_id: i64 = conn.query_row(
+            "SELECT author_id FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| r.get(0),
+        )?;
+        let next_num: i64 = conn.query_row(
+            "SELECT COALESCE(MAX(post_number), 0) + 1 FROM posts WHERE thread_id = ?1",
+            params![thread_id],
+            |r| r.get(0),
+        )?;
+        let now = Utc::now().to_rfc3339();
+        let body_html = render_safe_markdown(body_md);
+
+        conn.execute(
+            "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![thread_id, user_id, next_num, body_md, body_html, now],
+        )?;
+        let post_id = conn.last_insert_rowid();
+
+        conn.execute(
+            "UPDATE threads
+             SET reply_count = reply_count + 1, last_post_at = ?1, last_poster_id = ?2
+             WHERE id = ?3",
+            params![now, user_id, thread_id],
+        )?;
+        conn.execute(
+            "UPDATE users SET post_count = post_count + 1 WHERE id = ?1",
+            params![user_id],
+        )?;
+
+        let title: String = conn.query_row(
+            "SELECT title FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| r.get(0),
+        )?;
+        conn.execute(
+            "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+            params![thread_id, title, body_md],
+        )?;
+
+        let (uname, init, color, role, sig, u_joined, uposts): (
+            String,
+            String,
+            String,
+            String,
+            Option<String>,
+            String,
+            i64,
+        ) = conn.query_row(
+            "SELECT username, initials, avatar_color, role_label, signature, created_at, post_count FROM users WHERE id = ?1",
+            params![user_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+        )?;
+
+        let reactions = load_post_reactions(&conn, post_id)?;
+        Ok(PostView {
+            id: post_id,
+            thread_id,
+            post_number: next_num,
+            author_id: user_id,
+            author_name: uname,
+            author_initials: init,
+            author_color: color,
+            author_role: role,
+            author_signature: sig,
+            author_joined: format_joined_date(&u_joined, &language),
+            author_posts: uposts,
+            is_op: user_id == op_user_id,
+            body_html,
+            quote_text: plain_snippet(body_md, 180),
+            created_ago: format_relative_time(&now, &language),
+            created_exact: format_exact_date(&now, &language),
+            edited_ago: None,
+            is_recent: true,
+            is_bookmarked: false,
+            can_edit: true,
+            total_reactions: 0,
+            reaction_summary: String::new(),
+            reactions,
+        })
+    }
+
+    pub fn create_thread(
+        &self,
+        category_id: i64,
+        author_id: i64,
+        title: &str,
+        prefix: Option<&str>,
+        body_md: &str,
+        is_wiki: bool,
+    ) -> Result<(i64, String)> {
+        let conn = self.conn.lock().unwrap();
+        let slug = slugify(title);
+        let now = Utc::now().to_rfc3339();
+        let clean_prefix = prefix.map(|s| s.trim()).filter(|s| !s.is_empty());
+        let prefix_color = "#1d5fa7";
+
+        conn.execute(
+            "INSERT INTO threads (
+                category_id, author_id, title, slug, prefix, prefix_color,
+                view_count, reply_count, reaction_count, is_pinned, is_wiki,
+                created_at, last_post_at, last_poster_id
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 0, 0, 0, ?7, ?8, ?8, ?2)",
+            params![
+                category_id,
+                author_id,
+                title.trim(),
+                slug,
+                clean_prefix,
+                prefix_color,
+                if is_wiki { 1 } else { 0 },
+                now
+            ],
+        )?;
+        let thread_id = conn.last_insert_rowid();
+        let body_html = render_safe_markdown(body_md);
+
+        conn.execute(
+            "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at)
+             VALUES (?1, ?2, 1, ?3, ?4, ?5)",
+            params![thread_id, author_id, body_md, body_html, now],
+        )?;
+        conn.execute(
+            "UPDATE users SET post_count = post_count + 1 WHERE id = ?1",
+            params![author_id],
+        )?;
+        conn.execute(
+            "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+            params![thread_id, title.trim(), body_md],
+        )?;
+
+        Ok((thread_id, slug))
+    }
+
+    pub fn search_fts_for(&self, query: &str, actor: Actor) -> Result<Vec<SearchHit>> {
+        let cleaned: Vec<String> = query
+            .split_whitespace()
+            .map(|tok| {
+                tok.chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .collect::<String>()
+            })
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("{}*", s))
+            .collect();
+
+        if cleaned.is_empty() {
+            return Ok(Vec::new());
+        }
+        let visible = self.visible_category_ids_for(actor)?;
+        let fts_query = cleaned.join(" ");
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "
+            SELECT DISTINCT t.id, t.title, t.slug, c.name, p.body_md, t.reply_count, c.id
+            FROM threads_fts f
+            JOIN threads t ON t.id = f.thread_id
+            JOIN categories c ON c.id = t.category_id
+            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1
+            WHERE threads_fts MATCH ?1
+            ORDER BY bm25(threads_fts)
+            LIMIT 24
+            ",
+        )?;
+
+        let rows = stmt.query_map(params![fts_query], |r| {
+            let md: String = r.get(4)?;
+            let cat_id: i64 = r.get(6)?;
+            Ok((
+                cat_id,
+                SearchHit {
+                    thread_id: r.get(0)?,
+                    title: r.get(1)?,
+                    slug: r.get(2)?,
+                    category_name: r.get(3)?,
+                    snippet: plain_snippet(&md, 115),
+                    reply_count: r.get(5)?,
+                },
+            ))
+        })?;
+
+        let mut out = Vec::new();
+        for row in rows {
+            let (cat_id, hit) = row?;
+            if visible.contains(&cat_id) {
+                out.push(hit);
+                if out.len() >= 8 {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn is_thread_locked(&self, thread_id: i64) -> Result<Option<bool>> {
+        let conn = self.conn.lock().unwrap();
+        let res: rusqlite::Result<i64> = conn.query_row(
+            "SELECT is_locked FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| r.get(0),
+        );
+        match res {
+            Ok(v) => Ok(Some(v == 1)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn get_post_location(
+        &self,
+        post_id: i64,
+        per_page: usize,
+    ) -> Result<Option<(i64, String, usize)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, i64)> = conn.query_row(
+            "SELECT p.thread_id, t.slug, p.post_number
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1",
+            params![post_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (thread_id, slug, post_number) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let rank: usize = conn.query_row(
+            "SELECT COUNT(*) FROM posts WHERE thread_id = ?1 AND post_number <= ?2",
+            params![thread_id, post_number],
+            |r| r.get::<_, i64>(0).map(|v| v.max(1) as usize),
+        )?;
+        let page = ((rank - 1) / per_page.max(1)) + 1;
+        Ok(Some((thread_id, slug, page)))
+    }
+
+    pub fn toggle_bookmark(&self, user_id: i64, post_id: i64) -> Result<Option<bool>> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts WHERE id = ?1",
+            params![post_id],
+            |r| r.get(0),
+        )?;
+        if exists == 0 {
+            return Ok(None);
+        }
+        let removed = conn.execute(
+            "DELETE FROM post_bookmarks WHERE user_id = ?1 AND post_id = ?2",
+            params![user_id, post_id],
+        )?;
+        if removed > 0 {
+            return Ok(Some(false));
+        }
+        conn.execute(
+            "INSERT INTO post_bookmarks (user_id, post_id, created_at) VALUES (?1, ?2, ?3)",
+            params![user_id, post_id, Utc::now().to_rfc3339()],
+        )?;
+        Ok(Some(true))
+    }
+
+    pub fn list_user_bookmarked_post_ids(
+        &self,
+        user_id: i64,
+        thread_id: i64,
+    ) -> Result<HashSet<i64>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT b.post_id
+             FROM post_bookmarks b
+             JOIN posts p ON p.id = b.post_id
+             WHERE b.user_id = ?1 AND p.thread_id = ?2",
+        )?;
+        let ids: Vec<i64> = stmt
+            .query_map(params![user_id, thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        Ok(ids.into_iter().collect())
+    }
+
+    pub fn list_user_bookmarks(&self, user_id: i64) -> Result<Vec<BookmarkItem>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT b.post_id, p.thread_id, t.title, u.username, p.body_md, b.created_at
+             FROM post_bookmarks b
+             JOIN posts p ON p.id = b.post_id
+             JOIN threads t ON t.id = p.thread_id
+             JOIN users u ON u.id = p.author_id
+             WHERE b.user_id = ?1
+             ORDER BY b.created_at DESC
+             LIMIT 100",
+        )?;
+        let rows = stmt.query_map(params![user_id], |r| {
+            let md: String = r.get(4)?;
+            let saved_raw: String = r.get(5)?;
+            Ok(BookmarkItem {
+                post_id: r.get(0)?,
+                thread_id: r.get(1)?,
+                thread_title: r.get(2)?,
+                author_name: r.get(3)?,
+                snippet: plain_snippet(&md, 140),
+                saved_ago: format_relative_time(&saved_raw, &language),
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn get_post_for_edit(&self, post_id: i64) -> Result<Option<EditablePost>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<EditablePost> = conn.query_row(
+            "SELECT p.id, p.thread_id, t.title, t.slug, t.is_locked, p.author_id, p.body_md
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1",
+            params![post_id],
+            |r| {
+                Ok(EditablePost {
+                    post_id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    thread_title: r.get(2)?,
+                    thread_slug: r.get(3)?,
+                    thread_locked: r.get::<_, i64>(4)? == 1,
+                    author_id: r.get(5)?,
+                    body_md: r.get(6)?,
+                })
+            },
+        );
+        match row {
+            Ok(v) => Ok(Some(v)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn update_post_body(
+        &self,
+        post_id: i64,
+        actor_id: i64,
+        new_body_md: &str,
+        is_mod_edit: bool,
+    ) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, String)> = conn.query_row(
+            "SELECT p.thread_id, t.slug, t.title
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1",
+            params![post_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (thread_id, slug, title) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let body_html = render_safe_markdown(new_body_md);
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE posts SET body_md = ?1, body_html = ?2, edited_at = ?3 WHERE id = ?4",
+            params![new_body_md, body_html, now, post_id],
+        )?;
+        // Refresh FTS rows for this thread so search reflects the edited text
+        conn.execute(
+            "DELETE FROM threads_fts WHERE thread_id = ?1",
+            params![thread_id],
+        )?;
+        let mut p_stmt = conn.prepare("SELECT body_md FROM posts WHERE thread_id = ?1")?;
+        let bodies: Vec<String> = p_stmt
+            .query_map(params![thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        drop(p_stmt);
+        for b in bodies {
+            conn.execute(
+                "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+                params![thread_id, title, b],
+            )?;
+        }
+        if is_mod_edit {
+            record_audit_log(
+                &conn,
+                actor_id,
+                "edit_post",
+                "post",
+                post_id,
+                &format!("thread #{thread_id}"),
+            )?;
+        }
+        Ok(Some((thread_id, slug)))
+    }
+}
+
+fn rank_trending_threads(all: Vec<ThreadSummary>) -> Vec<ThreadSummary> {
+    let mut pinned = Vec::new();
+    let mut active = Vec::new();
+    let mut unanswered = Vec::new();
+
+    for t in all {
+        if t.is_pinned {
+            pinned.push(t);
+        } else if t.reply_count == 0 {
+            unanswered.push(t);
+        } else {
+            active.push(t);
+        }
+    }
+
+    active.sort_by(|a, b| {
+        b.trending_score
+            .partial_cmp(&a.trending_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    for (i, t) in active.iter_mut().enumerate() {
+        t.trending_rank = Some(i + 1);
+    }
+
+    let mut feed = Vec::new();
+    feed.extend(pinned);
+
+    let mut u_iter = unanswered.into_iter();
+    let mut inserted_active = 0usize;
+
+    for t in active {
+        feed.push(t);
+        inserted_active += 1;
+        if inserted_active == 3 || inserted_active == 7 {
+            if let Some(mut u) = u_iter.next() {
+                u.needs_reply_slot = true;
+                feed.push(u);
+            }
+        }
+    }
+    for mut u in u_iter {
+        u.needs_reply_slot = true;
+        feed.push(u);
+    }
+
+    feed
+}
+
+fn load_post_reactions(conn: &Connection, post_id: i64) -> Result<Vec<ReactionCount>> {
+    let ui = UiText::new(&db_language(conn));
+    let defs = [
+        ("like", "👍", ui.reaction_like),
+        ("love", "❤️", ui.reaction_love),
+        ("insight", "💡", ui.reaction_helpful),
+    ];
+    let mut out = Vec::with_capacity(defs.len());
+    for (kind, emoji, label) in defs {
+        let count: i64 = conn
+            .query_row(
+                "SELECT count FROM post_reactions WHERE post_id = ?1 AND kind = ?2",
+                params![post_id, kind],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        out.push(ReactionCount {
+            kind: kind.to_string(),
+            emoji: emoji.to_string(),
+            label: label.to_string(),
+            count,
+        });
+    }
+    Ok(out)
+}

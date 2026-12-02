@@ -1,0 +1,160 @@
+/* Shared form helpers, upload picker, and password widgets */
+.admin-panel-heading p, .field-help { margin: 0; color: var(--text-secondary); font-size: .86rem; }
+.field-optional { color: var(--text-muted); font-size: .8rem; font-weight: 400; }
+.admin-empty-note { color: var(--text-secondary); font-size: .85rem; }
+
+.logo-picker-box {
+  display: grid;
+  gap: 8px;
+}
+
+.logo-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.logo-thumb-preview {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  padding: 2px;
+}
+
+.installer-fieldset .logo-upload-btn,
+.logo-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid var(--border-btn);
+  background: var(--bg-zebra);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+  margin: 0;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.installer-fieldset .logo-upload-btn span,
+.logo-upload-btn span {
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: 0;
+}
+
+.installer-fieldset .logo-upload-btn:hover,
+.logo-upload-btn:hover {
+  border-color: var(--steel);
+  background: var(--bg-hover);
+  color: var(--link);
+}
+
+.logo-filename {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* ---------- Password Visibility Toggle & Strength Meter ---------- */
+
+.password-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-field-wrap input {
+  padding-right: 40px !important;
+}
+
+.pw-toggle-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pw-toggle-btn:hover {
+  color: var(--text);
+  background: var(--bg-zebra);
+}
+
+.pw-toggle-btn .pw-eye-closed {
+  display: none;
+}
+
+.pw-toggle-btn.is-visible .pw-eye-open {
+  display: none;
+}
+
+.pw-toggle-btn.is-visible .pw-eye-closed {
+  display: block;
+}
+
+.pw-strength {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 16px;
+}
+
+.pw-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  flex: 1;
+}
+
+.pw-strength-bars span {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--border);
+  transition: background 0.16s ease;
+}
+
+.pw-strength[data-level="1"] .pw-strength-bars span:nth-child(-n+1) { background: #d92d20; }
+.pw-strength[data-level="2"] .pw-strength-bars span:nth-child(-n+2) { background: #dc6803; }
+.pw-strength[data-level="3"] .pw-strength-bars span:nth-child(-n+3) { background: #3f79c7; }
+.pw-strength[data-level="4"] .pw-strength-bars span:nth-child(-n+4) { background: #16a34a; }
+
+.pw-strength-label {
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  min-width: 44px;
+  text-align: right;
+}
+
+.pw-strength[data-level="1"] .pw-strength-label { color: #d92d20; }
+.pw-strength[data-level="2"] .pw-strength-label { color: #dc6803; }
+.pw-strength[data-level="3"] .pw-strength-label { color: #3f79c7; }
+.pw-strength[data-level="4"] .pw-strength-label { color: #16a34a; }
+
+.pw-match-label {
+  min-height: 16px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pw-match-label[data-state="ok"] { color: #16a34a; }
+.pw-match-label[data-state="no"] { color: #d92d20; }

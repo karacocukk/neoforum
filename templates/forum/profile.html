@@ -1,0 +1,141 @@
+{% extends "forum/layout.html" %}
+
+{% block title %}{{ profile.username }} | {{ site_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ profile.username }}</span>
+</nav>
+
+<section class="mr-board profile-hub-hero">
+  <div class="profile-hero-top">
+    {% if profile.avatar_url != "" %}
+    <img class="profile-avatar profile-avatar-img" src="{{ profile.avatar_url }}" alt="{{ profile.username }}" />
+    {% else %}
+    <div class="profile-avatar" style="background: {{ profile.avatar_color }};" aria-hidden="true">{{ profile.initials }}</div>
+    {% endif %}
+
+    <div class="profile-meta">
+      <div class="profile-head-row">
+        <h1>{{ profile.username }}</h1>
+        <span class="profile-role-pill">{{ profile.role_label }}</span>
+        {% if profile.is_banned %}
+        <span class="meta-pill-locked">{{ ui.banned_badge }}</span>
+        {% endif %}
+      </div>
+
+      {% if profile.bio != "" %}
+      <p class="profile-bio">{{ profile.bio }}</p>
+      {% endif %}
+
+      <div class="profile-info-pills">
+        <span>{{ ui.joined }} {{ profile.joined_display }}</span>
+        {% if profile.location != "" %}
+        <span class="meta-dot">&middot;</span>
+        <span>{{ profile.location }}</span>
+        {% endif %}
+        {% if profile.website != "" %}
+        <span class="meta-dot">&middot;</span>
+        <a href="{{ profile.website }}" target="_blank" rel="noopener noreferrer ugc">{{ profile.website }}</a>
+        {% endif %}
+      </div>
+
+      {% if (is_admin && !profile.is_admin) || can_ban_profile %}
+      <div class="profile-mod-actions">
+        {% if is_admin && !profile.is_admin %}
+        <form method="post" action="/users/{{ profile.id }}/moderator" class="mod-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="redirect" value="profile" />
+          <input type="hidden" name="enable" value="{% if profile.is_moderator %}0{% else %}1{% endif %}" />
+          <button type="submit" class="toolbar-btn">{% if profile.is_moderator %}{{ ui.mod_revoke_moderator }}{% else %}{{ ui.mod_make_moderator }}{% endif %}</button>
+        </form>
+        {% endif %}
+        {% if can_ban_profile %}
+        <form method="post" action="/users/{{ profile.id }}/ban" class="mod-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="redirect" value="profile" />
+          <input type="hidden" name="enable" value="{% if profile.is_banned %}0{% else %}1{% endif %}" />
+          <button type="submit" class="toolbar-btn{% if !profile.is_banned %} toolbar-btn-danger{% endif %}">{% if profile.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="profile-stat-tiles">
+      <div class="profile-stat-tile">
+        <strong>{{ profile.thread_count }}</strong>
+        <span>{{ ui.threads }}</span>
+      </div>
+      <div class="profile-stat-tile">
+        <strong>{{ profile.post_count }}</strong>
+        <span>{{ ui.messages }}</span>
+      </div>
+    </div>
+  </div>
+
+  {% if is_own_profile %}
+  <nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
+    <div class="profile-hub-links">
+      <a href="/u/{{ account_name }}" class="profile-hub-link is-active">{{ ui.account_tab_overview }}</a>
+      <a href="/account" class="profile-hub-link">{{ ui.account_tab_profile }}</a>
+      <a href="/account/security" class="profile-hub-link">{{ ui.account_tab_security }}</a>
+      <a href="/bookmarks" class="profile-hub-link">{{ ui.bookmarks_title }}</a>
+      {% if is_admin %}
+      <a href="/admin" class="profile-hub-link profile-hub-admin">{{ ui.administration }}</a>
+      {% endif %}
+    </div>
+    <form method="post" action="/logout" class="profile-logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="profile-logout-btn">{{ ui.sign_out }}</button>
+    </form>
+  </nav>
+  {% endif %}
+</section>
+
+{% match profile.signature %}
+{% when Some with (sig) %}
+<section class="mr-board profile-sig-preview-card">
+  <span class="profile-sig-label">{{ ui.profile_signature_label }}</span>
+  <p class="profile-sig-text">{{ sig }}</p>
+</section>
+{% when None %}
+{% endmatch %}
+
+<div class="profile-grid">
+  <section class="mr-board profile-section">
+    <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.profile_recent_threads }}</span></div>
+    {% if threads.is_empty() %}
+    <p class="admin-empty-note profile-empty">{{ ui.empty_discussions }}</p>
+    {% else %}
+    <div class="profile-list">
+      {% for t in threads %}
+      <a href="{{ t.url() }}" class="profile-list-row">
+        <strong>{{ t.title }}</strong>
+        <span>{{ t.category_name }} &middot; {{ t.reply_count }} {{ ui.reply_count }} &middot; {{ t.created_ago }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="mr-board profile-section">
+    <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.profile_recent_posts }}</span></div>
+    {% if recent_posts.is_empty() %}
+    <p class="admin-empty-note profile-empty">{{ ui.no_posts }}</p>
+    {% else %}
+    <div class="profile-list">
+      {% for p in recent_posts %}
+      <a href="/posts/{{ p.post_id }}" class="profile-list-row">
+        <strong>{{ p.thread_title }} <small>#{{ p.post_number }}</small></strong>
+        <span>{{ p.snippet }}</span>
+        <small>{{ p.created_ago }}</small>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

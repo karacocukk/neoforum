@@ -1,0 +1,203 @@
+use crate::security::security_headers_middleware;
+use crate::web::{
+    account, actions, admin, auth,
+    context::{installation_guard, timing_middleware, AppState},
+    forum, install,
+};
+use axum::{
+    extract::DefaultBodyLimit,
+    middleware,
+    response::Redirect,
+    routing::{get, post},
+    Router,
+};
+use tower_http::{compression::CompressionLayer, services::ServeDir};
+
+async fn healthz() -> &'static str {
+    "ok"
+}
+
+fn forum_routes() -> Router<AppState> {
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/", get(forum::index_trending))
+        .route("/trending", get(forum::index_trending))
+        .route("/new-posts", get(forum::new_posts_page))
+        .route("/unanswered", get(forum::unanswered_page))
+        .route("/wikipost", get(forum::wikipost_page))
+        .route("/forums", get(forum::forum_list_page))
+        .route("/forums/", get(forum::forum_list_page))
+        .route("/forums/{slug_id}", get(forum::category_page_noslash))
+        .route("/forums/{slug_id}/", get(forum::category_page))
+        .route("/f/{slug}", get(forum::legacy_category_redirect))
+        .route("/threads/{slug_id}", get(forum::thread_page_noslash))
+        .route("/threads/{slug_id}/", get(forum::thread_page))
+        .route("/threads/{id}/reply", post(actions::add_reply_htmx))
+        .route("/threads/{id}/preview", get(actions::preview_htmx))
+        .route("/threads/{id}/pin", post(actions::toggle_pin_action))
+        .route("/threads/{id}/lock", post(actions::toggle_lock_action))
+        .route("/threads/{id}/delete", post(actions::delete_thread_action))
+        .route("/d/{id_slug}", get(forum::legacy_thread_redirect))
+        .route("/d/{id}/reply", post(actions::add_reply_htmx))
+        .route(
+            "/new",
+            get(actions::new_thread_form).post(actions::create_thread_action),
+        )
+        .route("/posts/{id}", get(forum::post_permalink_redirect))
+        .route(
+            "/posts/{id}/edit",
+            get(actions::edit_post_form).post(actions::edit_post_action),
+        )
+        .route("/posts/{id}/react", post(actions::react_htmx))
+        .route("/posts/{id}/bookmark", post(actions::toggle_bookmark_htmx))
+        .route("/posts/{id}/report", post(actions::report_post_htmx))
+        .route("/posts/{id}/delete", post(actions::delete_post_action))
+        .route("/u/{username}", get(forum::user_profile_page))
+        .route("/bookmarks", get(forum::bookmarks_page))
+        .route("/search", get(actions::search_htmx))
+}
+
+fn account_routes() -> Router<AppState> {
+    Router::new()
+        .route("/profile/signature", post(actions::update_signature_action))
+        .route("/account", get(account::account_profile_page))
+        .route(
+            "/account/profile",
+            post(account::update_account_profile_action).layer(DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/account/security", get(account::account_security_page))
+        .route("/account/email", post(account::update_account_email_action))
+        .route(
+            "/account/password",
+            post(account::change_account_password_action),
+        )
+        .route(
+            "/account/revoke-sessions",
+            post(account::revoke_other_sessions_action),
+        )
+        .route(
+            "/account/resend-verification",
+            post(account::resend_verification_action),
+        )
+}
+
+fn auth_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/install",
+            get(install::install_page)
+                .post(install::install_action)
+                .layer(DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/admin/setup", get(|| async { Redirect::to("/install") }))
+        .route(
+            "/admin/login",
+            get(auth::admin_login_page).post(auth::admin_login_action),
+        )
+        .route(
+            "/login",
+            get(auth::admin_login_page).post(auth::admin_login_action),
+        )
+        .route(
+            "/register",
+            get(auth::register_page).post(auth::register_action),
+        )
+        .route("/logout", post(auth::logout))
+        .route(
+            "/forgot-password",
+            get(auth::forgot_password_page).post(auth::forgot_password_action),
+        )
+        .route(
+            "/reset-password/{token}",
+            get(auth::reset_password_page).post(auth::reset_password_action),
+        )
+        .route("/verify-email/{token}", get(auth::verify_email_page))
+}
+
+fn admin_routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/users/{id}/moderator",
+            post(admin::members::toggle_moderator_action),
+        )
+        .route("/users/{id}/ban", post(admin::members::toggle_ban_action))
+        .route(
+            "/users/{id}/revoke-sessions",
+            post(admin::members::revoke_user_sessions_action),
+        )
+        .route("/admin", get(admin::admin_dashboard))
+        .route("/admin/", get(admin::admin_dashboard))
+        .route("/admin/settings", get(admin::admin_settings_page))
+        .route(
+            "/admin/settings",
+            post(admin::admin_settings_action).layer(DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/admin/email", get(admin::email::admin_email_page))
+        .route(
+            "/admin/email/settings",
+            post(admin::email::admin_email_settings_action),
+        )
+        .route(
+            "/admin/email/test",
+            post(admin::email::admin_email_test_action),
+        )
+        .route(
+            "/admin/email/templates/{key}",
+            post(admin::email::admin_email_template_save_action)
+                .layer(DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/admin/email/templates/{key}/reset",
+            post(admin::email::admin_email_template_reset_action),
+        )
+        .route("/admin/forums", get(admin::forums::admin_forums_page))
+        .route(
+            "/admin/categories",
+            post(admin::forums::admin_create_category),
+        )
+        .route(
+            "/admin/categories/{id}/update",
+            post(admin::forums::admin_update_category),
+        )
+        .route(
+            "/admin/categories/{id}/move",
+            post(admin::forums::admin_move_category),
+        )
+        .route(
+            "/admin/categories/{id}/delete",
+            post(admin::forums::admin_delete_category),
+        )
+        .route("/admin/members", get(admin::members::admin_members_page))
+        .route(
+            "/admin/moderation",
+            get(admin::moderation::admin_moderation_page),
+        )
+        .route(
+            "/admin/reports/{id}/resolve",
+            post(admin::moderation::resolve_report_action),
+        )
+        .route("/admin/system", get(admin::admin_system_page))
+        .route("/admin/system/backup", post(admin::admin_download_backup))
+        .route(
+            "/admin/system/purge-sessions",
+            post(admin::admin_purge_sessions),
+        )
+}
+
+pub fn build_router(state: AppState) -> Router {
+    Router::new()
+        .merge(forum_routes())
+        .merge(account_routes())
+        .merge(auth_routes())
+        .merge(admin_routes())
+        .nest_service("/static", ServeDir::new("static"))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            installation_guard,
+        ))
+        .layer(middleware::from_fn(security_headers_middleware))
+        .layer(middleware::from_fn(timing_middleware))
+        .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(CompressionLayer::new())
+        .with_state(state)
+}

@@ -1,0 +1,571 @@
+use super::{Db, MailSettingsUpdate, NodeInput, ProfileUpdate};
+use crate::permissions::Actor;
+
+#[test]
+fn moderation_pin_lock_delete_and_audit_log_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    assert!(db
+        .create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap());
+    let cat_id = db.create_category("General", "General talk").unwrap();
+    let (thread_id, slug) = db
+        .create_thread(cat_id, 1, "First test thread", None, "Hello world", false)
+        .unwrap();
+    let reply = db.add_reply(thread_id, 1, "Second post").unwrap();
+
+    let loc = db.get_post_location(reply.id, 1).unwrap().unwrap();
+    assert_eq!(loc, (thread_id, slug.clone(), 2));
+
+    let (_, pinned) = db.toggle_thread_pin(thread_id, 1).unwrap().unwrap();
+    assert!(pinned);
+    let (_, locked) = db.toggle_thread_lock(thread_id, 1).unwrap().unwrap();
+    assert!(locked);
+    assert_eq!(db.is_thread_locked(thread_id).unwrap(), Some(true));
+
+    let del_post = db.delete_post(reply.id, 1).unwrap();
+    assert_eq!(del_post, Some((thread_id, slug)));
+
+    let del_thread = db.delete_thread(thread_id, 1).unwrap();
+    assert!(del_thread.is_some());
+    assert_eq!(db.is_thread_locked(thread_id).unwrap(), None);
+
+    let logs = db.list_recent_audit_logs(10).unwrap();
+    assert_eq!(logs.len(), 4);
+    assert_eq!(logs[0].action, "delete_thread");
+    assert_eq!(logs[1].action, "delete_post");
+    assert_eq!(logs[2].action, "lock_thread");
+    assert_eq!(logs[3].action, "pin_thread");
+}
+
+#[test]
+fn profiles_bookmarks_and_report_queue_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let member_id = db
+        .register_user("alice", "alice@example.com", "strong-pass-5678")
+        .unwrap();
+    let cat_id = db.create_category("Rust", "Rust talk").unwrap();
+    let (thread_id, _) = db
+        .create_thread(
+            cat_id,
+            member_id,
+            "Async Axum tips",
+            None,
+            "Great post",
+            false,
+        )
+        .unwrap();
+    let reply = db.add_reply(thread_id, 1, "Thanks for sharing!").unwrap();
+
+    db.update_user_signature(member_id, "Rust + SQLite fan")
+        .unwrap();
+    let (profile, threads, posts) = db.get_user_profile("alice").unwrap().unwrap();
+    assert_eq!(profile.signature.as_deref(), Some("Rust + SQLite fan"));
+    assert_eq!(threads.len(), 1);
+    assert_eq!(posts.len(), 1);
+
+    assert_eq!(db.toggle_bookmark(member_id, reply.id).unwrap(), Some(true));
+    assert!(db
+        .list_user_bookmarked_post_ids(member_id, thread_id)
+        .unwrap()
+        .contains(&reply.id));
+    assert_eq!(db.list_user_bookmarks(member_id).unwrap().len(), 1);
+    assert_eq!(
+        db.toggle_bookmark(member_id, reply.id).unwrap(),
+        Some(false)
+    );
+    assert!(db.list_user_bookmarks(member_id).unwrap().is_empty());
+
+    assert!(db.create_post_report(reply.id, member_id, "spam").unwrap());
+    let open = db.list_open_reports(10).unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].post_id, reply.id);
+    assert!(db.resolve_report(open[0].id, 1, "resolved").unwrap());
+    assert!(db.list_open_reports(10).unwrap().is_empty());
+}
+
+#[test]
+fn post_editing_moderator_role_and_banning_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let member_id = db
+        .register_user("bob", "bob@example.com", "strong-pass-5678")
+        .unwrap();
+    let cat_id = db.create_category("General", "Talk").unwrap();
+    let (thread_id, _) = db
+        .create_thread(cat_id, member_id, "Edit me", None, "Original text", false)
+        .unwrap();
+    let (_, posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    let post_id = posts[0].id;
+
+    assert!(db
+        .update_post_body(post_id, member_id, "Updated text", false)
+        .unwrap()
+        .is_some());
+    let (_, updated_posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert!(updated_posts[0].body_html.contains("Updated text"));
+    assert!(updated_posts[0].edited_ago.is_some());
+
+    // Login bob, then promote to moderator -> old session must be revoked
+    let bob_token = db.login_user("bob", "strong-pass-5678").unwrap().unwrap();
+    assert!(db.session_context(&bob_token).unwrap().is_some());
+    assert!(db.set_user_moderator(member_id, 1, true).unwrap().is_some());
+    assert!(db.session_context(&bob_token).unwrap().is_none());
+
+    // Re-login as moderator, verify moderator flag, then ban -> session revoked & login blocked
+    let mod_token = db.login_user("bob", "strong-pass-5678").unwrap().unwrap();
+    let ctx = db.session_context(&mod_token).unwrap().unwrap();
+    assert!(ctx.is_moderator);
+    assert!(db
+        .set_user_banned(member_id, 1, true, true)
+        .unwrap()
+        .is_some());
+    assert!(db.session_context(&mod_token).unwrap().is_none());
+    assert!(db.login_user("bob", "strong-pass-5678").unwrap().is_none());
+}
+
+#[test]
+fn node_tree_hierarchy_ordering_and_cycle_guard_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let cat_apple = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "category",
+                parent_id: None,
+                name: "Apple World",
+                custom_slug: None,
+                description: "Apple devices",
+                sort_order: Some(10),
+                display_in_list: true,
+                allow_posting: false,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+            },
+        )
+        .unwrap();
+    let forum_iphone = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: Some(cat_apple),
+                name: "iPhone",
+                custom_slug: None,
+                description: "iPhone discussion",
+                sort_order: Some(10),
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+            },
+        )
+        .unwrap();
+    let sub_accessories = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: Some(forum_iphone),
+                name: "iPhone Accessories",
+                custom_slug: None,
+                description: "Cases and chargers",
+                sort_order: Some(10),
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+            },
+        )
+        .unwrap();
+
+    let tree = db.list_categories().unwrap();
+    assert_eq!(tree.len(), 3);
+    assert_eq!(tree[0].depth, 0);
+    assert_eq!(tree[1].depth, 1);
+    assert_eq!(tree[1].subforums.len(), 1);
+    assert_eq!(tree[2].depth, 2);
+
+    // Categories cannot hold threads directly; forums can
+    assert!(!db.can_post_in_category(cat_apple, false).unwrap());
+    assert!(db.can_post_in_category(forum_iphone, false).unwrap());
+
+    // Cycle prevention: moving Apple World under iPhone Accessories must fail
+    let cycle = db
+        .update_node(
+            1,
+            cat_apple,
+            &NodeInput {
+                node_type: "category",
+                parent_id: Some(sub_accessories),
+                name: "Apple World",
+                custom_slug: None,
+                description: "Apple devices",
+                sort_order: Some(10),
+                display_in_list: true,
+                allow_posting: false,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+            },
+        )
+        .unwrap();
+    assert_eq!(cycle, Err("cycle"));
+
+    // Forum groups structure for /forums
+    let groups = db.list_forum_groups().unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].category.as_ref().unwrap().id, cat_apple);
+    assert_eq!(groups[0].forums.len(), 1);
+    assert_eq!(groups[0].forums[0].subforums.len(), 1);
+}
+
+#[test]
+fn account_profile_email_password_and_other_sessions_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let uid = db
+        .register_user("kara", "kara@example.com", "initial-pass-1234")
+        .unwrap();
+
+    db.update_user_profile(
+        uid,
+        &ProfileUpdate {
+            new_avatar_url: Some("/static/uploads/avatar-2.png"),
+            clear_avatar: false,
+            bio: "Rust forum builder",
+            location: "Istanbul",
+            website: "https://example.com",
+            signature: "Built with NeoForum",
+        },
+    )
+    .unwrap();
+    let p = db.get_account_profile(uid).unwrap().unwrap();
+    assert_eq!(p.avatar_url, "/static/uploads/avatar-2.png");
+    assert_eq!(p.bio, "Rust forum builder");
+    assert_eq!(p.location, "Istanbul");
+    assert_eq!(p.website, "https://example.com");
+    assert_eq!(p.signature.as_deref(), Some("Built with NeoForum"));
+
+    // Wrong password blocks email change; right password updates email
+    assert_eq!(
+        db.update_user_email(uid, "wrong-password", "new@example.com")
+            .unwrap(),
+        Err("wrong_password")
+    );
+    assert_eq!(
+        db.update_user_email(uid, "initial-pass-1234", "new@example.com")
+            .unwrap(),
+        Ok(())
+    );
+
+    // Two sessions: changing password keeps current session and revokes other session
+    let tok1 = db.login_user("kara", "initial-pass-1234").unwrap().unwrap();
+    let tok2 = db.login_user("kara", "initial-pass-1234").unwrap().unwrap();
+    assert_eq!(
+        db.change_user_password(uid, &tok1, "initial-pass-1234", "brand-new-pass-9999")
+            .unwrap(),
+        Ok(())
+    );
+    assert!(db.session_context(&tok1).unwrap().is_some());
+    assert!(db.session_context(&tok2).unwrap().is_none());
+    assert!(db
+        .login_user("kara", "brand-new-pass-9999")
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn mail_settings_templates_logs_and_auth_tokens_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let uid = db
+        .register_user("alice", "alice@example.com", "initial-pass-1234")
+        .unwrap();
+
+    assert!(db.is_user_email_verified(1).unwrap());
+    assert!(!db.is_user_email_verified(uid).unwrap());
+
+    // Update mail settings with Resend key, then update again with empty key -> secret must persist
+    db.update_mail_settings(
+        1,
+        &MailSettingsUpdate {
+            site_base_url: "https://forum.example.com/",
+            provider: "resend",
+            from_name: "My Community",
+            from_email: "noreply@example.com",
+            reply_to: "help@example.com",
+            smtp_host: "smtp.example.com",
+            smtp_port: 587,
+            smtp_security: "starttls",
+            smtp_username: "mailer",
+            smtp_password: "smtp-secret-password",
+            clear_smtp_password: false,
+            api_key: "re_test_123456",
+            clear_api_key: false,
+            mailgun_domain: "mg.example.com",
+            mailgun_region: "eu",
+            postmark_stream: "outbound",
+            require_email_verification: true,
+            send_welcome_email: true,
+        },
+    )
+    .unwrap();
+    let ms = db.mail_settings();
+    assert_eq!(ms.site_base_url, "https://forum.example.com");
+    assert_eq!(ms.provider, "resend");
+    assert_eq!(ms.api_key, "re_test_123456");
+    assert_eq!(ms.saved_api_providers, vec!["resend".to_string()]);
+    assert_eq!(ms.mailgun_domain, "mg.example.com");
+    assert_eq!(ms.mailgun_region, "eu");
+    assert!(ms.require_email_verification);
+
+    db.update_mail_settings(
+        1,
+        &MailSettingsUpdate {
+            site_base_url: "https://forum.example.com",
+            provider: "resend",
+            from_name: "My Community",
+            from_email: "noreply@example.com",
+            reply_to: "",
+            smtp_host: "smtp.example.com",
+            smtp_port: 587,
+            smtp_security: "starttls",
+            smtp_username: "mailer",
+            smtp_password: "",
+            clear_smtp_password: false,
+            api_key: "",
+            clear_api_key: false,
+            mailgun_domain: "mg.example.com",
+            mailgun_region: "eu",
+            postmark_stream: "outbound",
+            require_email_verification: true,
+            send_welcome_email: false,
+        },
+    )
+    .unwrap();
+    assert_eq!(db.mail_settings().api_key, "re_test_123456");
+
+    // Switching to Mailgun isolates API secrets per provider
+    db.update_mail_settings(
+        1,
+        &MailSettingsUpdate {
+            site_base_url: "https://forum.example.com",
+            provider: "mailgun",
+            from_name: "My Community",
+            from_email: "noreply@example.com",
+            reply_to: "",
+            smtp_host: "smtp.example.com",
+            smtp_port: 587,
+            smtp_security: "starttls",
+            smtp_username: "mailer",
+            smtp_password: "",
+            clear_smtp_password: false,
+            api_key: "key-mailgun-secret",
+            clear_api_key: false,
+            mailgun_domain: "mg.example.com",
+            mailgun_region: "eu",
+            postmark_stream: "",
+            require_email_verification: true,
+            send_welcome_email: false,
+        },
+    )
+    .unwrap();
+    let mg = db.mail_settings();
+    assert_eq!(mg.provider, "mailgun");
+    assert_eq!(mg.api_key, "key-mailgun-secret");
+    assert!(mg.saved_api_providers.contains(&"resend".to_string()));
+    assert!(mg.saved_api_providers.contains(&"mailgun".to_string()));
+
+    // Custom HTML email template save & reset
+    assert_eq!(db.list_email_templates().unwrap().len(), 4);
+    assert!(db
+        .save_email_template(
+            1,
+            "password_reset",
+            "Custom Subject {{username}}",
+            "<html><body>Custom {{action_url}}</body></html>",
+            ""
+        )
+        .unwrap());
+    let saved = db.get_email_template("password_reset").unwrap();
+    assert_eq!(saved.subject, "Custom Subject {{username}}");
+    assert!(db.reset_email_template(1, "password_reset").unwrap());
+    let reset = db.get_email_template("password_reset").unwrap();
+    assert_ne!(reset.subject, "Custom Subject {{username}}");
+
+    // Mail delivery log
+    db.record_mail_log("test_email", "alice@example.com", "resend", "sent", "");
+    assert_eq!(db.list_recent_mail_logs(10).unwrap().len(), 1);
+
+    // Email verification token (single-use)
+    let verify_tok = db.create_auth_token(uid, "email_verify", 1440).unwrap();
+    assert_eq!(
+        db.consume_email_verification_token(&verify_tok).unwrap(),
+        Some("alice".to_string())
+    );
+    assert!(db.is_user_email_verified(uid).unwrap());
+    assert_eq!(
+        db.consume_email_verification_token(&verify_tok).unwrap(),
+        None
+    );
+
+    // Password reset token revokes existing sessions and is single-use
+    let sess = db
+        .login_user("alice", "initial-pass-1234")
+        .unwrap()
+        .unwrap();
+    let reset_tok = db.create_auth_token(uid, "password_reset", 30).unwrap();
+    assert!(db
+        .peek_valid_auth_token(&reset_tok, "password_reset")
+        .unwrap()
+        .is_some());
+    assert_eq!(
+        db.consume_password_reset_token(&reset_tok, "brand-new-secret-99")
+            .unwrap(),
+        Some("alice".to_string())
+    );
+    assert!(db.session_context(&sess).unwrap().is_none());
+    assert!(db
+        .login_user("alice", "brand-new-secret-99")
+        .unwrap()
+        .is_some());
+    assert_eq!(
+        db.consume_password_reset_token(&reset_tok, "another-pass-9999")
+            .unwrap(),
+        None
+    );
+}
+
+#[test]
+fn category_permissions_enforce_visibility_posting_replying_and_search() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let member_id = db
+        .register_user("member", "member@example.com", "strong-pass-5678")
+        .unwrap();
+
+    let staff_cat = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "category",
+                parent_id: None,
+                name: "Staff Area",
+                custom_slug: None,
+                description: "Internal",
+                sort_order: Some(10),
+                display_in_list: true,
+                allow_posting: false,
+                view_access: "staff",
+                post_access: "staff",
+                reply_access: "staff",
+                link_url: "",
+            },
+        )
+        .unwrap();
+    let staff_forum = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: Some(staff_cat),
+                name: "Mod Decisions",
+                custom_slug: None,
+                description: "Inherits staff visibility from parent",
+                sort_order: Some(10),
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "staff",
+                reply_access: "staff",
+                link_url: "",
+            },
+        )
+        .unwrap();
+    let ann_forum = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: None,
+                name: "Announcements",
+                custom_slug: None,
+                description: "Staff starts threads, members can reply",
+                sort_order: Some(20),
+                display_in_list: true,
+                allow_posting: false,
+                view_access: "everyone",
+                post_access: "staff",
+                reply_access: "members",
+                link_url: "",
+            },
+        )
+        .unwrap();
+
+    let (secret_tid, _) = db
+        .create_thread(
+            staff_forum,
+            1,
+            "Classified Roadmap Secret",
+            None,
+            "Internal staff discussion",
+            false,
+        )
+        .unwrap();
+    let (ann_tid, _) = db
+        .create_thread(ann_forum, 1, "Public Release v1.0", None, "Welcome!", false)
+        .unwrap();
+
+    let guest = Actor::default();
+    let member = Actor {
+        user_id: Some(member_id),
+        is_admin: false,
+        is_moderator: false,
+        is_banned: false,
+    };
+    let admin = Actor {
+        user_id: Some(1),
+        is_admin: true,
+        is_moderator: false,
+        is_banned: false,
+    };
+
+    // Ancestor staff restriction cascades to child forum
+    assert!(!db.can_view_category(staff_forum, guest).unwrap());
+    assert!(!db.can_view_category(staff_forum, member).unwrap());
+    assert!(db.can_view_category(staff_forum, admin).unwrap());
+
+    // Search and trending never leak restricted threads
+    assert!(db.search_fts_for("Classified", member).unwrap().is_empty());
+    assert_eq!(db.search_fts_for("Classified", admin).unwrap().len(), 1);
+    assert_eq!(db.list_trending_for(None, member).unwrap().len(), 1);
+    assert_eq!(db.list_trending_for(None, admin).unwrap().len(), 2);
+
+    // Announcements: member can view and reply, cannot create threads
+    assert!(db.can_view_category(ann_forum, guest).unwrap());
+    assert!(!db.can_post_in_category_for(ann_forum, member).unwrap());
+    assert!(db.can_post_in_category_for(ann_forum, admin).unwrap());
+    assert_eq!(
+        db.can_reply_in_thread_for(ann_tid, member).unwrap(),
+        Some((true, true))
+    );
+    assert_eq!(
+        db.can_reply_in_thread_for(secret_tid, member).unwrap(),
+        Some((false, false))
+    );
+}

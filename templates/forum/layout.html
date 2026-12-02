@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="{{ ui.locale }}" data-theme="light" data-width="standard">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>{% block title %}{{ site_name }}{% endblock %}</title>
+  {% if stats.site_tagline != "" %}<meta name="description" content="{{ stats.site_tagline }}" />{% endif %}
+  <link rel="icon" type="image/png" href="{% if logo_url != "" %}{{ logo_url }}{% else %}/static/img/neoforum-icon.png{% endif %}" />
+  {% block head %}{% endblock %}
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/components.css" />
+  <link rel="stylesheet" href="/static/css/forum.css" />
+  {% block head_extra %}{% endblock %}
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('neo_theme_v3');
+        var w = localStorage.getItem('neo_width_v3');
+        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+        if (w === 'wide' || w === 'standard') document.documentElement.setAttribute('data-width', w);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-reported-label="{{ ui.reported_status }}">
+  <header class="site-header" id="top">
+    <!-- Tier 1: White Editorial Masthead -->
+    <div class="header-masthead">
+      <div class="container masthead-inner">
+        <a href="/" class="masthead-brand" aria-label="{{ site_name }} Home">
+          {% if logo_url != "" %}
+          <img class="brand-logo" src="{{ logo_url }}" alt="{{ site_name }}" />
+          {% else %}
+          <img class="brand-logo" src="/static/img/neoforum-icon.png" alt="" />
+          {% endif %}
+          <span class="masthead-wordmark">{{ site_name }}</span>
+        </a>
+
+        <div class="masthead-right">
+          <span class="masthead-tip">{{ ui.masthead_tip_lead }} <a href="/new">{{ ui.masthead_tip_link }}</a></span>
+          <div class="masthead-icons">
+            <button type="button" class="masthead-icon-btn" id="width-toggle" title="{{ ui.wide_layout_toggle }}" aria-label="{{ ui.wide_layout_toggle }}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <polyline points="9 21 3 21 3 15"></polyline>
+                <line x1="21" y1="3" x2="14" y2="10"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+            </button>
+            <button type="button" class="masthead-icon-btn" id="theme-toggle" title="{{ ui.theme_toggle }}" aria-label="{{ ui.theme_toggle }}">
+              <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+              <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tier 2: Deep Navy Primary Navigation Bar -->
+    <div class="header-primary">
+      <div class="container header-primary-inner">
+        <nav class="primary-nav" aria-label="{{ ui.aria_primary_navigation }}">
+          <a href="/" class="{% if active_tab == "trending" %}is-active{% endif %}">{{ ui.nav_latest }}</a>
+          <a href="/forums" class="{% if active_tab == "forums" %}is-active{% endif %}">{{ ui.nav_forums }}</a>
+          <a href="/new-posts" class="{% if active_tab == "new_posts" %}is-active{% endif %}">{{ ui.nav_new_posts }}</a>
+          <a href="/unanswered" class="{% if active_tab == "unanswered" %}is-active{% endif %}">{{ ui.nav_unanswered }}</a>
+          <a href="/wikipost" class="{% if active_tab == "wikipost" %}is-active{% endif %}">{{ ui.nav_wiki }}</a>
+        </nav>
+
+        <div class="header-account">
+          {% if is_admin || account_name != ui.sign_in %}
+          <a href="/u/{{ account_name }}" class="header-profile-link">
+            <span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>
+            <span class="account-name">{{ account_name }}</span>
+          </a>
+          {% else %}
+          <a href="/login" class="account-name">{{ ui.sign_in }}</a>
+          <a href="/register" class="account-admin-link">{{ ui.register }}</a>
+          {% endif %}
+          <a href="/unanswered" class="account-icon-link" title="{{ ui.unanswered_title }} ({{ stats.unanswered_threads }})" aria-label="{{ ui.unanswered_title }}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tier 3: Ice-Grey Sub-Navigation + Search -->
+    <div class="header-secondary">
+      <div class="container sub-nav-inner">
+        <nav class="sub-nav" aria-label="{{ ui.aria_forum_navigation }}">
+          <a href="/" class="{% if active_tab == "trending" %}is-active{% endif %}">{{ ui.nav_home }}</a>
+          <a href="/new-posts" class="{% if active_tab == "new_posts" %}is-active{% endif %}">{{ ui.nav_new_posts }}</a>
+          <a href="/forums" class="{% if active_tab == "forums" %}is-active{% endif %}">{{ ui.nav_forum_list }}</a>
+          <a href="/unanswered" class="{% if active_tab == "unanswered" %}is-active{% endif %}">{{ ui.nav_unanswered }}{% if stats.unanswered_threads > 0 %} <span class="sub-nav-count">{{ stats.unanswered_threads }}</span>{% endif %}</a>
+          <a href="/wikipost" class="{% if active_tab == "wikipost" %}is-active{% endif %}">{{ ui.nav_wiki }}</a>
+          <a href="/new">{{ ui.nav_post_thread }}</a>
+        </nav>
+
+        <div class="search-box">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            name="q"
+            id="global-search"
+            placeholder="{{ ui.search }}"
+            autocomplete="off"
+            hx-get="/search"
+            hx-trigger="keyup changed delay:180ms, search"
+            hx-target="#search-results-dropdown"
+            hx-swap="innerHTML"
+          />
+          <div id="search-results-dropdown" class="search-dropdown"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-shell">
+    {% if stats.announcement_text != "" %}
+    <div class="site-announcement is-{{ stats.announcement_style }}" role="status">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+      <span>{{ stats.announcement_text }}</span>
+    </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer" id="bottom">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <span>{{ site_name }}</span>
+        <span class="sep">&middot;</span>
+        <span>{{ stats.total_threads }} {{ ui.threads }} &middot; {{ stats.total_posts }} {{ ui.messages }} &middot; {{ stats.total_users }} {{ ui.members }}</span>
+      </div>
+      <div class="footer-right">
+        <a href="/forums">{{ ui.footer_forums }}</a>
+        <span class="sep">&middot;</span>
+        <a href="/wikipost">WikiPost</a>
+        <span class="sep">&middot;</span>
+        <span class="footer-timing">{{ render_us }} &micro;s</span>
+        <span class="sep">&middot;</span>
+        <span class="footer-credit">{% if ui.footer_powered_prefix != "" %}{{ ui.footer_powered_prefix }} {% endif %}<a href="https://github.com/karacocukk/neoforum" target="_blank" rel="noopener">NeoForum</a>{% if ui.footer_powered_suffix != "" %} {{ ui.footer_powered_suffix }}{% endif %}</span>
+      </div>
+    </div>
+  </footer>
+  <script>
+    document.body.addEventListener('htmx:configRequest', function (event) {
+      var token = document.querySelector('meta[name="csrf-token"]')?.content;
+      if (token) event.detail.headers['X-CSRF-Token'] = token;
+    });
+  </script>
+
+  <!-- Floating Up / Down Scroll Circles -->
+  <div class="floating-nav" aria-label="{{ ui.aria_page_jump }}">
+    <button type="button" class="float-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" title="{{ ui.scroll_to_top }}" aria-label="{{ ui.scroll_to_top }}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="19" x2="12" y2="5"></line>
+        <polyline points="5 12 12 5 19 12"></polyline>
+      </svg>
+    </button>
+    <button type="button" class="float-btn" onclick="window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'})" title="{{ ui.scroll_to_bottom }}" aria-label="{{ ui.scroll_to_bottom }}">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <polyline points="19 12 12 19 5 12"></polyline>
+      </svg>
+    </button>
+  </div>
+
+  <div id="hover-preview-popover" class="preview-popover" hidden></div>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var themeBtn = document.getElementById('theme-toggle');
+      var widthBtn = document.getElementById('width-toggle');
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          root.setAttribute('data-theme', next);
+          try { localStorage.setItem('neo_theme_v3', next); } catch (e) {}
+        });
+      }
+
+      if (widthBtn) {
+        widthBtn.addEventListener('click', function () {
+          var next = root.getAttribute('data-width') === 'wide' ? 'standard' : 'wide';
+          root.setAttribute('data-width', next);
+          try { localStorage.setItem('neo_width_v3', next); } catch (e) {}
+        });
+      }
+
+      // Close dropdowns when clicking outside
+      document.addEventListener('click', function (e) {
+        var box = document.querySelector('.search-box');
+        var dd = document.getElementById('search-results-dropdown');
+        if (box && dd && !box.contains(e.target)) {
+          dd.innerHTML = '';
+        }
+        var filterWrap = document.querySelector('.filter-menu-wrap');
+        var filterMenu = document.getElementById('filter-menu');
+        if (filterWrap && filterMenu && !filterWrap.contains(e.target)) {
+          filterMenu.hidden = true;
+        }
+      });
+
+      window.toggleFilterMenu = function () {
+        var m = document.getElementById('filter-menu');
+        if (m) m.hidden = !m.hidden;
+      };
+
+      window.markRowRead = function (btn) {
+        var row = btn.closest('.thread-row');
+        if (row) row.classList.toggle('is-read');
+        btn.textContent = row && row.classList.contains('is-read') ? 'Read' : 'Mark Read';
+      };
+
+      // Collapsible long quotes ("Click to expand...")
+      function initCollapsibleQuotes(scope) {
+        (scope || document).querySelectorAll('.mr-quote-body').forEach(function (body) {
+          if (body.dataset.expandBound) return;
+          body.dataset.expandBound = '1';
+          if (body.scrollHeight > 165) {
+            body.classList.add('is-collapsed');
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mr-quote-expand';
+            btn.textContent = 'Click to expand...';
+            btn.addEventListener('click', function () {
+              body.classList.remove('is-collapsed');
+              btn.remove();
+            });
+            body.parentElement.appendChild(btn);
+          }
+        });
+      }
+      initCollapsibleQuotes(document);
+      document.body.addEventListener('htmx:afterSwap', function (e) {
+        initCollapsibleQuotes(e.target);
+      });
+
+      // Desktop hover preview for thread titles
+      var popover = document.getElementById('hover-preview-popover');
+      var hoverTimer = null;
+      var previewCache = {};
+
+      if (popover && window.matchMedia('(pointer: fine)').matches) {
+        document.addEventListener('mouseover', function (e) {
+          var link = e.target.closest('[data-preview-id]');
+          if (!link) return;
+          clearTimeout(hoverTimer);
+          var id = link.getAttribute('data-preview-id');
+          hoverTimer = setTimeout(function () {
+            var show = function (html) {
+              popover.innerHTML = html;
+              popover.hidden = false;
+              var rect = link.getBoundingClientRect();
+              var top = window.scrollY + rect.bottom + 8;
+              var left = Math.min(window.scrollX + rect.left, window.innerWidth - 400);
+              popover.style.top = top + 'px';
+              popover.style.left = Math.max(12, left) + 'px';
+            };
+            if (previewCache[id]) {
+              show(previewCache[id]);
+              return;
+            }
+            fetch('/threads/' + id + '/preview')
+              .then(function (r) { return r.ok ? r.text() : ''; })
+              .then(function (html) {
+                if (html) {
+                  previewCache[id] = html;
+                  show(html);
+                }
+              })
+              .catch(function () {});
+          }, 340);
+        });
+
+        document.addEventListener('mouseout', function (e) {
+          if (e.target.closest('[data-preview-id]')) {
+            clearTimeout(hoverTimer);
+            popover.hidden = true;
+          }
+        });
+      }
+
+      // Quote post helper for thread Quick Reply
+      window.quotePost = function (btn) {
+        var author = btn.getAttribute('data-author') || 'Member';
+        var raw = btn.getAttribute('data-quote') || '';
+        var textarea = document.getElementById('reply-body');
+        if (!textarea) return;
+        var quoted = '> **' + author + ' said:**\n> ' + raw.replace(/\n/g, '\n> ') + '\n\n';
+        textarea.value = textarea.value ? (textarea.value.trimEnd() + '\n\n' + quoted) : quoted;
+        textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        textarea.focus();
+      };
+
+      window.toggleBookmark = function (btn) {
+        var active = btn.classList.toggle('is-bookmarked');
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      };
+
+      window.reportPost = function (btn) {
+        var span = btn.querySelector('span');
+        if (!span) return;
+        span.textContent = document.body.dataset.reportedLabel;
+        btn.disabled = true;
+      };
+
+      window.copyPostLink = function (hash, btn) {
+        if (!navigator.clipboard) return;
+        var url = hash && hash.charAt(0) === '/'
+          ? (window.location.origin + hash)
+          : (window.location.origin + window.location.pathname + (hash || ''));
+        navigator.clipboard.writeText(url).then(function () {
+          if (!btn) return;
+          btn.classList.add('is-copied');
+          setTimeout(function () { btn.classList.remove('is-copied'); }, 1400);
+        });
+      };
+
+      window.copyPageLink = function (btn) {
+        if (!navigator.clipboard) return;
+        navigator.clipboard.writeText(window.location.href).then(function () {
+          var span = btn.querySelector('span');
+          if (!span) return;
+          var orig = span.textContent;
+          span.textContent = 'Link copied';
+          setTimeout(function () { span.textContent = orig; }, 1600);
+        });
+      };
+    })();
+  </script>
+</body>
+</html>

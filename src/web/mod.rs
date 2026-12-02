@@ -1,6 +1,10 @@
-pub(crate) mod actions;
-pub(crate) mod admin;
-pub(crate) mod context;
-pub(crate) mod forms;
-pub(crate) mod forum;
-pub(crate) mod templates;
+pub mod account;
+pub mod actions;
+pub mod admin;
+pub mod auth;
+pub mod context;
+pub mod forms;
+pub mod forum;
+pub mod install;
+pub mod routes;
+pub mod templates;

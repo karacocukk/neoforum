@@ -1,0 +1,302 @@
+use super::Db;
+use chrono::Utc;
+use rusqlite::{params, Connection, Result};
+
+impl Db {
+    pub(super) fn init_schema(&self) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                email TEXT UNIQUE COLLATE NOCASE,
+                password_hash TEXT,
+                is_admin INTEGER NOT NULL DEFAULT 0,
+                is_moderator INTEGER NOT NULL DEFAULT 0,
+                is_banned INTEGER NOT NULL DEFAULT 0,
+                initials TEXT NOT NULL,
+                avatar_color TEXT NOT NULL,
+                role_label TEXT NOT NULL DEFAULT 'Member',
+                signature TEXT,
+                post_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                slug TEXT NOT NULL UNIQUE,
+                description TEXT NOT NULL,
+                icon TEXT NOT NULL,
+                accent_color TEXT NOT NULL,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            );
+
+            CREATE TABLE IF NOT EXISTS threads (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category_id INTEGER NOT NULL REFERENCES categories(id),
+                author_id INTEGER NOT NULL REFERENCES users(id),
+                title TEXT NOT NULL,
+                slug TEXT NOT NULL,
+                prefix TEXT,
+                prefix_color TEXT NOT NULL DEFAULT '#1d5fa7',
+                view_count INTEGER NOT NULL DEFAULT 1,
+                reply_count INTEGER NOT NULL DEFAULT 0,
+                reaction_count INTEGER NOT NULL DEFAULT 0,
+                is_pinned INTEGER NOT NULL DEFAULT 0,
+                is_locked INTEGER NOT NULL DEFAULT 0,
+                is_wiki INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                last_post_at TEXT NOT NULL,
+                last_poster_id INTEGER NOT NULL REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+                author_id INTEGER NOT NULL REFERENCES users(id),
+                post_number INTEGER NOT NULL,
+                body_md TEXT NOT NULL,
+                body_html TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                edited_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS post_reactions (
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (post_id, kind)
+            );
+
+            CREATE VIRTUAL TABLE IF NOT EXISTS threads_fts USING fts5(
+                thread_id UNINDEXED,
+                title,
+                body,
+                tokenize = 'unicode61'
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_threads_cat ON threads(category_id);
+            CREATE INDEX IF NOT EXISTS idx_threads_last_post ON threads(last_post_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_posts_thread ON posts(thread_id, post_number);
+
+            CREATE TABLE IF NOT EXISTS forum_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS forum_admins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER REFERENCES users(id),
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS admin_sessions (
+                token TEXT PRIMARY KEY,
+                admin_id INTEGER NOT NULL REFERENCES forum_admins(id) ON DELETE CASCADE,
+                csrf_token TEXT NOT NULL DEFAULT '',
+                expires_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS user_sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                csrf_token TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS moderation_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                actor_id INTEGER NOT NULL REFERENCES users(id),
+                action TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id INTEGER NOT NULL,
+                details TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_mod_logs_created ON moderation_logs(created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS post_bookmarks (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, post_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS post_reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                reason TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'open',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_reports_status ON post_reports(status, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS email_templates (
+                key TEXT PRIMARY KEY,
+                subject TEXT NOT NULL,
+                html_body TEXT NOT NULL,
+                text_body TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS auth_tokens (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                purpose TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                used_at TEXT,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_auth_tokens_user ON auth_tokens(user_id, purpose);
+            CREATE INDEX IF NOT EXISTS idx_auth_tokens_exp ON auth_tokens(expires_at);
+
+            CREATE TABLE IF NOT EXISTS mail_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                template_key TEXT NOT NULL,
+                recipient TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                status TEXT NOT NULL,
+                error_message TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_mail_logs_created ON mail_logs(created_at DESC);
+
+            INSERT OR IGNORE INTO forum_settings (key, value) VALUES
+                ('forum_name', 'NeoForum'), ('forum_logo_url', ''), ('forum_language', 'en');
+            ",
+        )?;
+        let _ = conn.execute(
+            "ALTER TABLE threads ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE admin_sessions ADD COLUMN csrf_token TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE forum_admins ADD COLUMN user_id INTEGER REFERENCES users(id)",
+            [],
+        );
+        // Lightweight migration for existing DB files without signature column
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN signature TEXT", []);
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN email TEXT", []);
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN password_hash TEXT", []);
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN is_moderator INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN is_banned INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
+        let _ = conn.execute("ALTER TABLE posts ADD COLUMN edited_at TEXT", []);
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN location TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE users ADD COLUMN website TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT", []);
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN parent_id INTEGER REFERENCES categories(id) ON DELETE SET NULL",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN node_type TEXT NOT NULL DEFAULT 'forum'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN display_in_list INTEGER NOT NULL DEFAULT 1",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN allow_posting INTEGER NOT NULL DEFAULT 1",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN view_access TEXT NOT NULL DEFAULT 'everyone'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN post_access TEXT NOT NULL DEFAULT 'members'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN reply_access TEXT NOT NULL DEFAULT 'members'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN link_url TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        let _ = conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id, sort_order)",
+            [],
+        );
+        let _ = conn.execute(
+            "UPDATE categories SET post_access = 'staff' WHERE node_type = 'forum' AND allow_posting = 0 AND post_access = 'members'",
+            [],
+        );
+        let _ = conn.execute(
+            "UPDATE users SET email_verified_at = created_at WHERE is_admin = 1 AND email_verified_at IS NULL",
+            [],
+        );
+        let _ = conn.execute(
+            "UPDATE users SET is_admin = 1, password_hash = (SELECT password_hash FROM forum_admins WHERE user_id = users.id) WHERE id IN (SELECT user_id FROM forum_admins WHERE user_id IS NOT NULL)",
+            [],
+        );
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_single_forum_admin ON users(is_admin) WHERE is_admin = 1", [])?;
+        apply_versioned_migrations(&conn)?;
+        Ok(())
+    }
+}
+
+fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            applied_at TEXT NOT NULL
+        );",
+    )?;
+    let migrations: &[(i64, &str)] = &[
+        (1, "initial_core_forum_schema"),
+        (2, "accounts_sessions_and_forum_settings"),
+        (3, "moderation_bookmarks_reports_and_roles"),
+        (4, "hierarchical_node_tree"),
+        (5, "user_profile_avatar_and_account_settings"),
+        (6, "mail_system_tokens_and_node_permissions"),
+    ];
+    let now = Utc::now().to_rfc3339();
+    for &(version, name) in migrations {
+        conn.execute(
+            "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
+            params![version, name, now],
+        )?;
+    }
+    Ok(())
+}

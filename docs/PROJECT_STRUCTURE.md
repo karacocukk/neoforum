@@ -1,26 +1,53 @@
 # Project structure
 
-NeoForum is one Rust package, organized into modules by responsibility. This keeps the single-binary install simple while making the source easier to navigate. Cargo workspaces or multiple crates can be introduced later if parts of the product need independent releases or dependency boundaries.
+NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CLI entrypoint `src/main.rs`), organized into focused domain modules. This keeps single-binary deployment simple while keeping every area easy to navigate as the codebase grows.
 
 ## Source layout
 
-- `src/main.rs` starts the application and builds the Axum router.
-- `src/web/context.rs` owns shared app state, session helpers, locale selection, and response helpers.
-- `src/web/forum.rs` owns forum, category, thread, and feed page handlers.
-- `src/web/actions.rs` owns posting, reactions, search, and HTMX handlers.
-- `src/web/admin.rs` owns installation, account, and administration handlers.
-- `src/db.rs` owns SQLite schema setup and persistence queries. It should not own interface wording or locale formatting.
-- `src/models.rs` contains data structures shared by persistence and presentation.
+- `src/main.rs` parses CLI commands (`serve`, `backup`, `restore`, `doctor`) and starts the HTTP server.
+- `src/lib.rs` exports the core library modules (`db`, `mail`, `models`, `web`, `ops`, `security`, `permissions`, `i18n`, `markdown`) for both the binary and integration tests in `tests/`.
+- `src/db/` owns SQLite schema setup and persistence queries, split by domain behind a single `Db` type:
+  - `src/db/mod.rs` (`Db` core, settings, backup/doctor, shared helpers)
+  - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`)
+  - `src/db/users.rs` (authentication, sessions, profiles, account security)
+  - `src/db/nodes.rs` (category/forum tree hierarchy and access-permission queries)
+  - `src/db/threads.rs` (feeds, discussions, posts, FTS5 search, reactions, bookmarks)
+  - `src/db/moderation.rs` (pin/lock/delete, report queue, bans, roles, audit logs, metrics)
+  - `src/db/mail.rs` (mail settings, custom templates, auth tokens, delivery logs)
+  - `src/db/tests.rs` (database unit tests)
+- `src/mail/` owns outgoing email delivery:
+  - `src/mail/mod.rs` (`MailSettings`, provider normalization, token hashing, `send_email` dispatcher)
+  - `src/mail/providers.rs` (SMTP + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs)
+  - `src/mail/templates.rs` (default EN/TR HTML email templates, variable escaping, plaintext fallback)
+- `src/models/` contains domain data structures shared across persistence and rendering (`mod.rs`, `forum.rs`, `user.rs`, `admin.rs`).
+- `src/web/` owns HTTP routing, handlers, forms, and Askama view models:
+  - `src/web/routes.rs` (modular Axum sub-routers: forum, account, auth, admin)
+  - `src/web/context.rs` (shared `AppState`, session/CSRF/locale helpers, middlewares)
+  - `src/web/forum.rs` (public feeds, categories, threads, profiles, bookmarks)
+  - `src/web/actions.rs` (posting, replies, editing, reactions, reports, search, HTMX endpoints)
+  - `src/web/account.rs` (`/account/*` profile, security, email verification resend, sessions)
+  - `src/web/auth.rs` (`/login`, `/register`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`)
+  - `src/web/install.rs` (`/install` first-run setup wizard)
+  - `src/web/admin/` (`mod.rs` dashboard/settings/system, `forums.rs`, `members.rs`, `moderation.rs`, `email.rs`)
+  - `src/web/forms.rs` and `src/web/templates.rs` (request payloads and Askama template structs)
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
-- `src/permissions.rs` owns the centralized `Actor` role and authorization helpers (admin, moderator, member, guest, banned checks).
+- `src/permissions.rs` owns the centralized `Actor` role and authorization helpers.
 - `src/ops.rs` owns verified online SQLite backup (`VACUUM INTO`), restore with automatic rollback copies, and `doctor` diagnostics.
-- `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, and in-memory sliding-window rate limiting.
+- `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, upload validation, and rate limiting.
 - `src/i18n.rs` loads the selected locale and formats language-dependent dates and counts.
-- `src/web/forms.rs` contains request query and form payload types.
-- `src/web/templates.rs` contains Askama view models, separate from route logic.
+- `tests/` contains full end-to-end HTTP integration tests (`tests/http_lifecycle.rs`).
+
+## Templates, locales, and static assets
+
+- `templates/forum/` holds public forum layouts and pages (`layout.html`, `trending.html`, `forums.html`, `thread.html`, `new_thread.html`, `edit_post.html`, `profile.html`).
+- `templates/admin/` holds the administration console (`layout.html`, `dashboard.html`, `settings.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`).
+- `templates/auth/` holds installation and authentication screens (`access.html`, `install.html`, `forgot_password.html`, `reset_password.html`, `verify_email.html`).
+- `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`).
+- `templates/partials/` holds reusable HTMX fragments (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`).
+- `static/css/` separates design tokens (`tokens.css`), shared UI widgets (`components.css`), public forum styles (`forum.css`), administration console styles (`admin.css`), and auth/installer styles (`auth.css`).
+- `static/js/` holds browser scripts (`admin.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).
+- `static/img/` holds bundled UI images; `static/uploads/` (gitignored) stores runtime uploads.
 - `locales/en.json` and `locales/tr.json` contain user-facing interface copy.
-- `templates/` contains the HTML structure; `templates/partials/` contains HTMX fragments.
-- `static/` contains browser assets. `docs/` contains the roadmap and project guidance.
 
 ## Adding interface text
 
@@ -34,7 +61,8 @@ The locale files are embedded in the binary at compile time. A changed translati
 
 ## Working on a change
 
-- Keep a feature's request types, rendering types, persistence, and browser presentation in their existing responsibility areas.
-- Prefer a focused module when a responsibility grows; avoid turning `main.rs` into the home for new data types or copy.
+- Place new features inside their matching domain module (`src/db/<domain>.rs`, `src/web/<domain>.rs` or `src/web/admin/<domain>.rs`, `templates/<area>/`, and the relevant CSS file in `static/css/`).
+- Avoid adding new route handlers or data types into `src/main.rs`; mount new sub-routers in `src/web/routes.rs`.
+- Add integration tests for new end-to-end flows under `tests/`.
 - Update the relevant documentation when a user-facing behavior or project boundary changes.
-- Before opening a pull request, run `cargo fmt --all`, `cargo check --offline`, and `git diff --check`.
+- Before opening a pull request, run `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and `git diff --check`.
