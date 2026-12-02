@@ -32,9 +32,9 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 ### Accounts and identity
 
-- [x] Registration, login, and logout; email verification remains to be added.
+- [x] Registration, login, and logout; email verification and resend flows included when mail delivery is enabled.
 - [x] Secure password storage using Argon2.
-- [ ] One-time, expiring password-reset tokens.
+- [x] One-time, expiring password-reset tokens (SHA-256 hashed at rest, 30-minute expiry, automatic session revocation on reset).
 - [x] User profiles (`/u/{username}`), custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, editable signature, join date, activity lists, and `/account/security` (verified email/password changes & revoking other device sessions); username-change rules remain to be added.
 - [ ] Account deletion and user-data export considerations.
 
@@ -57,7 +57,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 - [x] User roles for administrators, moderators, members, and guests (`is_admin`, `is_moderator`, `is_banned`, manageable in `/admin` and `/u/{username}`).
 - [x] A centralized permission model (`src/permissions.rs`) for posting, editing, moderation, banning, and administration.
-- [ ] Category-level visibility and posting permissions.
+- [x] Category-level visibility (`everyone`, `members`, `staff`, `admin`) and thread/reply posting permissions (`members`, `staff`, `admin`, `locked`), enforced across feeds, search, profiles, and direct routes.
 - [x] Permission checks enforced server-side in handlers and database helpers, never only in templates or client code.
 - [x] Report queue (`post_reports`, `/admin` review with resolve/dismiss + audit log); hide/restore actions remain to be added.
 - [x] Lock, pin, edit, and delete threads/replies; move, merge, split, and restore remain to be added.
@@ -70,7 +70,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
 - [x] Direct links to posts (`/posts/{id}`) and automatic page-aware jump to a requested post.
 - [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts); following, drafts, unread state, and notification preferences remain to be added.
-- [ ] Email notifications with configurable delivery settings.
+- [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`; thread-reply email digests remain to be added.
 - [ ] Responsive mobile layout, keyboard accessibility, and usable empty/error states.
 - [ ] Add more forum-wide locales and timezone-aware date display.
 - [ ] Clear list views for latest, new, unanswered, popular, and followed content.

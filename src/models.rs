@@ -21,6 +21,9 @@ pub struct Category {
     pub sort_order: i64,
     pub display_in_list: bool,
     pub allow_posting: bool,
+    pub view_access: String,
+    pub post_access: String,
+    pub reply_access: String,
     pub link_url: String,
     pub depth: usize,
     pub subforums: Vec<SubforumLink>,
@@ -55,6 +58,14 @@ impl Category {
 
     pub fn has_parent(&self, id: &i64) -> bool {
         self.parent_id == Some(*id)
+    }
+
+    pub fn is_restricted_post(&self) -> bool {
+        self.is_forum() && self.post_access != "members"
+    }
+
+    pub fn is_restricted_reply(&self) -> bool {
+        self.is_forum() && self.reply_access != "members"
     }
 
     pub fn option_label(&self) -> String {
@@ -258,6 +269,7 @@ pub struct UserProfile {
     pub is_admin: bool,
     pub is_moderator: bool,
     pub is_banned: bool,
+    pub email_verified: bool,
     pub signature: Option<String>,
     pub joined_display: String,
     pub post_count: i64,
@@ -287,6 +299,7 @@ pub struct AdminMemberRow {
     pub is_admin: bool,
     pub is_moderator: bool,
     pub is_banned: bool,
+    pub email_verified: bool,
     pub post_count: i64,
     pub active_sessions: i64,
     pub joined_display: String,

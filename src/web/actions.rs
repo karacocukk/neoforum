@@ -1,6 +1,7 @@
 use crate::{
     db::ProfileUpdate,
     i18n::UiText,
+    mail::{render_template, resolve_public_base_url, send_email, TemplateVars},
     models::{NewReplyForm, NewThreadForm, ReactForm},
     security::{client_ip, rate_limited_response, remove_uploaded_avatar, save_uploaded_avatar},
     web::{admin::valid_email, context::*, forms::*, templates::*},
@@ -38,10 +39,7 @@ pub(crate) async fn new_thread_form(
     if chrome.session.user_id.is_none() {
         return Redirect::to("/login").into_response();
     }
-    let categories = match state
-        .db
-        .list_postable_forums(chrome.session.actor().can_moderate())
-    {
+    let categories = match state.db.list_postable_forums_for(chrome.session.actor()) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "new_thread_categories"),
     };
@@ -98,10 +96,20 @@ pub(crate) async fn create_thread_action(
             ui_text(&state).error_new_account_cooldown,
         );
     }
-    match state
-        .db
-        .can_post_in_category(form.category_id, ctx.actor().can_moderate())
+    let actor = ctx.actor();
+    let mail_cfg = state.db.mail_settings();
+    if mail_cfg.is_enabled()
+        && mail_cfg.require_email_verification
+        && !actor.can_moderate()
+        && !state.db.is_user_email_verified(user_id).unwrap_or(false)
     {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_email_verification_required,
+        )
+            .into_response();
+    }
+    match state.db.can_post_in_category_for(form.category_id, actor) {
         Ok(true) => {}
         Ok(false) => {
             return (
@@ -171,7 +179,8 @@ pub(crate) async fn add_reply_htmx(
             .into_response();
     };
     let user_id = ctx.user_id;
-    let can_moderate = ctx.actor().can_moderate();
+    let actor = ctx.actor();
+    let can_moderate = actor.can_moderate();
     let csrf_token = ctx.csrf_token;
     if !state
         .db
@@ -179,6 +188,36 @@ pub(crate) async fn add_reply_htmx(
         .unwrap_or(false)
     {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.can_reply_in_thread_for(thread_id, actor) {
+        Ok(Some((false, _))) | Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Ok(Some((true, false))) => {
+            return (
+                StatusCode::FORBIDDEN,
+                ui_text(&state).error_forum_reply_disabled,
+            )
+                .into_response();
+        }
+        Ok(Some((true, true))) => {}
+        Err(err) => return db_error_response(&state, err, "can_reply_in_thread_for"),
+    }
+    let mail_cfg = state.db.mail_settings();
+    if mail_cfg.is_enabled()
+        && mail_cfg.require_email_verification
+        && !can_moderate
+        && !state.db.is_user_email_verified(user_id).unwrap_or(false)
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_email_verification_required,
+        )
+            .into_response();
     }
     match state.db.is_thread_locked(thread_id) {
         Ok(Some(true)) => {
@@ -244,19 +283,26 @@ pub(crate) async fn react_htmx(
         )
             .into_response();
     };
-    if state.db.session_context(&token).ok().flatten().is_none() {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return (
             StatusCode::UNAUTHORIZED,
             ui_text(&state).error_sign_in_react,
         )
             .into_response();
-    }
+    };
     let csrf = headers
         .get("x-csrf-token")
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     if !state.db.validate_csrf(&token, csrf).unwrap_or(false) {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .can_view_post(post_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
     }
     let ip = client_ip(&headers, Some(peer));
     if let Err(retry_after) =
@@ -285,7 +331,12 @@ pub(crate) async fn react_htmx(
 pub(crate) async fn preview_htmx(
     State(state): State<AppState>,
     Path(thread_id): Path<i64>,
+    headers: HeaderMap,
 ) -> Response {
+    let actor = load_page_chrome(&state, &headers).session.actor();
+    if !state.db.can_view_thread(thread_id, actor).unwrap_or(false) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     match state.db.get_thread_preview(thread_id) {
         Ok(Some(preview)) => render_html(PreviewPartial {
             ui: ui_text(&state),
@@ -310,6 +361,7 @@ pub(crate) async fn search_htmx(
     {
         return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
     }
+    let actor = load_page_chrome(&state, &headers).session.actor();
     let query: String =
         q.q.unwrap_or_default()
             .trim()
@@ -317,7 +369,7 @@ pub(crate) async fn search_htmx(
             .take(MAX_SEARCH_CHARS)
             .collect();
     let hits = if query.chars().count() >= 2 {
-        match state.db.search_fts(&query) {
+        match state.db.search_fts_for(&query, actor) {
             Ok(v) => v,
             Err(err) => return db_error_response(&state, err, "search_fts"),
         }
@@ -624,6 +676,13 @@ pub(crate) async fn toggle_bookmark_htmx(
     {
         return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
     }
+    if !state
+        .db
+        .can_view_post(post_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     match state.db.toggle_bookmark(user_id, post_id) {
         Ok(Some(is_bookmarked)) => render_html(BookmarkBtnPartial {
             ui: ui_text(&state),
@@ -671,6 +730,13 @@ pub(crate) async fn report_post_htmx(
     {
         return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
     }
+    if !state
+        .db
+        .can_view_post(post_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     match state.db.create_post_report(post_id, user_id, "") {
         Ok(true) => render_html(ReportBtnPartial {
             ui: ui_text(&state),
@@ -686,6 +752,8 @@ fn account_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("email_saved") => ui.account_notice_email_saved.clone(),
         Some("password_saved") => ui.account_notice_password_saved.clone(),
         Some("other_sessions_revoked") => ui.account_notice_sessions_revoked.clone(),
+        Some("verification_sent") => ui.account_notice_verification_sent.clone(),
+        Some("email_verified") => ui.account_notice_email_verified.clone(),
         _ => String::new(),
     }
 }
@@ -698,6 +766,8 @@ fn account_error_text(ui: &UiText, code: Option<&str>) -> String {
         Some("email_taken") => ui.error_user_exists.clone(),
         Some("wrong_password") => ui.account_err_wrong_password.clone(),
         Some("password_invalid") => ui.error_password_invalid.clone(),
+        Some("mail_disabled") => ui.mail_err_disabled.clone(),
+        Some("mail_failed") => ui.mail_err_send_failed.clone(),
         _ => String::new(),
     }
 }
@@ -814,10 +884,12 @@ pub(crate) async fn account_security_page(
     };
     let notice_text = account_notice_text(&chrome.ui, query.notice.as_deref());
     let error_text = account_error_text(&chrome.ui, query.err.as_deref());
+    let mail_enabled = state.db.mail_settings().is_enabled();
     render_html(AccountSecurityTemplate {
         ui: chrome.ui,
         active_tab: "account".into(),
         profile,
+        mail_enabled,
         notice_text,
         error_text,
         stats: default_stats(&state.db),
@@ -856,13 +928,145 @@ pub(crate) async fn update_account_email_action(
         .db
         .update_user_email(ctx.user_id, &form.current_password, email)
     {
-        Ok(Ok(())) => Redirect::to("/account/security?notice=email_saved").into_response(),
+        Ok(Ok(())) => {
+            let mail_cfg = state.db.mail_settings();
+            if mail_cfg.is_enabled() {
+                if let Ok(raw_tok) = state
+                    .db
+                    .create_auth_token(ctx.user_id, "email_verify", 1440)
+                {
+                    let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+                    let action_url = format!("{base_url}/verify-email/{raw_tok}");
+                    let (forum_name, _) = branded(&state);
+                    let db_clone = state.db.clone();
+                    let uname = ctx.username.clone();
+                    let target_email = email.to_string();
+                    tokio::spawn(async move {
+                        if let Ok(tpl) = db_clone.get_email_template("email_verification") {
+                            let rendered = render_template(
+                                &tpl,
+                                &TemplateVars {
+                                    forum_name: &forum_name,
+                                    site_url: &base_url,
+                                    username: &uname,
+                                    email: &target_email,
+                                    action_url: &action_url,
+                                    expires_minutes: 1440,
+                                },
+                            );
+                            match send_email(&mail_cfg, &target_email, &rendered).await {
+                                Ok(()) => db_clone.record_mail_log(
+                                    "email_verification",
+                                    &target_email,
+                                    &mail_cfg.provider,
+                                    "sent",
+                                    "",
+                                ),
+                                Err(err) => db_clone.record_mail_log(
+                                    "email_verification",
+                                    &target_email,
+                                    &mail_cfg.provider,
+                                    "failed",
+                                    &err,
+                                ),
+                            }
+                        }
+                    });
+                }
+            }
+            Redirect::to("/account/security?notice=email_saved").into_response()
+        }
         Ok(Err("wrong_password")) => {
             Redirect::to("/account/security?err=wrong_password").into_response()
         }
         Ok(Err("email_taken")) => Redirect::to("/account/security?err=email_taken").into_response(),
         Ok(Err(_)) => Redirect::to("/account/security?err=email_invalid").into_response(),
         Err(err) => db_error_response(&state, err, "update_user_email"),
+    }
+}
+
+pub(crate) async fn resend_verification_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to("/login").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to("/login").into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) = state.rate_limiter.check(
+        &format!("{ip}:verify:{}", ctx.user_id),
+        "verify_mail",
+        3,
+        Duration::from_secs(900),
+    ) {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let mail_cfg = state.db.mail_settings();
+    if !mail_cfg.is_enabled() {
+        return Redirect::to("/account/security?err=mail_disabled").into_response();
+    }
+    let Some((username, email, verified)) =
+        state.db.user_email_and_name(ctx.user_id).ok().flatten()
+    else {
+        return Redirect::to("/account/security").into_response();
+    };
+    if verified || email.trim().is_empty() {
+        return Redirect::to("/account/security?notice=email_verified").into_response();
+    }
+    let raw_tok = match state
+        .db
+        .create_auth_token(ctx.user_id, "email_verify", 1440)
+    {
+        Ok(t) => t,
+        Err(err) => return db_error_response(&state, err, "create_email_verify_token"),
+    };
+    let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+    let action_url = format!("{base_url}/verify-email/{raw_tok}");
+    let (forum_name, _) = branded(&state);
+    let tpl = match state.db.get_email_template("email_verification") {
+        Ok(t) => t,
+        Err(err) => return db_error_response(&state, err, "get_email_template"),
+    };
+    let rendered = render_template(
+        &tpl,
+        &TemplateVars {
+            forum_name: &forum_name,
+            site_url: &base_url,
+            username: &username,
+            email: &email,
+            action_url: &action_url,
+            expires_minutes: 1440,
+        },
+    );
+    match send_email(&mail_cfg, &email, &rendered).await {
+        Ok(()) => {
+            state
+                .db
+                .record_mail_log("email_verification", &email, &mail_cfg.provider, "sent", "");
+            Redirect::to("/account/security?notice=verification_sent").into_response()
+        }
+        Err(err) => {
+            state.db.record_mail_log(
+                "email_verification",
+                &email,
+                &mail_cfg.provider,
+                "failed",
+                &err,
+            );
+            Redirect::to("/account/security?err=mail_failed").into_response()
+        }
     }
 }
 

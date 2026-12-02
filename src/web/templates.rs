@@ -1,5 +1,6 @@
 use crate::{
     i18n::UiText,
+    mail::{EmailTemplateRow, MailLogEntry, MailSettings},
     models::{
         AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, BookmarkItem, Category,
         EditablePost, ForumExtendedSettings, ForumGroup, ForumStats, Pagination, PostView,
@@ -17,6 +18,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) page_title: String,
     pub(crate) page_subtitle: String,
     pub(crate) active_category: Option<Category>,
+    pub(crate) can_post_in_category: bool,
     pub(crate) child_nodes: Vec<Category>,
     pub(crate) threads: Vec<ThreadSummary>,
     pub(crate) pagination: Pagination,
@@ -67,6 +69,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) can_moderate: bool,
+    pub(crate) can_reply: bool,
     pub(crate) account_name: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
@@ -99,6 +102,60 @@ pub(crate) struct AdminAccessTemplate {
     pub(crate) account_name: String,
     pub(crate) csrf_token: String,
     pub(crate) active_tab: String,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) mail_enabled: bool,
+    pub(crate) stats: ForumStats,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "forgot_password.html")]
+pub(crate) struct ForgotPasswordTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) active_tab: String,
+    pub(crate) mail_enabled: bool,
+    pub(crate) sent: bool,
+    pub(crate) error_text: String,
+    pub(crate) stats: ForumStats,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "reset_password.html")]
+pub(crate) struct ResetPasswordTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) active_tab: String,
+    pub(crate) token: String,
+    pub(crate) token_valid: bool,
+    pub(crate) target_username: String,
+    pub(crate) error_text: String,
+    pub(crate) stats: ForumStats,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "verify_email.html")]
+pub(crate) struct VerifyEmailTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) active_tab: String,
+    pub(crate) verified: bool,
+    pub(crate) verified_username: String,
     pub(crate) stats: ForumStats,
     pub(crate) render_us: u128,
 }
@@ -152,6 +209,26 @@ pub(crate) struct AdminSettingsTemplate {
     pub(crate) notice_text: String,
     pub(crate) error_text: String,
     pub(crate) settings: ForumExtendedSettings,
+}
+
+#[derive(Template)]
+#[template(path = "admin_email.html")]
+pub(crate) struct AdminEmailTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) admin_email: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) mail: MailSettings,
+    pub(crate) detected_base_url: String,
+    pub(crate) templates: Vec<EmailTemplateRow>,
+    pub(crate) active_template_key: String,
+    pub(crate) mail_logs: Vec<MailLogEntry>,
 }
 
 #[derive(Template)]
@@ -341,6 +418,7 @@ pub(crate) struct AccountSecurityTemplate {
     pub(crate) ui: UiText,
     pub(crate) active_tab: String,
     pub(crate) profile: UserProfile,
+    pub(crate) mail_enabled: bool,
     pub(crate) notice_text: String,
     pub(crate) error_text: String,
     pub(crate) stats: ForumStats,

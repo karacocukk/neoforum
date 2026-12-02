@@ -32,17 +32,18 @@ pub(crate) async fn index_trending(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
-    let all_threads = match state.db.list_trending(None) {
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let all_threads = match state.db.list_trending_for(None, actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_trending"),
     };
     let (threads, pagination) = paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/", "");
-    let categories = match state.db.list_categories() {
+    let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
     let page_title = chrome.ui.latest_page_title.clone();
     let page_subtitle = chrome.ui.latest_page_subtitle.clone();
     render_html(TrendingTemplate {
@@ -51,6 +52,7 @@ pub(crate) async fn index_trending(
         page_title,
         page_subtitle,
         active_category: None,
+        can_post_in_category: true,
         child_nodes: Vec::new(),
         threads,
         pagination,
@@ -71,18 +73,19 @@ pub(crate) async fn new_posts_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
-    let all_threads = match state.db.list_new_posts() {
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let all_threads = match state.db.list_new_posts_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_new_posts"),
     };
     let (threads, pagination) =
         paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/new-posts", "");
-    let categories = match state.db.list_categories() {
+    let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
     let page_title = chrome.ui.new_posts_page_title.clone();
     let page_subtitle = chrome.ui.new_posts_page_subtitle.clone();
     render_html(TrendingTemplate {
@@ -91,6 +94,7 @@ pub(crate) async fn new_posts_page(
         page_title,
         page_subtitle,
         active_category: None,
+        can_post_in_category: true,
         child_nodes: Vec::new(),
         threads,
         pagination,
@@ -111,18 +115,19 @@ pub(crate) async fn unanswered_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
-    let all_threads = match state.db.list_unanswered() {
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let all_threads = match state.db.list_unanswered_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_unanswered"),
     };
     let (threads, pagination) =
         paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/unanswered", "");
-    let categories = match state.db.list_categories() {
+    let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
     let page_title = chrome.ui.unanswered_page_title.clone();
     let page_subtitle = chrome.ui.unanswered_page_subtitle.clone();
     render_html(TrendingTemplate {
@@ -131,6 +136,7 @@ pub(crate) async fn unanswered_page(
         page_title,
         page_subtitle,
         active_category: None,
+        can_post_in_category: true,
         child_nodes: Vec::new(),
         threads,
         pagination,
@@ -151,18 +157,19 @@ pub(crate) async fn wikipost_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
-    let all_threads = match state.db.list_wikiposts() {
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let all_threads = match state.db.list_wikiposts_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_wikiposts"),
     };
     let (threads, pagination) =
         paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/wikipost", "");
-    let categories = match state.db.list_categories() {
+    let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
     let page_subtitle = chrome.ui.wikipost_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
@@ -170,6 +177,7 @@ pub(crate) async fn wikipost_page(
         page_title: "WikiPost".into(),
         page_subtitle,
         active_category: None,
+        can_post_in_category: true,
         child_nodes: Vec::new(),
         threads,
         pagination,
@@ -186,12 +194,13 @@ pub(crate) async fn wikipost_page(
 
 pub(crate) async fn forum_list_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let start = Instant::now();
-    let groups = match state.db.list_forum_groups() {
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let groups = match state.db.list_forum_groups_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_forum_groups"),
     };
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
     render_html(ForumsTemplate {
         ui: chrome.ui,
         active_tab: "forums".into(),
@@ -225,7 +234,9 @@ pub(crate) fn thread_redirect_url(slug: &str, id: i64, view: Option<&str>) -> St
 pub(crate) async fn category_page_noslash(
     State(state): State<AppState>,
     Path(slug_id): Path<String>,
+    headers: HeaderMap,
 ) -> Response {
+    let actor = load_page_chrome(&state, &headers).session.actor();
     let cat_id = parse_dot_id(&slug_id);
     let cat_res = if cat_id > 0 {
         state.db.get_category_by_id(cat_id)
@@ -243,13 +254,25 @@ pub(crate) async fn category_page_noslash(
         }
         Err(err) => return db_error_response(&state, err, "category_lookup"),
     };
+    if !state.db.can_view_category(cat.id, actor).unwrap_or(false) {
+        if actor.user_id.is_none() && cat.view_access == "members" {
+            return Redirect::to("/login").into_response();
+        }
+        return (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_category_not_found,
+        )
+            .into_response();
+    }
     Redirect::permanent(&cat.url()).into_response()
 }
 
 pub(crate) async fn legacy_category_redirect(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    headers: HeaderMap,
 ) -> Response {
+    let actor = load_page_chrome(&state, &headers).session.actor();
     let cat = match state.db.get_category_by_slug(&slug) {
         Ok(Some(cat)) => cat,
         Ok(None) => {
@@ -261,6 +284,13 @@ pub(crate) async fn legacy_category_redirect(
         }
         Err(err) => return db_error_response(&state, err, "legacy_category_lookup"),
     };
+    if !state.db.can_view_category(cat.id, actor).unwrap_or(false) {
+        return (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_category_not_found,
+        )
+            .into_response();
+    }
     Redirect::permanent(&cat.url()).into_response()
 }
 
@@ -271,6 +301,8 @@ pub(crate) async fn category_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
     let cat_id = parse_dot_id(&slug_id);
     let cat_res = if cat_id > 0 {
         state.db.get_category_by_id(cat_id)
@@ -280,14 +312,17 @@ pub(crate) async fn category_page(
     let cat = match cat_res {
         Ok(Some(cat)) => cat,
         Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                ui_text(&state).error_category_not_found,
-            )
-                .into_response();
+            return (StatusCode::NOT_FOUND, chrome.ui.error_category_not_found).into_response();
         }
         Err(err) => return db_error_response(&state, err, "category_page_lookup"),
     };
+
+    if !state.db.can_view_category(cat.id, actor).unwrap_or(false) {
+        if actor.user_id.is_none() && cat.view_access == "members" {
+            return Redirect::to("/login").into_response();
+        }
+        return (StatusCode::NOT_FOUND, chrome.ui.error_category_not_found).into_response();
+    }
 
     if cat.is_link() && !cat.link_url.is_empty() {
         return Redirect::temporary(&cat.link_url).into_response();
@@ -297,22 +332,25 @@ pub(crate) async fn category_page(
         return Redirect::permanent(&cat.url()).into_response();
     }
 
-    let child_nodes = state.db.list_child_nodes(cat.id).unwrap_or_default();
+    let can_post_in_category = cat.is_forum() && actor.can_write_access(&cat.post_access);
+    let child_nodes = state
+        .db
+        .list_child_nodes_for(cat.id, actor)
+        .unwrap_or_default();
     let all_threads = if cat.is_category() {
         Vec::new()
     } else {
-        match state.db.list_trending(Some(&cat.slug)) {
+        match state.db.list_trending_for(Some(&cat.slug), actor) {
             Ok(v) => v,
             Err(err) => return db_error_response(&state, err, "category_list_trending"),
         }
     };
     let (threads, pagination) = paginate_vec(all_threads, q.page, THREADS_PER_PAGE, cat.url(), "");
-    let categories = match state.db.list_categories() {
+    let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
     let title = cat.name.clone();
     let subtitle = cat.description.clone();
     render_html(TrendingTemplate {
@@ -321,6 +359,7 @@ pub(crate) async fn category_page(
         page_title: title,
         page_subtitle: subtitle,
         active_category: Some(cat),
+        can_post_in_category,
         child_nodes,
         threads,
         pagination,
@@ -339,8 +378,17 @@ pub(crate) async fn thread_page_noslash(
     State(state): State<AppState>,
     Path(slug_id): Path<String>,
     Query(q): Query<ThreadSortQuery>,
+    headers: HeaderMap,
 ) -> Response {
+    let actor = load_page_chrome(&state, &headers).session.actor();
     let thread_id = parse_dot_id(&slug_id);
+    if !state.db.can_view_thread(thread_id, actor).unwrap_or(false) {
+        return (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response();
+    }
     let (id, slug) = match state.db.get_thread_canonical(thread_id) {
         Ok(Some(v)) => v,
         Ok(None) => {
@@ -359,12 +407,21 @@ pub(crate) async fn legacy_thread_redirect(
     State(state): State<AppState>,
     Path(id_slug): Path<String>,
     Query(q): Query<ThreadSortQuery>,
+    headers: HeaderMap,
 ) -> Response {
+    let actor = load_page_chrome(&state, &headers).session.actor();
     let thread_id: i64 = id_slug
         .split('-')
         .next()
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(0);
+    if !state.db.can_view_thread(thread_id, actor).unwrap_or(false) {
+        return (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response();
+    }
     let (id, slug) = match state.db.get_thread_canonical(thread_id) {
         Ok(Some(v)) => v,
         Ok(None) => {
@@ -386,15 +443,23 @@ pub(crate) async fn thread_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
     let thread_id = parse_dot_id(&slug_id);
+    let (can_view, can_reply) = match state.db.can_reply_in_thread_for(thread_id, actor) {
+        Ok(Some(pair)) => pair,
+        Ok(None) => {
+            return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "can_reply_in_thread_for"),
+    };
+    if !can_view {
+        return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
+    }
     let (id, canonical_slug) = match state.db.get_thread_canonical(thread_id) {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                ui_text(&state).error_discussion_not_found,
-            )
-                .into_response();
+            return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
         }
         Err(err) => return db_error_response(&state, err, "thread_canonical_lookup"),
     };
@@ -409,11 +474,7 @@ pub(crate) async fn thread_page(
     let (thread, all_posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                ui_text(&state).error_discussion_not_found,
-            )
-                .into_response();
+            return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
@@ -425,8 +486,6 @@ pub(crate) async fn thread_page(
     let (mut posts, pagination) =
         paginate_vec(all_posts, q.page, POSTS_PER_PAGE, thread.url(), query_extra);
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
-    let actor = chrome.session.actor();
     let bookmarked = chrome
         .session
         .user_id
@@ -448,6 +507,7 @@ pub(crate) async fn thread_page(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         can_moderate: actor.can_moderate(),
+        can_reply,
         account_name: chrome.session.account_name,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
@@ -457,7 +517,16 @@ pub(crate) async fn thread_page(
 pub(crate) async fn post_permalink_redirect(
     State(state): State<AppState>,
     Path(post_id): Path<i64>,
+    headers: HeaderMap,
 ) -> Response {
+    let actor = load_page_chrome(&state, &headers).session.actor();
+    if !state.db.can_view_post(post_id, actor).unwrap_or(false) {
+        return (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response();
+    }
     match state.db.get_post_location(post_id, POSTS_PER_PAGE) {
         Ok(Some((thread_id, slug, page))) => {
             let target = if page > 1 {
@@ -485,20 +554,18 @@ pub(crate) async fn user_profile_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
-    let (profile, threads, recent_posts) = match state.db.get_user_profile(&username) {
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let (profile, threads, recent_posts) = match state.db.get_user_profile_for(&username, actor) {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (StatusCode::NOT_FOUND, ui_text(&state).error_user_not_found).into_response();
+            return (StatusCode::NOT_FOUND, chrome.ui.error_user_not_found).into_response();
         }
         Err(err) => return db_error_response(&state, err, "get_user_profile"),
     };
     let stats = default_stats(&state.db);
-    let chrome = load_page_chrome(&state, &headers);
     let is_own_profile = chrome.session.user_id == Some(profile.id);
-    let can_ban_profile = chrome
-        .session
-        .actor()
-        .can_ban_target(profile.is_admin, profile.is_moderator);
+    let can_ban_profile = actor.can_ban_target(profile.is_admin, profile.is_moderator);
     render_html(ProfileTemplate {
         ui: chrome.ui,
         active_tab: "profile".into(),

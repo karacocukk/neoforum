@@ -1,0 +1,404 @@
+{% extends "admin_layout.html" %}
+
+{% block title %}{{ ui.admin_nav_email }} · {{ ui.administration }} · {{ site_name }}{% endblock %}
+{% block page_heading %}{{ ui.admin_nav_email }}{% endblock %}
+
+{% block content %}
+<div class="adm-stack">
+  <form method="post" action="/admin/email/settings" class="adm-card adm-mail-form" data-mail-settings-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="require_email_verification_present" value="1" />
+    <input type="hidden" name="send_welcome_email_present" value="1" />
+
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_mail_delivery_title }}</h2>
+        <p>{{ ui.admin_mail_delivery_hint }}</p>
+      </div>
+      {% if mail.is_enabled() %}
+      <span class="adm-pill is-ok">{{ ui.admin_mail_status_active }}: {{ mail.provider_display_name() }}</span>
+      {% else %}
+      <span class="adm-pill is-neutral">{{ ui.admin_mail_status_disabled }}</span>
+      {% endif %}
+    </div>
+
+    <div class="adm-form-grid">
+      <div class="adm-field adm-field-full">
+        <label for="mail_provider">{{ ui.admin_mail_provider_label }}</label>
+        <select id="mail_provider" name="provider" data-mail-provider-select>
+          <optgroup label="{{ ui.admin_mail_provider_group_general }}">
+            <option value="disabled" {% if mail.provider == "disabled" %}selected{% endif %}>{{ ui.admin_mail_provider_disabled }} - {{ ui.admin_mail_provider_disabled_desc }}</option>
+            <option value="smtp" {% if mail.provider == "smtp" %}selected{% endif %}>{{ ui.admin_mail_provider_smtp }} ({{ ui.admin_mail_provider_smtp_desc }})</option>
+          </optgroup>
+          <optgroup label="{{ ui.admin_mail_provider_group_api }}">
+            <option
+              value="resend"
+              {% if mail.provider == "resend" %}selected{% endif %}
+              data-api-title="Resend API"
+              data-api-hint="{{ ui.admin_mail_hint_resend }}"
+              data-api-placeholder="re_xxxxxxxxxxxxxxxxxxxxxxxxx"
+            >Resend (HTTPS API)</option>
+            <option
+              value="postmark"
+              {% if mail.provider == "postmark" %}selected{% endif %}
+              data-api-title="Postmark API"
+              data-api-hint="{{ ui.admin_mail_hint_postmark }}"
+              data-api-placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              data-api-extra="postmark"
+            >Postmark (HTTPS API)</option>
+            <option
+              value="mailgun"
+              {% if mail.provider == "mailgun" %}selected{% endif %}
+              data-api-title="Mailgun API"
+              data-api-hint="{{ ui.admin_mail_hint_mailgun }}"
+              data-api-placeholder="key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              data-api-extra="mailgun"
+            >Mailgun (HTTPS API - US / EU)</option>
+            <option
+              value="sendgrid"
+              {% if mail.provider == "sendgrid" %}selected{% endif %}
+              data-api-title="SendGrid API"
+              data-api-hint="{{ ui.admin_mail_hint_sendgrid }}"
+              data-api-placeholder="SG.xxxxxxxxxxxxxxxxxxxxxx"
+            >SendGrid (HTTPS API)</option>
+            <option
+              value="brevo"
+              {% if mail.provider == "brevo" %}selected{% endif %}
+              data-api-title="Brevo API"
+              data-api-hint="{{ ui.admin_mail_hint_brevo }}"
+              data-api-placeholder="xkeysib-xxxxxxxxxxxxxxxxxxxxxxxx"
+            >Brevo (HTTPS API)</option>
+            <option
+              value="mailersend"
+              {% if mail.provider == "mailersend" %}selected{% endif %}
+              data-api-title="MailerSend API"
+              data-api-hint="{{ ui.admin_mail_hint_mailersend }}"
+              data-api-placeholder="mlsn.xxxxxxxxxxxxxxxxxxxxxxxx"
+            >MailerSend (HTTPS API)</option>
+          </optgroup>
+        </select>
+        <p class="field-help">{{ ui.admin_mail_provider_help }}</p>
+      </div>
+
+      <div class="adm-field adm-field-full">
+        <label for="mail_site_base_url">{{ ui.admin_mail_base_url_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="mail_site_base_url" name="site_base_url" value="{{ mail.site_base_url }}" placeholder="{{ detected_base_url }}" maxlength="250" />
+        <p class="field-help">{{ ui.admin_mail_base_url_help }}</p>
+      </div>
+
+      <div class="adm-field">
+        <label for="mail_from_name">{{ ui.admin_mail_from_name_label }}</label>
+        <input id="mail_from_name" name="from_name" value="{{ mail.from_name }}" placeholder="{{ site_name }}" maxlength="80" />
+      </div>
+
+      <div class="adm-field">
+        <label for="mail_from_email">{{ ui.admin_mail_from_email_label }}</label>
+        <input id="mail_from_email" name="from_email" type="email" value="{{ mail.from_email }}" placeholder="noreply@example.com" maxlength="254" />
+      </div>
+
+      <div class="adm-field adm-field-full">
+        <label for="mail_reply_to">{{ ui.admin_mail_reply_to_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="mail_reply_to" name="reply_to" type="email" value="{{ mail.reply_to }}" placeholder="support@example.com" maxlength="254" />
+      </div>
+    </div>
+
+    <div class="adm-provider-box" data-mail-provider-panel="smtp" {% if mail.provider != "smtp" %}hidden{% endif %}>
+      <div class="adm-provider-box-head">
+        <h3>{{ ui.admin_mail_smtp_section }}</h3>
+        <p>{{ ui.admin_mail_smtp_hint }}</p>
+      </div>
+      <div class="adm-form-grid">
+        <div class="adm-field adm-field-full">
+          <label for="smtp_preset">{{ ui.admin_mail_smtp_preset_label }}</label>
+          <select id="smtp_preset" data-smtp-preset>
+            <option value="">{{ ui.admin_mail_smtp_preset_custom }}</option>
+            <option value="ses_us" data-host="email-smtp.us-east-1.amazonaws.com" data-port="587" data-sec="starttls">Amazon SES (US East - us-east-1)</option>
+            <option value="ses_eu" data-host="email-smtp.eu-central-1.amazonaws.com" data-port="587" data-sec="starttls">Amazon SES (EU Central - eu-central-1)</option>
+            <option value="gmail" data-host="smtp.gmail.com" data-port="587" data-sec="starttls">Gmail / Google Workspace</option>
+            <option value="zoho" data-host="smtp.zoho.com" data-port="465" data-sec="tls">Zoho Mail (Global)</option>
+            <option value="zoho_eu" data-host="smtp.zoho.eu" data-port="465" data-sec="tls">Zoho Mail (EU)</option>
+            <option value="fastmail" data-host="smtp.fastmail.com" data-port="465" data-sec="tls">Fastmail</option>
+            <option value="outlook" data-host="smtp.office365.com" data-port="587" data-sec="starttls">Microsoft 365 / Outlook</option>
+            <option value="migadu" data-host="smtp.migadu.com" data-port="465" data-sec="tls">Migadu</option>
+            <option value="proton" data-host="smtp.protonmail.ch" data-port="587" data-sec="starttls">Proton Mail SMTP</option>
+          </select>
+          <p class="field-help">{{ ui.admin_mail_smtp_preset_help }}</p>
+        </div>
+        <div class="adm-field">
+          <label for="smtp_host">{{ ui.admin_mail_smtp_host }}</label>
+          <input id="smtp_host" name="smtp_host" value="{{ mail.smtp_host }}" placeholder="smtp.example.com" maxlength="255" />
+        </div>
+        <div class="adm-field">
+          <label for="smtp_port">{{ ui.admin_mail_smtp_port }}</label>
+          <input id="smtp_port" name="smtp_port" type="number" min="1" max="65535" value="{{ mail.smtp_port }}" placeholder="587" />
+        </div>
+        <div class="adm-field">
+          <label for="smtp_security">{{ ui.admin_mail_smtp_security }}</label>
+          <select id="smtp_security" name="smtp_security">
+            <option value="starttls" {% if mail.smtp_security == "starttls" %}selected{% endif %}>STARTTLS (587)</option>
+            <option value="tls" {% if mail.smtp_security == "tls" %}selected{% endif %}>Implicit TLS / SSL (465)</option>
+            <option value="none" {% if mail.smtp_security == "none" %}selected{% endif %}>{{ ui.admin_mail_smtp_none }}</option>
+          </select>
+        </div>
+        <div class="adm-field">
+          <label for="smtp_username">{{ ui.admin_mail_smtp_user }} <span class="field-optional">{{ ui.optional }}</span></label>
+          <input id="smtp_username" name="smtp_username" value="{{ mail.smtp_username }}" autocomplete="off" maxlength="255" />
+        </div>
+        <div class="adm-field adm-field-full">
+          <div class="adm-secret-label-row">
+            <label for="smtp_password">{{ ui.admin_mail_smtp_pass }} <span class="field-optional">{{ ui.optional }}</span></label>
+            {% if mail.has_smtp_password() %}
+            <span class="adm-pill is-ok">{{ ui.admin_mail_secret_saved }}</span>
+            {% endif %}
+          </div>
+          <input id="smtp_password" name="smtp_password" type="password" value="" autocomplete="new-password" placeholder="{% if mail.has_smtp_password() %}{{ ui.admin_mail_secret_keep_placeholder }}{% else %}••••••••••••{% endif %}" maxlength="255" />
+          {% if mail.has_smtp_password() %}
+          <label class="adm-checkbox adm-clear-secret">
+            <input type="checkbox" name="clear_smtp_password" value="1" />
+            <span>{{ ui.admin_mail_clear_secret }}</span>
+          </label>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div
+      class="adm-provider-box"
+      data-mail-provider-panel="api"
+      data-saved-api-providers="{{ mail.saved_api_providers_csv() }}"
+      data-keep-placeholder="{{ ui.admin_mail_secret_keep_placeholder }}"
+      {% if !mail.is_api_provider() %}hidden{% endif %}
+    >
+      <div class="adm-provider-box-head">
+        <h3 data-api-panel-title>{{ mail.provider_display_name() }} API</h3>
+        <p data-api-panel-hint>{{ ui.admin_mail_hint_resend }}</p>
+      </div>
+      <div class="adm-form-grid">
+        <div class="adm-field adm-field-full">
+          <div class="adm-secret-label-row">
+            <label for="mail_api_key">{{ ui.admin_mail_api_key_label }}</label>
+            <span class="adm-pill is-ok" data-api-saved-badge {% if !mail.has_api_key() %}hidden{% endif %}>{{ ui.admin_mail_secret_saved }}</span>
+          </div>
+          <input
+            id="mail_api_key"
+            name="api_key"
+            type="password"
+            value=""
+            autocomplete="new-password"
+            placeholder="{% if mail.has_api_key() %}{{ ui.admin_mail_secret_keep_placeholder }}{% else %}re_xxxxxxxxxxxxxxxxxxxxxxxxx{% endif %}"
+            maxlength="255"
+            data-api-key-input
+          />
+          <p class="field-help">{{ ui.admin_mail_api_key_help }}</p>
+          <label class="adm-checkbox adm-clear-secret" data-api-clear-wrap {% if !mail.has_api_key() %}hidden{% endif %}>
+            <input type="checkbox" name="clear_api_key" value="1" data-api-clear-input />
+            <span>{{ ui.admin_mail_clear_secret }}</span>
+          </label>
+        </div>
+
+        <div class="adm-field" data-api-extra-field="mailgun" {% if mail.provider != "mailgun" %}hidden{% endif %}>
+          <label for="mailgun_domain">{{ ui.admin_mail_mailgun_domain_label }}</label>
+          <input id="mailgun_domain" name="mailgun_domain" value="{{ mail.mailgun_domain }}" placeholder="mg.example.com" maxlength="253" />
+        </div>
+        <div class="adm-field" data-api-extra-field="mailgun" {% if mail.provider != "mailgun" %}hidden{% endif %}>
+          <label for="mailgun_region">{{ ui.admin_mail_mailgun_region_label }}</label>
+          <select id="mailgun_region" name="mailgun_region">
+            <option value="us" {% if mail.mailgun_region != "eu" %}selected{% endif %}>US (api.mailgun.net)</option>
+            <option value="eu" {% if mail.mailgun_region == "eu" %}selected{% endif %}>EU (api.eu.mailgun.net)</option>
+          </select>
+        </div>
+
+        <div class="adm-field adm-field-full" data-api-extra-field="postmark" {% if mail.provider != "postmark" %}hidden{% endif %}>
+          <label for="postmark_stream">{{ ui.admin_mail_postmark_stream_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+          <input id="postmark_stream" name="postmark_stream" value="{{ mail.postmark_stream }}" placeholder="outbound" maxlength="64" />
+          <p class="field-help">{{ ui.admin_mail_postmark_stream_help }}</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="adm-mail-policies">
+      <div class="adm-check-row">
+        <label class="adm-checkbox">
+          <input type="checkbox" name="require_email_verification" value="1" {% if mail.require_email_verification %}checked{% endif %} />
+          <span>{{ ui.admin_mail_require_verify }}</span>
+        </label>
+        <label class="adm-checkbox">
+          <input type="checkbox" name="send_welcome_email" value="1" {% if mail.send_welcome_email %}checked{% endif %} />
+          <span>{{ ui.admin_mail_send_welcome }}</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="adm-save-bar">
+      <button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button>
+    </div>
+  </form>
+
+  <section class="adm-card">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_mail_test_title }}</h2>
+        <p>{{ ui.admin_mail_test_hint }}</p>
+      </div>
+    </div>
+    <form method="post" action="/admin/email/test" class="adm-mail-test-row">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="adm-field">
+        <label for="test_recipient">{{ ui.admin_mail_test_recipient }}</label>
+        <input id="test_recipient" name="recipient" type="email" value="{{ admin_email }}" placeholder="admin@example.com" required />
+      </div>
+      <div class="adm-field">
+        <label for="test_template_key">{{ ui.admin_mail_test_template }}</label>
+        <select id="test_template_key" name="template_key">
+          <option value="test_email">{{ ui.admin_mail_tpl_test }}</option>
+          <option value="password_reset">{{ ui.admin_mail_tpl_reset }}</option>
+          <option value="email_verification">{{ ui.admin_mail_tpl_verify }}</option>
+          <option value="welcome">{{ ui.admin_mail_tpl_welcome }}</option>
+        </select>
+      </div>
+      <div class="adm-field adm-mail-test-btn-wrap">
+        <button type="submit" class="adm-btn adm-btn-primary">{{ ui.admin_mail_test_btn }}</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="adm-card" id="templates">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_mail_templates_title }}</h2>
+        <p>{{ ui.admin_mail_templates_hint }}</p>
+      </div>
+    </div>
+
+    <div class="adm-tpl-tabs" role="tablist">
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "password_reset" %} is-active{% endif %}" data-mail-tpl-tab="password_reset">{{ ui.admin_mail_tpl_reset }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "email_verification" %} is-active{% endif %}" data-mail-tpl-tab="email_verification">{{ ui.admin_mail_tpl_verify }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "welcome" %} is-active{% endif %}" data-mail-tpl-tab="welcome">{{ ui.admin_mail_tpl_welcome }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "test_email" %} is-active{% endif %}" data-mail-tpl-tab="test_email">{{ ui.admin_mail_tpl_test }}</button>
+    </div>
+
+    <div class="adm-var-bar">
+      <span class="adm-var-label">{{ ui.admin_mail_vars_label }}:</span>
+      <div class="adm-var-chips">
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{forum_name}}" }}">&#123;&#123;forum_name&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{username}}" }}">&#123;&#123;username&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{email}}" }}">&#123;&#123;email&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{action_url}}" }}">&#123;&#123;action_url&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{expires_minutes}}" }}">&#123;&#123;expires_minutes&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{site_url}}" }}">&#123;&#123;site_url&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{year}}" }}">&#123;&#123;year&#125;&#125;</button>
+      </div>
+    </div>
+
+    {% for tpl in templates %}
+    <div
+      class="adm-tpl-panel"
+      data-mail-tpl-panel="{{ tpl.key }}"
+      data-sample-forum="{{ site_name }}"
+      data-sample-site="{{ detected_base_url }}"
+      data-sample-user="{{ admin_name }}"
+      data-sample-email="{{ admin_email }}"
+      {% if active_template_key != tpl.key %}hidden{% endif %}
+    >
+      <div class="adm-tpl-workbench">
+        <form method="post" action="/admin/email/templates/{{ tpl.key }}" class="adm-tpl-editor-col">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+          <div class="adm-field">
+            <label for="tpl-subj-{{ tpl.key }}">{{ ui.admin_mail_subject_label }}</label>
+            <input id="tpl-subj-{{ tpl.key }}" name="subject" value="{{ tpl.subject }}" maxlength="200" required data-mail-subject-input />
+          </div>
+
+          <div class="adm-field">
+            <label for="tpl-html-{{ tpl.key }}">{{ ui.admin_mail_html_label }}</label>
+            <textarea id="tpl-html-{{ tpl.key }}" name="html_body" rows="16" class="adm-code-textarea" required data-mail-html-input>{{ tpl.html_body }}</textarea>
+            <p class="field-help">{{ ui.admin_mail_html_help }}</p>
+          </div>
+
+          <details class="adm-text-fallback-details">
+            <summary>{{ ui.admin_mail_text_label }} <span class="field-optional">{{ ui.optional }}</span></summary>
+            <div class="adm-field" style="margin-top: 10px;">
+              <textarea id="tpl-text-{{ tpl.key }}" name="text_body" rows="5" class="adm-code-textarea" placeholder="{{ ui.admin_mail_text_placeholder }}">{{ tpl.text_body }}</textarea>
+            </div>
+          </details>
+
+          <div class="adm-tpl-actions">
+            <button type="submit" class="adm-btn adm-btn-primary">{{ ui.admin_mail_save_tpl }}</button>
+            <button type="submit" form="reset-tpl-{{ tpl.key }}" class="adm-btn adm-btn-ghost">{{ ui.admin_mail_reset_tpl }}</button>
+          </div>
+        </form>
+
+        <div class="adm-tpl-preview-col">
+          <div class="adm-preview-toolbar">
+            <span class="adm-preview-heading">{{ ui.admin_mail_live_preview }}</span>
+            <div class="adm-preview-modes">
+              <button type="button" class="adm-preview-mode-btn is-active" data-preview-mode="desktop">{{ ui.admin_mail_preview_desktop }}</button>
+              <button type="button" class="adm-preview-mode-btn" data-preview-mode="mobile">{{ ui.admin_mail_preview_mobile }}</button>
+            </div>
+          </div>
+          <div class="adm-preview-subject-bar">
+            <span>{{ ui.admin_mail_subject_label }}:</span>
+            <strong data-mail-preview-subject></strong>
+          </div>
+          <div class="adm-preview-frame-wrap" data-mail-preview-wrap>
+            <iframe class="adm-mail-preview-frame" sandbox="" title="{{ ui.admin_mail_live_preview }}" data-mail-preview-frame></iframe>
+          </div>
+        </div>
+      </div>
+
+      <form id="reset-tpl-{{ tpl.key }}" method="post" action="/admin/email/templates/{{ tpl.key }}/reset" data-adm-confirm="{{ ui.admin_mail_reset_confirm }}" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      </form>
+    </div>
+    {% endfor %}
+  </section>
+
+  <section class="adm-card">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_mail_logs_title }}</h2>
+        <p>{{ ui.admin_mail_logs_hint }}</p>
+      </div>
+      <span class="adm-count-chip">{{ mail_logs.len() }}</span>
+    </div>
+
+    {% if mail_logs.is_empty() %}
+    <div class="adm-empty"><p>{{ ui.admin_mail_logs_empty }}</p></div>
+    {% else %}
+    <div class="adm-table-wrap">
+      <table class="adm-table">
+        <thead>
+          <tr>
+            <th>{{ ui.admin_mail_log_template }}</th>
+            <th>{{ ui.admin_mail_log_recipient }}</th>
+            <th>{{ ui.admin_mail_log_provider }}</th>
+            <th>{{ ui.admin_mail_log_status }}</th>
+            <th>{{ ui.admin_mail_log_time }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in mail_logs %}
+          <tr>
+            <td><code>{{ log.template_key }}</code></td>
+            <td>{{ log.recipient }}</td>
+            <td><span class="adm-pill is-neutral">{{ log.provider }}</span></td>
+            <td>
+              {% if log.status == "sent" %}
+              <span class="adm-pill is-ok">{{ ui.admin_mail_log_sent }}</span>
+              {% else %}
+              <span class="adm-pill is-danger">{{ ui.admin_mail_log_failed }}</span>
+              {% if log.error_message != "" %}
+              <div class="adm-log-err-msg">{{ log.error_message }}</div>
+              {% endif %}
+              {% endif %}
+            </td>
+            <td class="adm-muted-cell">{{ log.created_ago }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

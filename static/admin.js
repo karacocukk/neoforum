@@ -117,7 +117,16 @@
     function renderOptions() {
       menu.innerHTML = '';
       var opts = Array.prototype.slice.call(select.options);
+      var lastGroup = null;
       opts.forEach(function (opt, idx) {
+        if (opt.parentNode && opt.parentNode.tagName === 'OPTGROUP' && opt.parentNode !== lastGroup) {
+          lastGroup = opt.parentNode;
+          var grp = document.createElement('li');
+          grp.className = 'adm-select-group';
+          grp.setAttribute('role', 'presentation');
+          grp.textContent = lastGroup.label || '';
+          menu.appendChild(grp);
+        }
         var li = document.createElement('li');
         li.className = 'adm-select-option' + (opt.selected ? ' is-selected' : '');
         li.setAttribute('role', 'option');
@@ -244,4 +253,218 @@
       }
     });
   });
+
+  // Mail provider dynamic panel switching & SMTP quick presets
+  var mailForm = document.querySelector('[data-mail-settings-form]');
+  if (mailForm) {
+    var providerSelect = mailForm.querySelector('[data-mail-provider-select]');
+    var smtpPanel = mailForm.querySelector('[data-mail-provider-panel="smtp"]');
+    var apiPanel = mailForm.querySelector('[data-mail-provider-panel="api"]');
+
+    function syncMailProvider() {
+      if (!providerSelect) return;
+      var active = providerSelect.value || 'disabled';
+      var opt = providerSelect.options[providerSelect.selectedIndex];
+      var isSmtp = active === 'smtp';
+      var isApi = active !== 'disabled' && !isSmtp;
+
+      if (smtpPanel) smtpPanel.hidden = !isSmtp;
+      if (apiPanel) {
+        apiPanel.hidden = !isApi;
+        if (isApi && opt) {
+          var titleEl = apiPanel.querySelector('[data-api-panel-title]');
+          var hintEl = apiPanel.querySelector('[data-api-panel-hint]');
+          var keyInput = apiPanel.querySelector('[data-api-key-input]');
+          var savedBadge = apiPanel.querySelector('[data-api-saved-badge]');
+          var clearWrap = apiPanel.querySelector('[data-api-clear-wrap]');
+          var clearInput = apiPanel.querySelector('[data-api-clear-input]');
+          var savedRaw = apiPanel.getAttribute('data-saved-api-providers') || '';
+          var savedList = savedRaw ? savedRaw.split(',') : [];
+          var hasSaved = savedList.indexOf(active) !== -1;
+
+          if (titleEl) titleEl.textContent = opt.getAttribute('data-api-title') || 'API';
+          if (hintEl) hintEl.textContent = opt.getAttribute('data-api-hint') || '';
+          if (savedBadge) savedBadge.hidden = !hasSaved;
+          if (clearWrap) clearWrap.hidden = !hasSaved;
+          if (clearInput && !hasSaved) clearInput.checked = false;
+          if (keyInput) {
+            var keepPh = apiPanel.getAttribute('data-keep-placeholder') || '';
+            var rawPh = opt.getAttribute('data-api-placeholder') || '••••••••••••';
+            keyInput.placeholder = hasSaved ? keepPh : rawPh;
+          }
+
+          var activeExtra = opt.getAttribute('data-api-extra') || '';
+          apiPanel.querySelectorAll('[data-api-extra-field]').forEach(function (el) {
+            el.hidden = el.getAttribute('data-api-extra-field') !== activeExtra;
+          });
+        }
+      }
+    }
+
+    syncMailProvider();
+    if (providerSelect) {
+      providerSelect.addEventListener('change', syncMailProvider);
+    }
+
+    var smtpPreset = mailForm.querySelector('[data-smtp-preset]');
+    if (smtpPreset) {
+      smtpPreset.addEventListener('change', function () {
+        var opt = smtpPreset.options[smtpPreset.selectedIndex];
+        if (!opt || !opt.value) return;
+        var host = opt.getAttribute('data-host') || '';
+        var port = opt.getAttribute('data-port') || '587';
+        var sec = opt.getAttribute('data-sec') || 'starttls';
+        var hostInput = document.getElementById('smtp_host');
+        var portInput = document.getElementById('smtp_port');
+        var secSelect = document.getElementById('smtp_security');
+        if (hostInput && host) hostInput.value = host;
+        if (portInput && port) portInput.value = port;
+        if (secSelect && sec) {
+          secSelect.value = sec;
+          secSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+    }
+  }
+
+  // Email template tabs, variable insertion, and live sandboxed preview
+  var tplTabs = document.querySelectorAll('[data-mail-tpl-tab]');
+  var tplPanels = document.querySelectorAll('[data-mail-tpl-panel]');
+  if (tplTabs.length && tplPanels.length) {
+    var lastFocusedField = null;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderPanelPreview(panel, forceRemount) {
+      if (!panel) return;
+      var subjInput = panel.querySelector('[data-mail-subject-input]');
+      var htmlInput = panel.querySelector('[data-mail-html-input]');
+      var subjOut = panel.querySelector('[data-mail-preview-subject]');
+      var frame = panel.querySelector('[data-mail-preview-frame]');
+      if (!subjInput || !htmlInput || !frame) return;
+
+      var key = panel.getAttribute('data-mail-tpl-panel') || 'test_email';
+      var site = panel.getAttribute('data-sample-site') || 'https://forum.example.com';
+      var forumName = panel.getAttribute('data-sample-forum') || 'NeoForum';
+      var username = panel.getAttribute('data-sample-user') || 'admin';
+      var email = panel.getAttribute('data-sample-email') || 'member@example.com';
+      var actionUrl = key === 'password_reset'
+        ? site + '/reset-password/example-preview-token'
+        : key === 'email_verification'
+          ? site + '/verify-email/example-preview-token'
+          : site;
+      var expires = key === 'email_verification' ? '1440' : '30';
+      var year = String(new Date().getFullYear());
+
+      function subVars(src, htmlMode) {
+        var f = htmlMode ? escapeHtml : function (v) { return v; };
+        return src
+          .replace(/\{\{forum_name\}\}/g, f(forumName))
+          .replace(/\{\{site_url\}\}/g, f(site))
+          .replace(/\{\{username\}\}/g, f(username))
+          .replace(/\{\{email\}\}/g, f(email))
+          .replace(/\{\{action_url\}\}/g, f(actionUrl))
+          .replace(/\{\{expires_minutes\}\}/g, f(expires))
+          .replace(/\{\{year\}\}/g, f(year));
+      }
+
+      if (subjOut) {
+        subjOut.textContent = subVars(subjInput.value, false);
+      }
+
+      var renderedHtml = subVars(htmlInput.value, true);
+      if (forceRemount && frame.parentNode) {
+        void panel.offsetWidth;
+        var fresh = document.createElement('iframe');
+        fresh.className = frame.className;
+        fresh.setAttribute('sandbox', '');
+        fresh.setAttribute('title', frame.getAttribute('title') || '');
+        fresh.setAttribute('data-mail-preview-frame', '');
+        frame.parentNode.replaceChild(fresh, frame);
+        fresh.srcdoc = renderedHtml;
+      } else {
+        frame.srcdoc = renderedHtml;
+      }
+    }
+
+    function activateTplTab(key) {
+      tplTabs.forEach(function (btn) {
+        btn.classList.toggle('is-active', btn.getAttribute('data-mail-tpl-tab') === key);
+      });
+      tplPanels.forEach(function (panel) {
+        var active = panel.getAttribute('data-mail-tpl-panel') === key;
+        panel.hidden = !active;
+        if (active) {
+          renderPanelPreview(panel, true);
+          lastFocusedField = panel.querySelector('[data-mail-html-input]');
+        }
+      });
+    }
+
+    tplTabs.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activateTplTab(btn.getAttribute('data-mail-tpl-tab'));
+      });
+    });
+
+    tplPanels.forEach(function (panel) {
+      panel.querySelectorAll('input[type="text"], input:not([type]), textarea').forEach(function (el) {
+        el.addEventListener('focus', function () {
+          lastFocusedField = el;
+        });
+      });
+      var subjInput = panel.querySelector('[data-mail-subject-input]');
+      var htmlInput = panel.querySelector('[data-mail-html-input]');
+      var timer = null;
+      function schedulePreview() {
+        clearTimeout(timer);
+        timer = setTimeout(function () { renderPanelPreview(panel); }, 120);
+      }
+      if (subjInput) subjInput.addEventListener('input', schedulePreview);
+      if (htmlInput) htmlInput.addEventListener('input', schedulePreview);
+
+      var previewWrap = panel.querySelector('[data-mail-preview-wrap]');
+      panel.querySelectorAll('[data-preview-mode]').forEach(function (modeBtn) {
+        modeBtn.addEventListener('click', function () {
+          var mode = modeBtn.getAttribute('data-preview-mode');
+          panel.querySelectorAll('[data-preview-mode]').forEach(function (b) {
+            b.classList.toggle('is-active', b === modeBtn);
+          });
+          if (previewWrap) {
+            previewWrap.classList.toggle('is-mobile', mode === 'mobile');
+          }
+        });
+      });
+
+      if (!panel.hidden) {
+        renderPanelPreview(panel);
+        lastFocusedField = htmlInput;
+      }
+    });
+
+    document.querySelectorAll('[data-insert-var]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        var token = chip.getAttribute('data-insert-var') || '';
+        var activePanel = document.querySelector('[data-mail-tpl-panel]:not([hidden])');
+        if (!activePanel) return;
+        var field = (lastFocusedField && activePanel.contains(lastFocusedField))
+          ? lastFocusedField
+          : activePanel.querySelector('[data-mail-html-input]');
+        if (!field) return;
+        var start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
+        var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
+        field.value = field.value.slice(0, start) + token + field.value.slice(end);
+        field.focus();
+        field.setSelectionRange(start + token.length, start + token.length);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+  }
 })();

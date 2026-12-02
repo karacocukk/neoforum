@@ -39,9 +39,25 @@
 <div class="account-security-grid">
   <section class="mr-board account-panel">
     <div class="account-panel-head">
-      <h2>{{ ui.account_email_heading }}</h2>
+      <div class="verify-status-row">
+        <h2>{{ ui.account_email_heading }}</h2>
+        {% if profile.email_verified %}
+        <span class="verify-pill is-verified">{{ ui.email_verified_badge }}</span>
+        {% else %}
+        <span class="verify-pill is-unverified">{{ ui.email_unverified_badge }}</span>
+        {% endif %}
+      </div>
       <p>{{ ui.account_email_hint }}</p>
     </div>
+    {% if !profile.email_verified && mail_enabled %}
+    <div class="verify-callout">
+      <span>{{ ui.email_unverified_callout }}</span>
+      <form method="post" action="/account/resend-verification">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="toolbar-btn">{{ ui.email_resend_verify_btn }}</button>
+      </form>
+    </div>
+    {% endif %}
     <form method="post" action="/account/email" class="account-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="account-field">

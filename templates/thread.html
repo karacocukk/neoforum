@@ -85,7 +85,7 @@
     {% if thread.last_post_id > 0 %}
     <a href="/posts/{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
     {% endif %}
-    {% if !thread.is_locked %}
+    {% if !thread.is_locked && can_reply %}
     <a href="#quick-reply" class="toolbar-btn">{{ ui.reply }}</a>
     {% endif %}
   </div>
@@ -102,6 +102,8 @@
 <section id="quick-reply" class="quick-reply-panel">
   {% if thread.is_locked %}
   <p class="locked-notice">{{ ui.thread_locked_notice }}</p>
+  {% else if account_name != ui.sign_in && !can_reply %}
+  <p class="locked-notice">{{ ui.error_forum_reply_disabled }}</p>
   {% else if account_name != ui.sign_in %}
   <div class="quick-reply-head">{{ ui.write_reply }}</div>
   <form

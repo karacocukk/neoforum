@@ -10,13 +10,19 @@ use std::sync::{Arc, Mutex};
 use crate::i18n::{
     format_exact_date, format_joined_date, format_reaction_count, format_relative_time, UiText,
 };
+use crate::mail::{
+    api_key_setting_name, default_email_template, hash_token, is_api_provider,
+    is_valid_template_key, normalize_mail_provider, normalize_mailgun_region,
+    normalize_smtp_security, EmailTemplateRow, MailLogEntry, MailSettings, API_PROVIDERS,
+    TEMPLATE_KEYS,
+};
 use crate::markdown::{plain_snippet, render_safe_markdown, slugify};
 use crate::models::{
     AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, BookmarkItem, Category, EditablePost,
     ForumExtendedSettings, ForumGroup, ForumStats, PostView, ProfilePostSummary, ReactionCount,
     ReportItem, SearchHit, SubforumLink, ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
 };
-use crate::permissions::Actor;
+use crate::permissions::{normalize_view_access, normalize_write_access, Actor};
 
 pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
 
@@ -40,7 +46,32 @@ pub struct NodeInput<'a> {
     pub sort_order: Option<i64>,
     pub display_in_list: bool,
     pub allow_posting: bool,
+    pub view_access: &'a str,
+    pub post_access: &'a str,
+    pub reply_access: &'a str,
     pub link_url: &'a str,
+}
+
+#[derive(Debug, Clone)]
+pub struct MailSettingsUpdate<'a> {
+    pub site_base_url: &'a str,
+    pub provider: &'a str,
+    pub from_name: &'a str,
+    pub from_email: &'a str,
+    pub reply_to: &'a str,
+    pub smtp_host: &'a str,
+    pub smtp_port: u16,
+    pub smtp_security: &'a str,
+    pub smtp_username: &'a str,
+    pub smtp_password: &'a str,
+    pub clear_smtp_password: bool,
+    pub api_key: &'a str,
+    pub clear_api_key: bool,
+    pub mailgun_domain: &'a str,
+    pub mailgun_region: &'a str,
+    pub postmark_stream: &'a str,
+    pub require_email_verification: bool,
+    pub send_welcome_email: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -234,6 +265,39 @@ impl Db {
 
             CREATE INDEX IF NOT EXISTS idx_reports_status ON post_reports(status, created_at DESC);
 
+            CREATE TABLE IF NOT EXISTS email_templates (
+                key TEXT PRIMARY KEY,
+                subject TEXT NOT NULL,
+                html_body TEXT NOT NULL,
+                text_body TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS auth_tokens (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                purpose TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                expires_at TEXT NOT NULL,
+                used_at TEXT,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_auth_tokens_user ON auth_tokens(user_id, purpose);
+            CREATE INDEX IF NOT EXISTS idx_auth_tokens_exp ON auth_tokens(expires_at);
+
+            CREATE TABLE IF NOT EXISTS mail_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                template_key TEXT NOT NULL,
+                recipient TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                status TEXT NOT NULL,
+                error_message TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_mail_logs_created ON mail_logs(created_at DESC);
+
             INSERT OR IGNORE INTO forum_settings (key, value) VALUES
                 ('forum_name', 'NeoForum'), ('forum_logo_url', ''), ('forum_language', 'en');
             ",
@@ -283,6 +347,7 @@ impl Db {
             "ALTER TABLE users ADD COLUMN website TEXT NOT NULL DEFAULT ''",
             [],
         );
+        let _ = conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT", []);
         let _ = conn.execute(
             "ALTER TABLE categories ADD COLUMN parent_id INTEGER REFERENCES categories(id) ON DELETE SET NULL",
             [],
@@ -300,11 +365,31 @@ impl Db {
             [],
         );
         let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN view_access TEXT NOT NULL DEFAULT 'everyone'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN post_access TEXT NOT NULL DEFAULT 'members'",
+            [],
+        );
+        let _ = conn.execute(
+            "ALTER TABLE categories ADD COLUMN reply_access TEXT NOT NULL DEFAULT 'members'",
+            [],
+        );
+        let _ = conn.execute(
             "ALTER TABLE categories ADD COLUMN link_url TEXT NOT NULL DEFAULT ''",
             [],
         );
         let _ = conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_categories_parent ON categories(parent_id, sort_order)",
+            [],
+        );
+        let _ = conn.execute(
+            "UPDATE categories SET post_access = 'staff' WHERE node_type = 'forum' AND allow_posting = 0 AND post_access = 'members'",
+            [],
+        );
+        let _ = conn.execute(
+            "UPDATE users SET email_verified_at = created_at WHERE is_admin = 1 AND email_verified_at IS NULL",
             [],
         );
         let _ = conn.execute(
@@ -583,9 +668,11 @@ impl Db {
         ];
         let color = palette[name.len() % palette.len()];
         let conn = self.conn.lock().unwrap();
+        let now = Utc::now().to_rfc3339();
+        let verified_at: Option<&str> = if is_admin { Some(&now) } else { None };
         conn.execute(
-            "INSERT INTO users (username, email, password_hash, is_admin, initials, avatar_color, role_label, post_count, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)",
-            params![name, email.trim(), password_hash, is_admin as i64, initials, color, if is_admin { "Administrator" } else { "Member" }, Utc::now().to_rfc3339()],
+            "INSERT INTO users (username, email, password_hash, is_admin, initials, avatar_color, role_label, post_count, created_at, email_verified_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9)",
+            params![name, email.trim(), password_hash, is_admin as i64, initials, color, if is_admin { "Administrator" } else { "Member" }, now, verified_at],
         )?;
         Ok(conn.last_insert_rowid())
     }
@@ -722,7 +809,23 @@ impl Db {
             .filter(|s| !s.is_empty())
             .unwrap_or(input.name);
         let slug = slugify(slug_source);
-        let allow_posting = if node_type == "forum" && input.allow_posting {
+        let view_access = normalize_view_access(input.view_access);
+        let post_access = if node_type == "forum" {
+            let normalized = normalize_write_access(input.post_access);
+            if !input.allow_posting && normalized == "members" {
+                "staff"
+            } else {
+                normalized
+            }
+        } else {
+            "members"
+        };
+        let reply_access = if node_type == "forum" {
+            normalize_write_access(input.reply_access)
+        } else {
+            "members"
+        };
+        let allow_posting = if node_type == "forum" && post_access == "members" {
             1
         } else {
             0
@@ -733,8 +836,8 @@ impl Db {
             ""
         };
         conn.execute(
-            "INSERT INTO categories (name, slug, description, icon, accent_color, sort_order, parent_id, node_type, display_in_list, allow_posting, link_url)
-             VALUES (?1, ?2, ?3, ?4, '#5273a3', ?5, ?6, ?7, ?8, ?9, ?10)",
+            "INSERT INTO categories (name, slug, description, icon, accent_color, sort_order, parent_id, node_type, display_in_list, allow_posting, view_access, post_access, reply_access, link_url)
+             VALUES (?1, ?2, ?3, ?4, '#5273a3', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 input.name.trim(),
                 slug,
@@ -745,6 +848,9 @@ impl Db {
                 node_type,
                 if input.display_in_list { 1 } else { 0 },
                 allow_posting,
+                view_access,
+                post_access,
+                reply_access,
                 link_url
             ],
         )?;
@@ -809,7 +915,23 @@ impl Db {
             .unwrap_or(input.name);
         let slug = slugify(slug_source);
         let order = input.sort_order.unwrap_or(10).max(0);
-        let allow_posting = if node_type == "forum" && input.allow_posting {
+        let view_access = normalize_view_access(input.view_access);
+        let post_access = if node_type == "forum" {
+            let normalized = normalize_write_access(input.post_access);
+            if !input.allow_posting && normalized == "members" {
+                "staff"
+            } else {
+                normalized
+            }
+        } else {
+            "members"
+        };
+        let reply_access = if node_type == "forum" {
+            normalize_write_access(input.reply_access)
+        } else {
+            "members"
+        };
+        let allow_posting = if node_type == "forum" && post_access == "members" {
             1
         } else {
             0
@@ -822,8 +944,9 @@ impl Db {
         let updated = conn.execute(
             "UPDATE categories
              SET name = ?1, slug = ?2, description = ?3, icon = ?4, sort_order = ?5,
-                 parent_id = ?6, node_type = ?7, display_in_list = ?8, allow_posting = ?9, link_url = ?10
-             WHERE id = ?11",
+                 parent_id = ?6, node_type = ?7, display_in_list = ?8, allow_posting = ?9,
+                 view_access = ?10, post_access = ?11, reply_access = ?12, link_url = ?13
+             WHERE id = ?14",
             params![
                 input.name.trim(),
                 slug,
@@ -834,6 +957,9 @@ impl Db {
                 node_type,
                 if input.display_in_list { 1 } else { 0 },
                 allow_posting,
+                view_access,
+                post_access,
+                reply_access,
                 link_url,
                 category_id
             ],
@@ -1024,7 +1150,9 @@ impl Db {
             SELECT
                 c.id, c.parent_id, COALESCE(c.node_type, 'forum'), c.name, c.slug, c.description,
                 c.icon, c.accent_color, c.sort_order,
-                COALESCE(c.display_in_list, 1), COALESCE(c.allow_posting, 1), COALESCE(c.link_url, ''),
+                COALESCE(c.display_in_list, 1), COALESCE(c.allow_posting, 1),
+                COALESCE(c.view_access, 'everyone'), COALESCE(c.post_access, 'members'), COALESCE(c.reply_access, 'members'),
+                COALESCE(c.link_url, ''),
                 (SELECT COUNT(*) FROM threads t WHERE t.category_id = c.id) AS thread_count,
                 (SELECT COUNT(*) FROM posts p JOIN threads t ON p.thread_id = t.id WHERE t.category_id = c.id) AS post_count,
                 (SELECT t.title FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_title,
@@ -1038,8 +1166,8 @@ impl Db {
 
         let flat: Vec<Category> = stmt
             .query_map([], |row| {
-                let latest_slug: Option<String> = row.get(15)?;
-                let latest_at: Option<String> = row.get(16)?;
+                let latest_slug: Option<String> = row.get(18)?;
+                let latest_at: Option<String> = row.get(19)?;
                 Ok(Category {
                     id: row.get(0)?,
                     parent_id: row.get(1)?,
@@ -1052,15 +1180,18 @@ impl Db {
                     sort_order: row.get(8)?,
                     display_in_list: row.get::<_, i64>(9)? != 0,
                     allow_posting: row.get::<_, i64>(10)? != 0,
-                    link_url: row.get(11)?,
+                    view_access: row.get(11)?,
+                    post_access: row.get(12)?,
+                    reply_access: row.get(13)?,
+                    link_url: row.get(14)?,
                     depth: 0,
                     subforums: Vec::new(),
-                    thread_count: row.get(12)?,
-                    post_count: row.get(13)?,
-                    latest_thread_title: row.get(14)?,
+                    thread_count: row.get(15)?,
+                    post_count: row.get(16)?,
+                    latest_thread_title: row.get(17)?,
                     latest_thread_url: latest_slug.map(|s| format!("/threads/{}/", s)),
                     latest_post_ago: latest_at.map(|ts| format_relative_time(&ts, &language)),
-                    latest_poster_name: row.get(17)?,
+                    latest_poster_name: row.get(20)?,
                 })
             })?
             .collect::<Result<Vec<_>>>()?;
@@ -1068,8 +1199,32 @@ impl Db {
         Ok(build_depth_first_tree(flat))
     }
 
-    pub fn list_forum_groups(&self) -> Result<Vec<ForumGroup>> {
+    pub fn visible_category_ids_for(&self, actor: Actor) -> Result<HashSet<i64>> {
         let all = self.list_categories()?;
+        Ok(filter_visible_nodes(&all, actor)
+            .into_iter()
+            .map(|c| c.id)
+            .collect())
+    }
+
+    pub fn list_categories_for(&self, actor: Actor) -> Result<Vec<Category>> {
+        let all = self.list_categories()?;
+        let filtered = filter_visible_nodes(&all, actor);
+        Ok(build_depth_first_tree(filtered))
+    }
+
+    #[cfg(test)]
+    pub fn list_forum_groups(&self) -> Result<Vec<ForumGroup>> {
+        self.list_forum_groups_for(Actor {
+            user_id: Some(1),
+            is_admin: true,
+            is_moderator: false,
+            is_banned: false,
+        })
+    }
+
+    pub fn list_forum_groups_for(&self, actor: Actor) -> Result<Vec<ForumGroup>> {
+        let all = self.list_categories_for(actor)?;
         let visible: Vec<Category> = all.into_iter().filter(|c| c.display_in_list).collect();
         let mut groups = Vec::new();
         let mut ungrouped = Vec::new();
@@ -1102,33 +1257,95 @@ impl Db {
         Ok(groups)
     }
 
-    pub fn list_child_nodes(&self, parent_id: i64) -> Result<Vec<Category>> {
-        let all = self.list_categories()?;
+    pub fn list_child_nodes_for(&self, parent_id: i64, actor: Actor) -> Result<Vec<Category>> {
+        let all = self.list_categories_for(actor)?;
         Ok(all
             .into_iter()
             .filter(|c| c.parent_id == Some(parent_id) && c.display_in_list)
             .collect())
     }
 
-    pub fn list_postable_forums(&self, can_moderate: bool) -> Result<Vec<Category>> {
-        let all = self.list_categories()?;
+    pub fn list_postable_forums_for(&self, actor: Actor) -> Result<Vec<Category>> {
+        let all = self.list_categories_for(actor)?;
         Ok(all
             .into_iter()
-            .filter(|c| c.is_forum() && (c.allow_posting || can_moderate))
+            .filter(|c| c.is_forum() && actor.can_write_access(&c.post_access))
             .collect())
     }
 
+    pub fn can_view_category(&self, category_id: i64, actor: Actor) -> Result<bool> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(visible.contains(&category_id))
+    }
+
+    #[cfg(test)]
     pub fn can_post_in_category(&self, category_id: i64, can_moderate: bool) -> Result<bool> {
-        let conn = self.conn.lock().unwrap();
-        let res: rusqlite::Result<(String, i64)> = conn.query_row(
-            "SELECT COALESCE(node_type, 'forum'), COALESCE(allow_posting, 1) FROM categories WHERE id = ?1",
-            params![category_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        );
-        match res {
-            Ok((node_type, allow)) => Ok(node_type == "forum" && (allow != 0 || can_moderate)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(false),
-            Err(e) => Err(e),
+        let actor = Actor {
+            user_id: Some(1),
+            is_admin: can_moderate,
+            is_moderator: can_moderate,
+            is_banned: false,
+        };
+        self.can_post_in_category_for(category_id, actor)
+    }
+
+    pub fn can_post_in_category_for(&self, category_id: i64, actor: Actor) -> Result<bool> {
+        let visible = self.list_categories_for(actor)?;
+        Ok(visible
+            .into_iter()
+            .find(|c| c.id == category_id)
+            .is_some_and(|c| c.is_forum() && actor.can_write_access(&c.post_access)))
+    }
+
+    pub fn can_reply_in_thread_for(
+        &self,
+        thread_id: i64,
+        actor: Actor,
+    ) -> Result<Option<(bool, bool)>> {
+        let category_id: Option<i64> = {
+            let conn = self.conn.lock().unwrap();
+            match conn.query_row(
+                "SELECT category_id FROM threads WHERE id = ?1",
+                params![thread_id],
+                |r| r.get(0),
+            ) {
+                Ok(id) => Some(id),
+                Err(rusqlite::Error::QueryReturnedNoRows) => None,
+                Err(e) => return Err(e),
+            }
+        };
+        let Some(cat_id) = category_id else {
+            return Ok(None);
+        };
+        let visible = self.list_categories_for(actor)?;
+        let Some(cat) = visible.into_iter().find(|c| c.id == cat_id) else {
+            return Ok(Some((false, false)));
+        };
+        Ok(Some((true, actor.can_write_access(&cat.reply_access))))
+    }
+
+    pub fn can_view_thread(&self, thread_id: i64, actor: Actor) -> Result<bool> {
+        Ok(self
+            .can_reply_in_thread_for(thread_id, actor)?
+            .is_some_and(|(can_view, _)| can_view))
+    }
+
+    pub fn can_view_post(&self, post_id: i64, actor: Actor) -> Result<bool> {
+        let thread_id: Option<i64> = {
+            let conn = self.conn.lock().unwrap();
+            match conn.query_row(
+                "SELECT thread_id FROM posts WHERE id = ?1",
+                params![post_id],
+                |r| r.get(0),
+            ) {
+                Ok(id) => Some(id),
+                Err(rusqlite::Error::QueryReturnedNoRows) => None,
+                Err(e) => return Err(e),
+            }
+        };
+        match thread_id {
+            Some(tid) => self.can_view_thread(tid, actor),
+            None => Ok(false),
         }
     }
 
@@ -1229,66 +1446,39 @@ impl Db {
         rows.collect()
     }
 
-    pub fn list_trending(&self, category_slug: Option<&str>) -> Result<Vec<ThreadSummary>> {
-        let all = self.fetch_all_thread_summaries(category_slug)?;
-
-        let mut pinned = Vec::new();
-        let mut active = Vec::new();
-        let mut unanswered = Vec::new();
-
-        for t in all {
-            if t.is_pinned {
-                pinned.push(t);
-            } else if t.reply_count == 0 {
-                unanswered.push(t);
-            } else {
-                active.push(t);
-            }
-        }
-
-        active.sort_by(|a, b| {
-            b.trending_score
-                .partial_cmp(&a.trending_score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-        for (i, t) in active.iter_mut().enumerate() {
-            t.trending_rank = Some(i + 1);
-        }
-
-        let mut feed = Vec::new();
-        feed.extend(pinned);
-
-        let mut u_iter = unanswered.into_iter();
-        let mut inserted_active = 0usize;
-
-        for t in active {
-            feed.push(t);
-            inserted_active += 1;
-            if inserted_active == 3 || inserted_active == 7 {
-                if let Some(mut u) = u_iter.next() {
-                    u.needs_reply_slot = true;
-                    feed.push(u);
-                }
-            }
-        }
-        for mut u in u_iter {
-            u.needs_reply_slot = true;
-            feed.push(u);
-        }
-
-        Ok(feed)
+    pub fn list_trending_for(
+        &self,
+        category_slug: Option<&str>,
+        actor: Actor,
+    ) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        let all = self
+            .fetch_all_thread_summaries(category_slug)?
+            .into_iter()
+            .filter(|t| visible.contains(&t.category_id))
+            .collect::<Vec<_>>();
+        Ok(rank_trending_threads(all))
     }
 
     pub fn list_new_posts(&self) -> Result<Vec<ThreadSummary>> {
         self.fetch_all_thread_summaries(None)
     }
 
-    pub fn list_unanswered(&self) -> Result<Vec<ThreadSummary>> {
-        let all = self.fetch_all_thread_summaries(None)?;
-        Ok(all
+    pub fn list_new_posts_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(self
+            .fetch_all_thread_summaries(None)?
             .into_iter()
-            .filter(|t| t.reply_count == 0)
+            .filter(|t| visible.contains(&t.category_id))
+            .collect())
+    }
+
+    pub fn list_unanswered_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(self
+            .fetch_all_thread_summaries(None)?
+            .into_iter()
+            .filter(|t| t.reply_count == 0 && visible.contains(&t.category_id))
             .map(|mut t| {
                 t.needs_reply_slot = true;
                 t
@@ -1296,9 +1486,13 @@ impl Db {
             .collect())
     }
 
-    pub fn list_wikiposts(&self) -> Result<Vec<ThreadSummary>> {
-        let all = self.fetch_all_thread_summaries(None)?;
-        Ok(all.into_iter().filter(|t| t.is_wiki).collect())
+    pub fn list_wikiposts_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(self
+            .fetch_all_thread_summaries(None)?
+            .into_iter()
+            .filter(|t| t.is_wiki && visible.contains(&t.category_id))
+            .collect())
     }
 
     pub fn get_thread_and_posts(
@@ -1662,7 +1856,7 @@ impl Db {
         Ok((thread_id, slug))
     }
 
-    pub fn search_fts(&self, query: &str) -> Result<Vec<SearchHit>> {
+    pub fn search_fts_for(&self, query: &str, actor: Actor) -> Result<Vec<SearchHit>> {
         let cleaned: Vec<String> = query
             .split_whitespace()
             .map(|tok| {
@@ -1677,34 +1871,49 @@ impl Db {
         if cleaned.is_empty() {
             return Ok(Vec::new());
         }
+        let visible = self.visible_category_ids_for(actor)?;
         let fts_query = cleaned.join(" ");
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "
-            SELECT DISTINCT t.id, t.title, t.slug, c.name, p.body_md, t.reply_count
+            SELECT DISTINCT t.id, t.title, t.slug, c.name, p.body_md, t.reply_count, c.id
             FROM threads_fts f
             JOIN threads t ON t.id = f.thread_id
             JOIN categories c ON c.id = t.category_id
             JOIN posts p ON p.thread_id = t.id AND p.post_number = 1
             WHERE threads_fts MATCH ?1
             ORDER BY bm25(threads_fts)
-            LIMIT 8
+            LIMIT 24
             ",
         )?;
 
         let rows = stmt.query_map(params![fts_query], |r| {
             let md: String = r.get(4)?;
-            Ok(SearchHit {
-                thread_id: r.get(0)?,
-                title: r.get(1)?,
-                slug: r.get(2)?,
-                category_name: r.get(3)?,
-                snippet: plain_snippet(&md, 115),
-                reply_count: r.get(5)?,
-            })
+            let cat_id: i64 = r.get(6)?;
+            Ok((
+                cat_id,
+                SearchHit {
+                    thread_id: r.get(0)?,
+                    title: r.get(1)?,
+                    slug: r.get(2)?,
+                    category_name: r.get(3)?,
+                    snippet: plain_snippet(&md, 115),
+                    reply_count: r.get(5)?,
+                },
+            ))
         })?;
 
-        rows.collect()
+        let mut out = Vec::new();
+        for row in rows {
+            let (cat_id, hit) = row?;
+            if visible.contains(&cat_id) {
+                out.push(hit);
+                if out.len() >= 8 {
+                    break;
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub fn is_thread_locked(&self, thread_id: i64) -> Result<Option<bool>> {
@@ -1947,7 +2156,25 @@ impl Db {
         Ok((rows, total.max(0) as usize))
     }
 
+    #[cfg(test)]
     pub fn get_user_profile(&self, username: &str) -> Result<Option<UserProfileBundle>> {
+        self.get_user_profile_for(
+            username,
+            Actor {
+                user_id: Some(1),
+                is_admin: true,
+                is_moderator: false,
+                is_banned: false,
+            },
+        )
+    }
+
+    pub fn get_user_profile_for(
+        &self,
+        username: &str,
+        viewer: Actor,
+    ) -> Result<Option<UserProfileBundle>> {
+        let visible_cats = self.visible_category_ids_for(viewer)?;
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
         let now = Utc::now().to_rfc3339();
@@ -1965,6 +2192,7 @@ impl Db {
             is_admin: bool,
             is_moderator: bool,
             is_banned: bool,
+            email_verified: bool,
             signature: Option<String>,
             joined_raw: String,
             post_count: i64,
@@ -1973,10 +2201,11 @@ impl Db {
             "SELECT id, username, COALESCE(email, ''), initials, avatar_color,
                     COALESCE(avatar_url, ''), COALESCE(bio, ''), COALESCE(location, ''), COALESCE(website, ''),
                     role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0),
-                    signature, created_at, post_count
+                    email_verified_at, signature, created_at, post_count
              FROM users WHERE username = ?1 COLLATE NOCASE",
             params![username.trim()],
             |r| {
+                let verified_at: Option<String> = r.get(13)?;
                 Ok(RawProfileRow {
                     id: r.get(0)?,
                     uname: r.get(1)?,
@@ -1991,9 +2220,10 @@ impl Db {
                     is_admin: r.get::<_, i64>(10)? == 1,
                     is_moderator: r.get::<_, i64>(11)? == 1,
                     is_banned: r.get::<_, i64>(12)? == 1,
-                    signature: r.get(13)?,
-                    joined_raw: r.get(14)?,
-                    post_count: r.get(15)?,
+                    email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
+                    signature: r.get(14)?,
+                    joined_raw: r.get(15)?,
+                    post_count: r.get(16)?,
                 })
             },
         );
@@ -2011,6 +2241,7 @@ impl Db {
             is_admin,
             is_moderator,
             is_banned,
+            email_verified,
             signature,
             joined_raw,
             post_count,
@@ -2045,7 +2276,7 @@ impl Db {
              JOIN users lp ON t.last_poster_id = lp.id
              WHERE t.author_id = ?1
              ORDER BY t.created_at DESC
-             LIMIT 15",
+             LIMIT 30",
         )?;
         let threads: Vec<ThreadSummary> = t_stmt
             .query_map(params![id], |r| {
@@ -2081,31 +2312,44 @@ impl Db {
                     trending_score: 0.0,
                 })
             })?
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|t| visible_cats.contains(&t.category_id))
+            .take(15)
+            .collect();
 
         let mut p_stmt = conn.prepare(
-            "SELECT p.id, p.thread_id, t.title, t.slug, p.post_number, p.body_md, p.created_at
+            "SELECT p.id, p.thread_id, t.title, t.slug, p.post_number, p.body_md, p.created_at, t.category_id
              FROM posts p
              JOIN threads t ON t.id = p.thread_id
              WHERE p.author_id = ?1
              ORDER BY p.created_at DESC
-             LIMIT 15",
+             LIMIT 30",
         )?;
         let recent_posts: Vec<ProfilePostSummary> = p_stmt
             .query_map(params![id], |r| {
                 let md: String = r.get(5)?;
                 let created_raw: String = r.get(6)?;
-                Ok(ProfilePostSummary {
-                    post_id: r.get(0)?,
-                    thread_id: r.get(1)?,
-                    thread_title: r.get(2)?,
-                    thread_slug: r.get(3)?,
-                    post_number: r.get(4)?,
-                    snippet: plain_snippet(&md, 140),
-                    created_ago: format_relative_time(&created_raw, &language),
-                })
+                let cat_id: i64 = r.get(7)?;
+                Ok((
+                    cat_id,
+                    ProfilePostSummary {
+                        post_id: r.get(0)?,
+                        thread_id: r.get(1)?,
+                        thread_title: r.get(2)?,
+                        thread_slug: r.get(3)?,
+                        post_number: r.get(4)?,
+                        snippet: plain_snippet(&md, 140),
+                        created_ago: format_relative_time(&created_raw, &language),
+                    },
+                ))
             })?
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(cat_id, _)| visible_cats.contains(cat_id))
+            .map(|(_, p)| p)
+            .take(15)
+            .collect();
 
         Ok(Some((
             UserProfile {
@@ -2122,6 +2366,7 @@ impl Db {
                 is_admin,
                 is_moderator,
                 is_banned,
+                email_verified,
                 signature,
                 joined_display: format_joined_date(&joined_raw, &language),
                 post_count,
@@ -2147,7 +2392,15 @@ impl Db {
             Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
             Err(e) => return Err(e),
         };
-        Ok(self.get_user_profile(&username)?.map(|(p, _, _)| p))
+        let self_actor = Actor {
+            user_id: Some(user_id),
+            is_admin: true,
+            is_moderator: false,
+            is_banned: false,
+        };
+        Ok(self
+            .get_user_profile_for(&username, self_actor)?
+            .map(|(p, _, _)| p))
     }
 
     pub fn update_user_profile(&self, user_id: i64, update: &ProfileUpdate<'_>) -> Result<()> {
@@ -2221,7 +2474,7 @@ impl Db {
             return Ok(Err("wrong_password"));
         }
         match conn.execute(
-            "UPDATE users SET email = ?1 WHERE id = ?2",
+            "UPDATE users SET email = ?1, email_verified_at = NULL WHERE id = ?2",
             params![new_email.trim(), user_id],
         ) {
             Ok(_) => Ok(Ok(())),
@@ -2727,7 +2980,7 @@ impl Db {
             let sql = format!(
                 "SELECT u.id, u.username, COALESCE(u.email, ''), u.initials, u.avatar_color,
                         u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
-                        u.post_count, u.created_at,
+                        u.email_verified_at, u.post_count, u.created_at,
                         (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS active_sessions
                  FROM users u
                  WHERE {role_clause}
@@ -2736,7 +2989,8 @@ impl Db {
             );
             let mut stmt = conn.prepare(&sql)?;
             let rows = stmt.query_map(params![now, limit as i64, offset as i64], |r| {
-                let joined_raw: String = r.get(10)?;
+                let verified_at: Option<String> = r.get(9)?;
+                let joined_raw: String = r.get(11)?;
                 Ok(AdminMemberRow {
                     id: r.get(0)?,
                     username: r.get(1)?,
@@ -2747,8 +3001,9 @@ impl Db {
                     is_admin: r.get::<_, i64>(6)? == 1,
                     is_moderator: r.get::<_, i64>(7)? == 1,
                     is_banned: r.get::<_, i64>(8)? == 1,
-                    post_count: r.get(9)?,
-                    active_sessions: r.get(11)?,
+                    email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
+                    post_count: r.get(10)?,
+                    active_sessions: r.get(12)?,
                     joined_display: format_joined_date(&joined_raw, &language),
                 })
             })?;
@@ -2759,7 +3014,7 @@ impl Db {
             let sql = format!(
                 "SELECT u.id, u.username, COALESCE(u.email, ''), u.initials, u.avatar_color,
                         u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
-                        u.post_count, u.created_at,
+                        u.email_verified_at, u.post_count, u.created_at,
                         (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?2) AS active_sessions
                  FROM users u
                  WHERE {role_clause} AND (u.username LIKE ?1 OR COALESCE(u.email, '') LIKE ?1)
@@ -2768,7 +3023,8 @@ impl Db {
             );
             let mut stmt = conn.prepare(&sql)?;
             let rows = stmt.query_map(params![like, now, limit as i64, offset as i64], |r| {
-                let joined_raw: String = r.get(10)?;
+                let verified_at: Option<String> = r.get(9)?;
+                let joined_raw: String = r.get(11)?;
                 Ok(AdminMemberRow {
                     id: r.get(0)?,
                     username: r.get(1)?,
@@ -2779,8 +3035,9 @@ impl Db {
                     is_admin: r.get::<_, i64>(6)? == 1,
                     is_moderator: r.get::<_, i64>(7)? == 1,
                     is_banned: r.get::<_, i64>(8)? == 1,
-                    post_count: r.get(9)?,
-                    active_sessions: r.get(11)?,
+                    email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
+                    post_count: r.get(10)?,
+                    active_sessions: r.get(12)?,
                     joined_display: format_joined_date(&joined_raw, &language),
                 })
             })?;
@@ -2906,6 +3163,544 @@ impl Db {
         )?;
         Ok(removed)
     }
+
+    pub fn mail_settings(&self) -> MailSettings {
+        let conn = self.conn.lock().unwrap();
+        let get = |key: &str, default: &str| -> String {
+            conn.query_row(
+                "SELECT value FROM forum_settings WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| default.to_string())
+        };
+        let forum_name = get("forum_name", "NeoForum");
+        let from_name = get("mail_from_name", "");
+        let port = get("smtp_port", "587")
+            .parse::<u16>()
+            .ok()
+            .filter(|&p| p > 0)
+            .unwrap_or(587);
+        let provider = normalize_mail_provider(&get("mail_provider", "disabled"));
+        let get_provider_key = |p: &str| -> String {
+            let primary = api_key_setting_name(p)
+                .map(|k| get(k, ""))
+                .unwrap_or_default();
+            if !primary.trim().is_empty() {
+                primary
+            } else if p == "resend" {
+                get("resend_api_key", "")
+            } else {
+                String::new()
+            }
+        };
+        let saved_api_providers = API_PROVIDERS
+            .iter()
+            .filter(|&&p| !get_provider_key(p).trim().is_empty())
+            .map(|&p| p.to_string())
+            .collect::<Vec<_>>();
+        let api_key = if is_api_provider(provider) {
+            get_provider_key(provider)
+        } else {
+            String::new()
+        };
+        MailSettings {
+            site_base_url: get("site_base_url", ""),
+            provider: provider.to_string(),
+            from_name: if from_name.is_empty() {
+                forum_name
+            } else {
+                from_name
+            },
+            from_email: get("mail_from_email", ""),
+            reply_to: get("mail_reply_to", ""),
+            smtp_host: get("smtp_host", ""),
+            smtp_port: port,
+            smtp_security: normalize_smtp_security(&get("smtp_security", "starttls")).to_string(),
+            smtp_username: get("smtp_username", ""),
+            smtp_password: get("smtp_password", ""),
+            api_key,
+            saved_api_providers,
+            mailgun_domain: get("mail_mailgun_domain", ""),
+            mailgun_region: normalize_mailgun_region(&get("mail_mailgun_region", "us")).to_string(),
+            postmark_stream: get("mail_postmark_stream", ""),
+            require_email_verification: get("require_email_verification", "0") == "1",
+            send_welcome_email: get("send_welcome_email", "0") == "1",
+        }
+    }
+
+    pub fn update_mail_settings(
+        &self,
+        actor_id: i64,
+        update: &MailSettingsUpdate<'_>,
+    ) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let provider = normalize_mail_provider(update.provider);
+        let smtp_security = normalize_smtp_security(update.smtp_security);
+        let mailgun_region = normalize_mailgun_region(update.mailgun_region);
+        let smtp_port = if update.smtp_port == 0 {
+            587
+        } else {
+            update.smtp_port
+        };
+        let upsert = |key: &str, val: &str| -> Result<()> {
+            conn.execute(
+                "INSERT INTO forum_settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, val],
+            )?;
+            Ok(())
+        };
+
+        upsert(
+            "site_base_url",
+            update.site_base_url.trim().trim_end_matches('/'),
+        )?;
+        upsert("mail_provider", provider)?;
+        upsert("mail_from_name", update.from_name.trim())?;
+        upsert("mail_from_email", update.from_email.trim())?;
+        upsert("mail_reply_to", update.reply_to.trim())?;
+        upsert("smtp_host", update.smtp_host.trim())?;
+        upsert("smtp_port", &smtp_port.to_string())?;
+        upsert("smtp_security", smtp_security)?;
+        upsert("smtp_username", update.smtp_username.trim())?;
+        if update.clear_smtp_password {
+            upsert("smtp_password", "")?;
+        } else if !update.smtp_password.is_empty() {
+            upsert("smtp_password", update.smtp_password)?;
+        }
+        if let Some(key_name) = api_key_setting_name(provider) {
+            if update.clear_api_key {
+                upsert(key_name, "")?;
+                if provider == "resend" {
+                    upsert("resend_api_key", "")?;
+                }
+            } else if !update.api_key.trim().is_empty() {
+                upsert(key_name, update.api_key.trim())?;
+                if provider == "resend" {
+                    upsert("resend_api_key", "")?;
+                }
+            }
+        }
+        upsert("mail_mailgun_domain", update.mailgun_domain.trim())?;
+        upsert("mail_mailgun_region", mailgun_region)?;
+        upsert("mail_postmark_stream", update.postmark_stream.trim())?;
+        upsert(
+            "require_email_verification",
+            if update.require_email_verification {
+                "1"
+            } else {
+                "0"
+            },
+        )?;
+        upsert(
+            "send_welcome_email",
+            if update.send_welcome_email { "1" } else { "0" },
+        )?;
+
+        record_audit_log(
+            &conn,
+            actor_id,
+            "update_mail_settings",
+            "settings",
+            0,
+            &format!("provider={provider}"),
+        )?;
+        Ok(())
+    }
+
+    pub fn get_email_template(&self, key: &str) -> Result<EmailTemplateRow> {
+        let conn = self.conn.lock().unwrap();
+        let lang = db_language(&conn);
+        let row: rusqlite::Result<(String, String, String, String)> = conn.query_row(
+            "SELECT subject, html_body, text_body, updated_at FROM email_templates WHERE key = ?1",
+            params![key],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        );
+        match row {
+            Ok((subject, html_body, text_body, updated_at)) => Ok(EmailTemplateRow {
+                key: key.to_string(),
+                subject,
+                html_body,
+                text_body,
+                updated_at,
+            }),
+            Err(rusqlite::Error::QueryReturnedNoRows) => {
+                let (subject, html_body, text_body) = default_email_template(key, &lang);
+                Ok(EmailTemplateRow {
+                    key: key.to_string(),
+                    subject,
+                    html_body,
+                    text_body,
+                    updated_at: String::new(),
+                })
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn list_email_templates(&self) -> Result<Vec<EmailTemplateRow>> {
+        let mut out = Vec::with_capacity(TEMPLATE_KEYS.len());
+        for &key in TEMPLATE_KEYS {
+            out.push(self.get_email_template(key)?);
+        }
+        Ok(out)
+    }
+
+    pub fn save_email_template(
+        &self,
+        actor_id: i64,
+        key: &str,
+        subject: &str,
+        html_body: &str,
+        text_body: &str,
+    ) -> Result<bool> {
+        if !is_valid_template_key(key) {
+            return Ok(false);
+        }
+        let conn = self.conn.lock().unwrap();
+        let now = Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO email_templates (key, subject, html_body, text_body, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(key) DO UPDATE SET
+                subject = excluded.subject,
+                html_body = excluded.html_body,
+                text_body = excluded.text_body,
+                updated_at = excluded.updated_at",
+            params![key, subject.trim(), html_body, text_body, now],
+        )?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "update_email_template",
+            "email_template",
+            0,
+            key,
+        )?;
+        Ok(true)
+    }
+
+    pub fn reset_email_template(&self, actor_id: i64, key: &str) -> Result<bool> {
+        if !is_valid_template_key(key) {
+            return Ok(false);
+        }
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM email_templates WHERE key = ?1", params![key])?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "reset_email_template",
+            "email_template",
+            0,
+            key,
+        )?;
+        Ok(true)
+    }
+
+    pub fn record_mail_log(
+        &self,
+        template_key: &str,
+        recipient: &str,
+        provider: &str,
+        status: &str,
+        error_message: &str,
+    ) {
+        if let Ok(conn) = self.conn.lock() {
+            let trimmed_err: String = error_message.chars().take(400).collect();
+            let _ = conn.execute(
+                "INSERT INTO mail_logs (template_key, recipient, provider, status, error_message, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    template_key,
+                    recipient.trim(),
+                    provider,
+                    status,
+                    trimmed_err,
+                    Utc::now().to_rfc3339()
+                ],
+            );
+            let _ = conn.execute(
+                "DELETE FROM mail_logs WHERE id NOT IN (SELECT id FROM mail_logs ORDER BY id DESC LIMIT 100)",
+                [],
+            );
+        }
+    }
+
+    pub fn list_recent_mail_logs(&self, limit: usize) -> Result<Vec<MailLogEntry>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT id, template_key, recipient, provider, status, error_message, created_at
+             FROM mail_logs
+             ORDER BY id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            let created_raw: String = r.get(6)?;
+            Ok(MailLogEntry {
+                id: r.get(0)?,
+                template_key: r.get(1)?,
+                recipient: r.get(2)?,
+                provider: r.get(3)?,
+                status: r.get(4)?,
+                error_message: r.get(5)?,
+                created_ago: format_relative_time(&created_raw, &language),
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn find_user_for_password_reset(
+        &self,
+        email: &str,
+    ) -> Result<Option<(i64, String, String, bool)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(i64, String, String, i64)> = conn.query_row(
+            "SELECT id, username, COALESCE(email, ''), COALESCE(is_banned, 0)
+             FROM users
+             WHERE email = ?1 COLLATE NOCASE AND password_hash IS NOT NULL",
+            params![email.trim()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        );
+        match row {
+            Ok((id, uname, em, banned)) => Ok(Some((id, uname, em, banned == 1))),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn user_email_and_name(&self, user_id: i64) -> Result<Option<(String, String, bool)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, String, Option<String>)> = conn.query_row(
+            "SELECT username, COALESCE(email, ''), email_verified_at FROM users WHERE id = ?1",
+            params![user_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        match row {
+            Ok((uname, email, verified)) => Ok(Some((
+                uname,
+                email,
+                verified.as_deref().is_some_and(|s| !s.is_empty()),
+            ))),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn is_user_email_verified(&self, user_id: i64) -> Result<bool> {
+        Ok(self
+            .user_email_and_name(user_id)?
+            .is_some_and(|(_, _, verified)| verified))
+    }
+
+    pub fn create_auth_token(
+        &self,
+        user_id: i64,
+        purpose: &str,
+        ttl_minutes: i64,
+    ) -> Result<String> {
+        let conn = self.conn.lock().unwrap();
+        let now = Utc::now();
+        let now_str = now.to_rfc3339();
+        let expires_str = (now + Duration::minutes(ttl_minutes.max(5))).to_rfc3339();
+        let _ = conn.execute(
+            "DELETE FROM auth_tokens WHERE expires_at <= ?1 OR (user_id = ?2 AND purpose = ?3 AND used_at IS NULL)",
+            params![now_str, user_id, purpose],
+        );
+        let raw_token = crate::security::generate_token();
+        let token_hash = hash_token(&raw_token);
+        conn.execute(
+            "INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![user_id, purpose, token_hash, expires_str, now_str],
+        )?;
+        Ok(raw_token)
+    }
+
+    pub fn peek_valid_auth_token(
+        &self,
+        raw_token: &str,
+        purpose: &str,
+    ) -> Result<Option<(i64, String, String)>> {
+        if raw_token.len() < 32 {
+            return Ok(None);
+        }
+        let conn = self.conn.lock().unwrap();
+        let token_hash = hash_token(raw_token);
+        let now = Utc::now().to_rfc3339();
+        let row: rusqlite::Result<(i64, String, String)> = conn.query_row(
+            "SELECT u.id, u.username, COALESCE(u.email, '')
+             FROM auth_tokens t
+             JOIN users u ON u.id = t.user_id
+             WHERE t.token_hash = ?1 AND t.purpose = ?2 AND t.used_at IS NULL AND t.expires_at > ?3 AND COALESCE(u.is_banned, 0) = 0",
+            params![token_hash, purpose, now],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        match row {
+            Ok(v) => Ok(Some(v)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub fn consume_password_reset_token(
+        &self,
+        raw_token: &str,
+        new_password: &str,
+    ) -> Result<Option<String>> {
+        if raw_token.len() < 32 {
+            return Ok(None);
+        }
+        let conn = self.conn.lock().unwrap();
+        let token_hash = hash_token(raw_token);
+        let now = Utc::now().to_rfc3339();
+        let row: rusqlite::Result<(i64, i64, String)> = conn.query_row(
+            "SELECT t.id, u.id, u.username
+             FROM auth_tokens t
+             JOIN users u ON u.id = t.user_id
+             WHERE t.token_hash = ?1 AND t.purpose = 'password_reset' AND t.used_at IS NULL AND t.expires_at > ?2 AND COALESCE(u.is_banned, 0) = 0",
+            params![token_hash, now],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (token_id, user_id, username) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let new_hash = Argon2::default()
+            .hash_password(new_password.as_bytes())
+            .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
+            .to_string();
+        conn.execute(
+            "UPDATE auth_tokens SET used_at = ?1 WHERE id = ?2",
+            params![now, token_id],
+        )?;
+        conn.execute(
+            "UPDATE users SET password_hash = ?1, email_verified_at = COALESCE(email_verified_at, ?2) WHERE id = ?3",
+            params![new_hash, now, user_id],
+        )?;
+        let _ = conn.execute(
+            "UPDATE forum_admins SET password_hash = ?1 WHERE user_id = ?2",
+            params![new_hash, user_id],
+        );
+        conn.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1",
+            params![user_id],
+        )?;
+        let _ = conn.execute(
+            "DELETE FROM admin_sessions WHERE admin_id IN (SELECT id FROM forum_admins WHERE user_id = ?1)",
+            params![user_id],
+        );
+        Ok(Some(username))
+    }
+
+    pub fn consume_email_verification_token(&self, raw_token: &str) -> Result<Option<String>> {
+        if raw_token.len() < 32 {
+            return Ok(None);
+        }
+        let conn = self.conn.lock().unwrap();
+        let token_hash = hash_token(raw_token);
+        let now = Utc::now().to_rfc3339();
+        let row: rusqlite::Result<(i64, i64, String)> = conn.query_row(
+            "SELECT t.id, u.id, u.username
+             FROM auth_tokens t
+             JOIN users u ON u.id = t.user_id
+             WHERE t.token_hash = ?1 AND t.purpose = 'email_verify' AND t.used_at IS NULL AND t.expires_at > ?2",
+            params![token_hash, now],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (token_id, user_id, username) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        conn.execute(
+            "UPDATE auth_tokens SET used_at = ?1 WHERE id = ?2",
+            params![now, token_id],
+        )?;
+        conn.execute(
+            "UPDATE users SET email_verified_at = ?1 WHERE id = ?2",
+            params![now, user_id],
+        )?;
+        Ok(Some(username))
+    }
+}
+
+fn filter_visible_nodes(all: &[Category], actor: Actor) -> Vec<Category> {
+    let by_id: std::collections::HashMap<i64, &Category> = all.iter().map(|c| (c.id, c)).collect();
+    let mut visible = Vec::new();
+    for node in all {
+        if !actor.can_view_access(&node.view_access) {
+            continue;
+        }
+        let mut allowed = true;
+        let mut cur_parent = node.parent_id;
+        for _ in 0..32 {
+            let Some(pid) = cur_parent else { break };
+            let Some(parent) = by_id.get(&pid) else {
+                break;
+            };
+            if !actor.can_view_access(&parent.view_access) {
+                allowed = false;
+                break;
+            }
+            cur_parent = parent.parent_id;
+        }
+        if allowed {
+            visible.push(node.clone());
+        }
+    }
+    visible
+}
+
+fn rank_trending_threads(all: Vec<ThreadSummary>) -> Vec<ThreadSummary> {
+    let mut pinned = Vec::new();
+    let mut active = Vec::new();
+    let mut unanswered = Vec::new();
+
+    for t in all {
+        if t.is_pinned {
+            pinned.push(t);
+        } else if t.reply_count == 0 {
+            unanswered.push(t);
+        } else {
+            active.push(t);
+        }
+    }
+
+    active.sort_by(|a, b| {
+        b.trending_score
+            .partial_cmp(&a.trending_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    for (i, t) in active.iter_mut().enumerate() {
+        t.trending_rank = Some(i + 1);
+    }
+
+    let mut feed = Vec::new();
+    feed.extend(pinned);
+
+    let mut u_iter = unanswered.into_iter();
+    let mut inserted_active = 0usize;
+
+    for t in active {
+        feed.push(t);
+        inserted_active += 1;
+        if inserted_active == 3 || inserted_active == 7 {
+            if let Some(mut u) = u_iter.next() {
+                u.needs_reply_slot = true;
+                feed.push(u);
+            }
+        }
+    }
+    for mut u in u_iter {
+        u.needs_reply_slot = true;
+        feed.push(u);
+    }
+
+    feed
 }
 
 fn is_descendant_of(conn: &Connection, candidate_parent: i64, node_id: i64) -> Result<bool> {
@@ -3054,6 +3849,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (3, "moderation_bookmarks_reports_and_roles"),
         (4, "hierarchical_node_tree"),
         (5, "user_profile_avatar_and_account_settings"),
+        (6, "mail_system_tokens_and_node_permissions"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -3076,7 +3872,8 @@ fn db_language(conn: &Connection) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Db, NodeInput, ProfileUpdate};
+    use super::{Db, MailSettingsUpdate, NodeInput, ProfileUpdate};
+    use crate::permissions::Actor;
 
     #[test]
     fn moderation_pin_lock_delete_and_audit_log_work() {
@@ -3220,6 +4017,9 @@ mod tests {
                     sort_order: Some(10),
                     display_in_list: true,
                     allow_posting: false,
+                    view_access: "everyone",
+                    post_access: "members",
+                    reply_access: "members",
                     link_url: "",
                 },
             )
@@ -3236,6 +4036,9 @@ mod tests {
                     sort_order: Some(10),
                     display_in_list: true,
                     allow_posting: true,
+                    view_access: "everyone",
+                    post_access: "members",
+                    reply_access: "members",
                     link_url: "",
                 },
             )
@@ -3252,6 +4055,9 @@ mod tests {
                     sort_order: Some(10),
                     display_in_list: true,
                     allow_posting: true,
+                    view_access: "everyone",
+                    post_access: "members",
+                    reply_access: "members",
                     link_url: "",
                 },
             )
@@ -3282,6 +4088,9 @@ mod tests {
                     sort_order: Some(10),
                     display_in_list: true,
                     allow_posting: false,
+                    view_access: "everyone",
+                    post_access: "members",
+                    reply_access: "members",
                     link_url: "",
                 },
             )
@@ -3350,5 +4159,288 @@ mod tests {
             .login_user("kara", "brand-new-pass-9999")
             .unwrap()
             .is_some());
+    }
+
+    #[test]
+    fn mail_settings_templates_logs_and_auth_tokens_work() {
+        let db = Db::open(":memory:").expect("in-memory db");
+        db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+            .unwrap();
+        let uid = db
+            .register_user("alice", "alice@example.com", "initial-pass-1234")
+            .unwrap();
+
+        assert!(db.is_user_email_verified(1).unwrap());
+        assert!(!db.is_user_email_verified(uid).unwrap());
+
+        // Update mail settings with Resend key, then update again with empty key -> secret must persist
+        db.update_mail_settings(
+            1,
+            &MailSettingsUpdate {
+                site_base_url: "https://forum.example.com/",
+                provider: "resend",
+                from_name: "My Community",
+                from_email: "noreply@example.com",
+                reply_to: "help@example.com",
+                smtp_host: "smtp.example.com",
+                smtp_port: 587,
+                smtp_security: "starttls",
+                smtp_username: "mailer",
+                smtp_password: "smtp-secret-password",
+                clear_smtp_password: false,
+                api_key: "re_test_123456",
+                clear_api_key: false,
+                mailgun_domain: "mg.example.com",
+                mailgun_region: "eu",
+                postmark_stream: "outbound",
+                require_email_verification: true,
+                send_welcome_email: true,
+            },
+        )
+        .unwrap();
+        let ms = db.mail_settings();
+        assert_eq!(ms.site_base_url, "https://forum.example.com");
+        assert_eq!(ms.provider, "resend");
+        assert_eq!(ms.api_key, "re_test_123456");
+        assert_eq!(ms.saved_api_providers, vec!["resend".to_string()]);
+        assert_eq!(ms.mailgun_domain, "mg.example.com");
+        assert_eq!(ms.mailgun_region, "eu");
+        assert!(ms.require_email_verification);
+
+        db.update_mail_settings(
+            1,
+            &MailSettingsUpdate {
+                site_base_url: "https://forum.example.com",
+                provider: "resend",
+                from_name: "My Community",
+                from_email: "noreply@example.com",
+                reply_to: "",
+                smtp_host: "smtp.example.com",
+                smtp_port: 587,
+                smtp_security: "starttls",
+                smtp_username: "mailer",
+                smtp_password: "",
+                clear_smtp_password: false,
+                api_key: "",
+                clear_api_key: false,
+                mailgun_domain: "mg.example.com",
+                mailgun_region: "eu",
+                postmark_stream: "outbound",
+                require_email_verification: true,
+                send_welcome_email: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(db.mail_settings().api_key, "re_test_123456");
+
+        // Switching to Mailgun isolates API secrets per provider
+        db.update_mail_settings(
+            1,
+            &MailSettingsUpdate {
+                site_base_url: "https://forum.example.com",
+                provider: "mailgun",
+                from_name: "My Community",
+                from_email: "noreply@example.com",
+                reply_to: "",
+                smtp_host: "smtp.example.com",
+                smtp_port: 587,
+                smtp_security: "starttls",
+                smtp_username: "mailer",
+                smtp_password: "",
+                clear_smtp_password: false,
+                api_key: "key-mailgun-secret",
+                clear_api_key: false,
+                mailgun_domain: "mg.example.com",
+                mailgun_region: "eu",
+                postmark_stream: "",
+                require_email_verification: true,
+                send_welcome_email: false,
+            },
+        )
+        .unwrap();
+        let mg = db.mail_settings();
+        assert_eq!(mg.provider, "mailgun");
+        assert_eq!(mg.api_key, "key-mailgun-secret");
+        assert!(mg.saved_api_providers.contains(&"resend".to_string()));
+        assert!(mg.saved_api_providers.contains(&"mailgun".to_string()));
+
+        // Custom HTML email template save & reset
+        assert_eq!(db.list_email_templates().unwrap().len(), 4);
+        assert!(db
+            .save_email_template(
+                1,
+                "password_reset",
+                "Custom Subject {{username}}",
+                "<html><body>Custom {{action_url}}</body></html>",
+                ""
+            )
+            .unwrap());
+        let saved = db.get_email_template("password_reset").unwrap();
+        assert_eq!(saved.subject, "Custom Subject {{username}}");
+        assert!(db.reset_email_template(1, "password_reset").unwrap());
+        let reset = db.get_email_template("password_reset").unwrap();
+        assert_ne!(reset.subject, "Custom Subject {{username}}");
+
+        // Mail delivery log
+        db.record_mail_log("test_email", "alice@example.com", "resend", "sent", "");
+        assert_eq!(db.list_recent_mail_logs(10).unwrap().len(), 1);
+
+        // Email verification token (single-use)
+        let verify_tok = db.create_auth_token(uid, "email_verify", 1440).unwrap();
+        assert_eq!(
+            db.consume_email_verification_token(&verify_tok).unwrap(),
+            Some("alice".to_string())
+        );
+        assert!(db.is_user_email_verified(uid).unwrap());
+        assert_eq!(
+            db.consume_email_verification_token(&verify_tok).unwrap(),
+            None
+        );
+
+        // Password reset token revokes existing sessions and is single-use
+        let sess = db
+            .login_user("alice", "initial-pass-1234")
+            .unwrap()
+            .unwrap();
+        let reset_tok = db.create_auth_token(uid, "password_reset", 30).unwrap();
+        assert!(db
+            .peek_valid_auth_token(&reset_tok, "password_reset")
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            db.consume_password_reset_token(&reset_tok, "brand-new-secret-99")
+                .unwrap(),
+            Some("alice".to_string())
+        );
+        assert!(db.session_context(&sess).unwrap().is_none());
+        assert!(db
+            .login_user("alice", "brand-new-secret-99")
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            db.consume_password_reset_token(&reset_tok, "another-pass-9999")
+                .unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn category_permissions_enforce_visibility_posting_replying_and_search() {
+        let db = Db::open(":memory:").expect("in-memory db");
+        db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+            .unwrap();
+        let member_id = db
+            .register_user("member", "member@example.com", "strong-pass-5678")
+            .unwrap();
+
+        let staff_cat = db
+            .create_node(
+                1,
+                &NodeInput {
+                    node_type: "category",
+                    parent_id: None,
+                    name: "Staff Area",
+                    custom_slug: None,
+                    description: "Internal",
+                    sort_order: Some(10),
+                    display_in_list: true,
+                    allow_posting: false,
+                    view_access: "staff",
+                    post_access: "staff",
+                    reply_access: "staff",
+                    link_url: "",
+                },
+            )
+            .unwrap();
+        let staff_forum = db
+            .create_node(
+                1,
+                &NodeInput {
+                    node_type: "forum",
+                    parent_id: Some(staff_cat),
+                    name: "Mod Decisions",
+                    custom_slug: None,
+                    description: "Inherits staff visibility from parent",
+                    sort_order: Some(10),
+                    display_in_list: true,
+                    allow_posting: true,
+                    view_access: "everyone",
+                    post_access: "staff",
+                    reply_access: "staff",
+                    link_url: "",
+                },
+            )
+            .unwrap();
+        let ann_forum = db
+            .create_node(
+                1,
+                &NodeInput {
+                    node_type: "forum",
+                    parent_id: None,
+                    name: "Announcements",
+                    custom_slug: None,
+                    description: "Staff starts threads, members can reply",
+                    sort_order: Some(20),
+                    display_in_list: true,
+                    allow_posting: false,
+                    view_access: "everyone",
+                    post_access: "staff",
+                    reply_access: "members",
+                    link_url: "",
+                },
+            )
+            .unwrap();
+
+        let (secret_tid, _) = db
+            .create_thread(
+                staff_forum,
+                1,
+                "Classified Roadmap Secret",
+                None,
+                "Internal staff discussion",
+                false,
+            )
+            .unwrap();
+        let (ann_tid, _) = db
+            .create_thread(ann_forum, 1, "Public Release v1.0", None, "Welcome!", false)
+            .unwrap();
+
+        let guest = Actor::default();
+        let member = Actor {
+            user_id: Some(member_id),
+            is_admin: false,
+            is_moderator: false,
+            is_banned: false,
+        };
+        let admin = Actor {
+            user_id: Some(1),
+            is_admin: true,
+            is_moderator: false,
+            is_banned: false,
+        };
+
+        // Ancestor staff restriction cascades to child forum
+        assert!(!db.can_view_category(staff_forum, guest).unwrap());
+        assert!(!db.can_view_category(staff_forum, member).unwrap());
+        assert!(db.can_view_category(staff_forum, admin).unwrap());
+
+        // Search and trending never leak restricted threads
+        assert!(db.search_fts_for("Classified", member).unwrap().is_empty());
+        assert_eq!(db.search_fts_for("Classified", admin).unwrap().len(), 1);
+        assert_eq!(db.list_trending_for(None, member).unwrap().len(), 1);
+        assert_eq!(db.list_trending_for(None, admin).unwrap().len(), 2);
+
+        // Announcements: member can view and reply, cannot create threads
+        assert!(db.can_view_category(ann_forum, guest).unwrap());
+        assert!(!db.can_post_in_category_for(ann_forum, member).unwrap());
+        assert!(db.can_post_in_category_for(ann_forum, admin).unwrap());
+        assert_eq!(
+            db.can_reply_in_thread_for(ann_tid, member).unwrap(),
+            Some((true, true))
+        );
+        assert_eq!(
+            db.can_reply_in_thread_for(secret_tid, member).unwrap(),
+            Some((false, false))
+        );
     }
 }

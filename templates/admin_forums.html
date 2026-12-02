@@ -83,14 +83,45 @@
       </div>
 
       <div class="adm-field adm-field-full">
+        <div class="adm-perm-box">
+          <div class="adm-perm-head">{{ ui.admin_node_perms_title }}</div>
+          <div class="adm-perm-grid">
+            <div class="adm-field">
+              <label for="node-view-access">{{ ui.admin_node_view_access }}</label>
+              <select id="node-view-access" name="view_access">
+                <option value="everyone" selected>{{ ui.perm_view_everyone }}</option>
+                <option value="members">{{ ui.perm_view_members }}</option>
+                <option value="staff">{{ ui.perm_view_staff }}</option>
+                <option value="admin">{{ ui.perm_view_admin }}</option>
+              </select>
+            </div>
+            <div class="adm-field" data-node-only="forum">
+              <label for="node-post-access">{{ ui.admin_node_post_access }}</label>
+              <select id="node-post-access" name="post_access">
+                <option value="members" selected>{{ ui.perm_write_members }}</option>
+                <option value="staff">{{ ui.perm_write_staff }}</option>
+                <option value="admin">{{ ui.perm_write_admin }}</option>
+                <option value="locked">{{ ui.perm_write_locked }}</option>
+              </select>
+            </div>
+            <div class="adm-field" data-node-only="forum">
+              <label for="node-reply-access">{{ ui.admin_node_reply_access }}</label>
+              <select id="node-reply-access" name="reply_access">
+                <option value="members" selected>{{ ui.perm_write_members }}</option>
+                <option value="staff">{{ ui.perm_write_staff }}</option>
+                <option value="admin">{{ ui.perm_write_admin }}</option>
+                <option value="locked">{{ ui.perm_write_locked }}</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="adm-field adm-field-full">
         <div class="adm-check-row">
           <label class="adm-checkbox">
             <input type="checkbox" name="display_in_list" value="1" checked />
             <span>{{ ui.admin_node_display_in_list }}</span>
-          </label>
-          <label class="adm-checkbox" data-node-only="forum">
-            <input type="checkbox" name="allow_posting" value="1" checked />
-            <span>{{ ui.admin_node_allow_posting }}</span>
           </label>
         </div>
       </div>
@@ -136,7 +167,11 @@
                 <span class="adm-pill is-neutral">{{ ui.admin_node_type_forum }}</span>
                 {% endif %}
                 {% if !category.display_in_list %}<span class="adm-pill is-warn">{{ ui.admin_node_hidden_badge }}</span>{% endif %}
-                {% if category.is_forum() && !category.allow_posting %}<span class="adm-pill is-warn">{{ ui.admin_node_readonly_badge }}</span>{% endif %}
+                {% if category.view_access == "members" %}<span class="adm-pill is-info">{{ ui.perm_badge_members }}</span>{% endif %}
+                {% if category.view_access == "staff" %}<span class="adm-pill is-warn">{{ ui.perm_badge_staff }}</span>{% endif %}
+                {% if category.view_access == "admin" %}<span class="adm-pill is-danger">{{ ui.perm_badge_admin }}</span>{% endif %}
+                {% if category.is_restricted_post() %}<span class="adm-pill is-warn">{{ ui.perm_badge_post_restricted }}</span>{% endif %}
+                {% if category.is_restricted_reply() %}<span class="adm-pill is-warn">{{ ui.perm_badge_reply_restricted }}</span>{% endif %}
               </div>
               {% if category.description != "" %}<p class="adm-row-snippet">{{ category.description }}</p>{% endif %}
               <small class="adm-row-meta">
@@ -224,14 +259,45 @@
             </div>
 
             <div class="adm-field adm-field-full">
+              <div class="adm-perm-box">
+                <div class="adm-perm-head">{{ ui.admin_node_perms_title }}</div>
+                <div class="adm-perm-grid">
+                  <div class="adm-field">
+                    <label for="edit-view-{{ category.id }}">{{ ui.admin_node_view_access }}</label>
+                    <select id="edit-view-{{ category.id }}" name="view_access">
+                      <option value="everyone" {% if category.view_access == "everyone" %}selected{% endif %}>{{ ui.perm_view_everyone }}</option>
+                      <option value="members" {% if category.view_access == "members" %}selected{% endif %}>{{ ui.perm_view_members }}</option>
+                      <option value="staff" {% if category.view_access == "staff" %}selected{% endif %}>{{ ui.perm_view_staff }}</option>
+                      <option value="admin" {% if category.view_access == "admin" %}selected{% endif %}>{{ ui.perm_view_admin }}</option>
+                    </select>
+                  </div>
+                  <div class="adm-field" data-node-only="forum" {% if !category.is_forum() %}hidden{% endif %}>
+                    <label for="edit-post-{{ category.id }}">{{ ui.admin_node_post_access }}</label>
+                    <select id="edit-post-{{ category.id }}" name="post_access">
+                      <option value="members" {% if category.post_access == "members" %}selected{% endif %}>{{ ui.perm_write_members }}</option>
+                      <option value="staff" {% if category.post_access == "staff" %}selected{% endif %}>{{ ui.perm_write_staff }}</option>
+                      <option value="admin" {% if category.post_access == "admin" %}selected{% endif %}>{{ ui.perm_write_admin }}</option>
+                      <option value="locked" {% if category.post_access == "locked" %}selected{% endif %}>{{ ui.perm_write_locked }}</option>
+                    </select>
+                  </div>
+                  <div class="adm-field" data-node-only="forum" {% if !category.is_forum() %}hidden{% endif %}>
+                    <label for="edit-reply-{{ category.id }}">{{ ui.admin_node_reply_access }}</label>
+                    <select id="edit-reply-{{ category.id }}" name="reply_access">
+                      <option value="members" {% if category.reply_access == "members" %}selected{% endif %}>{{ ui.perm_write_members }}</option>
+                      <option value="staff" {% if category.reply_access == "staff" %}selected{% endif %}>{{ ui.perm_write_staff }}</option>
+                      <option value="admin" {% if category.reply_access == "admin" %}selected{% endif %}>{{ ui.perm_write_admin }}</option>
+                      <option value="locked" {% if category.reply_access == "locked" %}selected{% endif %}>{{ ui.perm_write_locked }}</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="adm-field adm-field-full">
               <div class="adm-check-row">
                 <label class="adm-checkbox">
                   <input type="checkbox" name="display_in_list" value="1" {% if category.display_in_list %}checked{% endif %} />
                   <span>{{ ui.admin_node_display_in_list }}</span>
-                </label>
-                <label class="adm-checkbox" data-node-only="forum" {% if !category.is_forum() %}hidden{% endif %}>
-                  <input type="checkbox" name="allow_posting" value="1" {% if category.allow_posting %}checked{% endif %} />
-                  <span>{{ ui.admin_node_allow_posting }}</span>
                 </label>
               </div>
             </div>

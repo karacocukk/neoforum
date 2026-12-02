@@ -148,6 +148,9 @@ pub(crate) struct NewCategoryForm {
     pub(crate) display_in_list_present: Option<String>,
     pub(crate) allow_posting: Option<String>,
     pub(crate) allow_posting_present: Option<String>,
+    pub(crate) view_access: Option<String>,
+    pub(crate) post_access: Option<String>,
+    pub(crate) reply_access: Option<String>,
     pub(crate) link_url: Option<String>,
     pub(crate) csrf_token: String,
 }
@@ -164,6 +167,9 @@ pub(crate) struct EditCategoryForm {
     pub(crate) display_in_list_present: Option<String>,
     pub(crate) allow_posting: Option<String>,
     pub(crate) allow_posting_present: Option<String>,
+    pub(crate) view_access: Option<String>,
+    pub(crate) post_access: Option<String>,
+    pub(crate) reply_access: Option<String>,
     pub(crate) link_url: Option<String>,
     pub(crate) csrf_token: String,
 }
@@ -200,6 +206,73 @@ pub(crate) struct AdminModerationQuery {
     pub(crate) report_status: Option<String>,
     pub(crate) log_filter: Option<String>,
     pub(crate) page: Option<usize>,
+    pub(crate) notice: Option<String>,
+    pub(crate) err: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct AdminEmailQuery {
+    pub(crate) tab: Option<String>,
+    pub(crate) notice: Option<String>,
+    pub(crate) err: Option<String>,
+    pub(crate) detail: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AdminMailSettingsForm {
+    pub(crate) site_base_url: Option<String>,
+    pub(crate) provider: String,
+    pub(crate) from_name: Option<String>,
+    pub(crate) from_email: Option<String>,
+    pub(crate) reply_to: Option<String>,
+    pub(crate) smtp_host: Option<String>,
+    pub(crate) smtp_port: Option<String>,
+    pub(crate) smtp_security: Option<String>,
+    pub(crate) smtp_username: Option<String>,
+    pub(crate) smtp_password: Option<String>,
+    pub(crate) clear_smtp_password: Option<String>,
+    pub(crate) api_key: Option<String>,
+    pub(crate) clear_api_key: Option<String>,
+    pub(crate) mailgun_domain: Option<String>,
+    pub(crate) mailgun_region: Option<String>,
+    pub(crate) postmark_stream: Option<String>,
+    pub(crate) require_email_verification: Option<String>,
+    pub(crate) require_email_verification_present: Option<String>,
+    pub(crate) send_welcome_email: Option<String>,
+    pub(crate) send_welcome_email_present: Option<String>,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AdminMailTestForm {
+    pub(crate) recipient: String,
+    pub(crate) template_key: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AdminMailTemplateForm {
+    pub(crate) subject: String,
+    pub(crate) html_body: String,
+    pub(crate) text_body: Option<String>,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ForgotPasswordForm {
+    pub(crate) email: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ResetPasswordForm {
+    pub(crate) new_password: String,
+    pub(crate) confirm_password: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize, Default)]
+pub(crate) struct AuthPageQuery {
     pub(crate) notice: Option<String>,
     pub(crate) err: Option<String>,
 }

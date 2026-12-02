@@ -19,6 +19,32 @@ impl Actor {
         !self.is_banned && self.is_admin
     }
 
+    /// Evaluates category/node visibility (`everyone`, `members`, `staff`, `admin`).
+    pub fn can_view_access(&self, level: &str) -> bool {
+        if self.is_banned {
+            return level == "everyone";
+        }
+        match level {
+            "admin" => self.is_admin,
+            "staff" => self.is_admin || self.is_moderator,
+            "members" => self.user_id.is_some(),
+            _ => true,
+        }
+    }
+
+    /// Evaluates category/node thread creation or reply permission (`members`, `staff`, `admin`, `locked`).
+    pub fn can_write_access(&self, level: &str) -> bool {
+        if !self.can_post() {
+            return false;
+        }
+        match level {
+            "locked" | "none" => false,
+            "admin" => self.is_admin,
+            "staff" => self.is_admin || self.is_moderator,
+            _ => true,
+        }
+    }
+
     pub fn can_edit_post(&self, author_id: i64, thread_locked: bool) -> bool {
         if self.can_moderate() {
             return true;
@@ -34,6 +60,24 @@ impl Actor {
             return false;
         }
         true
+    }
+}
+
+pub fn normalize_view_access(raw: &str) -> &'static str {
+    match raw.trim() {
+        "members" => "members",
+        "staff" => "staff",
+        "admin" => "admin",
+        _ => "everyone",
+    }
+}
+
+pub fn normalize_write_access(raw: &str) -> &'static str {
+    match raw.trim() {
+        "staff" => "staff",
+        "admin" => "admin",
+        "locked" | "none" => "locked",
+        _ => "members",
     }
 }
 
@@ -89,5 +133,27 @@ mod tests {
         assert!(admin.can_admin());
         assert!(admin.can_ban_target(false, true));
         assert!(!admin.can_ban_target(true, false));
+
+        // Category/node visibility & write permissions
+        assert!(guest.can_view_access("everyone"));
+        assert!(!guest.can_view_access("members"));
+        assert!(!guest.can_view_access("staff"));
+        assert!(!guest.can_write_access("members"));
+
+        assert!(member.can_view_access("members"));
+        assert!(!member.can_view_access("staff"));
+        assert!(member.can_write_access("members"));
+        assert!(!member.can_write_access("staff"));
+        assert!(!member.can_write_access("locked"));
+
+        assert!(moderator.can_view_access("staff"));
+        assert!(!moderator.can_view_access("admin"));
+        assert!(moderator.can_write_access("staff"));
+        assert!(!moderator.can_write_access("admin"));
+        assert!(!moderator.can_write_access("locked"));
+
+        assert!(admin.can_view_access("admin"));
+        assert!(admin.can_write_access("admin"));
+        assert!(!admin.can_write_access("locked"));
     }
 }

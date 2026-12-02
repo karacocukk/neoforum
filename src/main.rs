@@ -1,5 +1,6 @@
 mod db;
 mod i18n;
+mod mail;
 mod markdown;
 mod models;
 mod ops;
@@ -109,6 +110,19 @@ fn build_router(state: AppState) -> Router {
             "/account/revoke-sessions",
             post(actions::revoke_other_sessions_action),
         )
+        .route(
+            "/account/resend-verification",
+            post(actions::resend_verification_action),
+        )
+        .route(
+            "/forgot-password",
+            get(admin::forgot_password_page).post(admin::forgot_password_action),
+        )
+        .route(
+            "/reset-password/{token}",
+            get(admin::reset_password_page).post(admin::reset_password_action),
+        )
+        .route("/verify-email/{token}", get(admin::verify_email_page))
         .route("/bookmarks", get(forum::bookmarks_page))
         .route("/search", get(actions::search_htmx))
         .route("/admin", get(admin::admin_dashboard))
@@ -117,6 +131,20 @@ fn build_router(state: AppState) -> Router {
             get(admin::admin_settings_page)
                 .post(admin::admin_settings_action)
                 .layer(DefaultBodyLimit::max(512 * 1024)),
+        )
+        .route("/admin/email", get(admin::admin_email_page))
+        .route(
+            "/admin/email/settings",
+            post(admin::admin_email_settings_action),
+        )
+        .route("/admin/email/test", post(admin::admin_email_test_action))
+        .route(
+            "/admin/email/templates/{key}",
+            post(admin::admin_email_template_save_action).layer(DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/admin/email/templates/{key}/reset",
+            post(admin::admin_email_template_reset_action),
         )
         .route("/admin/forums", get(admin::admin_forums_page))
         .route("/admin/categories", post(admin::admin_create_category))
@@ -606,5 +634,96 @@ mod http_integration_tests {
 
         let acct = send_http(addr, "GET", "/account", Some(&sess_cookie), &[], None).await;
         assert_eq!(acct.status, 200);
+
+        // 10. Admin email console: save Postmark/Resend config, verify secret is never echoed in HTML, save custom HTML template
+        let mail_save = format!(
+            "site_base_url=https%3A%2F%2Fforum.example.com&provider=postmark&from_name=NeoForum&from_email=noreply%40example.com&reply_to=&smtp_host=&smtp_port=587&smtp_security=starttls&smtp_username=&smtp_password=&api_key=pm_super_secret_999&mailgun_domain=&mailgun_region=us&postmark_stream=outbound&require_email_verification_present=1&send_welcome_email_present=1&csrf_token={csrf}"
+        );
+        let ms_res = send_http(
+            addr,
+            "POST",
+            "/admin/email/settings",
+            Some(&sess_cookie),
+            &[],
+            Some(&mail_save),
+        )
+        .await;
+        assert_eq!(ms_res.status, 303);
+
+        let email_page =
+            send_http(addr, "GET", "/admin/email", Some(&sess_cookie), &[], None).await;
+        assert_eq!(email_page.status, 200);
+        assert!(email_page.body.contains("Postmark"));
+        assert!(!email_page.body.contains("pm_super_secret_999"));
+
+        let tpl_body = format!(
+            "subject=Custom+Reset+Title&html_body=%3Ch1%3ECustom+HTML%3C%2Fh1%3E&text_body=&csrf_token={csrf}"
+        );
+        let tpl_res = send_http(
+            addr,
+            "POST",
+            "/admin/email/templates/password_reset",
+            Some(&sess_cookie),
+            &[],
+            Some(&tpl_body),
+        )
+        .await;
+        assert_eq!(tpl_res.status, 303);
+
+        // 11. Staff-only forum must be hidden (404) from guests and search, visible to admin
+        let staff_cat_body = format!(
+            "node_type=forum&name=Staff+Lounge&description=Internal+only&display_in_list_present=1&display_in_list=1&view_access=staff&post_access=staff&reply_access=staff&csrf_token={csrf}"
+        );
+        let sc_res = send_http(
+            addr,
+            "POST",
+            "/admin/categories",
+            Some(&sess_cookie),
+            &[],
+            Some(&staff_cat_body),
+        )
+        .await;
+        assert_eq!(sc_res.status, 303);
+
+        let guest_forums = send_http(addr, "GET", "/forums", None, &[], None).await;
+        assert_eq!(guest_forums.status, 200);
+        assert!(!guest_forums.body.contains("Staff Lounge"));
+
+        let guest_staff_direct =
+            send_http(addr, "GET", "/forums/staff-lounge.2/", None, &[], None).await;
+        assert_eq!(guest_staff_direct.status, 404);
+
+        let admin_forums = send_http(addr, "GET", "/forums", Some(&sess_cookie), &[], None).await;
+        assert_eq!(admin_forums.status, 200);
+        assert!(admin_forums.body.contains("Staff Lounge"));
+
+        // 12. Public forgot-password & invalid reset/verify token endpoints render cleanly
+        let fp = send_http(addr, "GET", "/forgot-password", None, &[], None).await;
+        assert_eq!(fp.status, 200);
+        assert!(fp.body.contains("Send reset link"));
+
+        let bad_reset = send_http(
+            addr,
+            "GET",
+            "/reset-password/invalidtokenvalue000000000000000000",
+            None,
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(bad_reset.status, 200);
+        assert!(bad_reset.body.contains("invalid or has expired"));
+
+        let bad_verify = send_http(
+            addr,
+            "GET",
+            "/verify-email/invalidtokenvalue000000000000000000",
+            None,
+            &[],
+            None,
+        )
+        .await;
+        assert_eq!(bad_verify.status, 200);
+        assert!(bad_verify.body.contains("invalid or has expired"));
     }
 }

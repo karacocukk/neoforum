@@ -69,7 +69,12 @@
         </div>
 
         <div class="node-body">
-          <h3 class="node-title"><a href="{{ node.url() }}"{% if node.is_link() %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ node.name }}</a></h3>
+          <h3 class="node-title">
+            <a href="{{ node.url() }}"{% if node.is_link() %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ node.name }}</a>
+            {% if node.view_access == "staff" %}<span class="node-perm-pill is-staff">{{ ui.perm_badge_staff }}</span>{% endif %}
+            {% if node.view_access == "admin" %}<span class="node-perm-pill is-admin">{{ ui.perm_badge_admin }}</span>{% endif %}
+            {% if node.view_access == "members" %}<span class="node-perm-pill is-members">{{ ui.perm_badge_members }}</span>{% endif %}
+          </h3>
           {% if node.description != "" %}<p class="node-desc">{{ node.description }}</p>{% endif %}
           {% if !node.subforums.is_empty() %}
           <div class="node-subforums">
