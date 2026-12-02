@@ -2,17 +2,18 @@
 
 NeoForum is a free, self-hosted forum engine written in Rust. It brings the dense, scannable layout of classic technology forums to a single lightweight server-rendered binary backed by SQLite, with a first-run installer, built-in moderation, online backups, and zero frontend JavaScript build pipeline.
 
-> **Project status: active `v0.1` alpha.** NeoForum includes accounts, profiles, avatar & logo uploads, a hierarchical category/forum node tree, a 6-section admin console, moderation, pagination, bookmarks, security hardening, and verified SQLite backup/restore tooling. Email verification, password recovery, post attachments, community importers, and the extension API are still on the roadmap. Contributions and feedback are welcome.
+> **Project status: active `v0.1` alpha.** NeoForum includes accounts, profiles, avatar & logo uploads, a hierarchical category/forum node tree with per-node access permissions, a 7-section admin console, a multi-provider email & HTML template studio, password recovery, email verification, moderation, pagination, bookmarks, security hardening, and verified SQLite backup/restore tooling. Post media attachments, notifications, community importers, and the extension API are still on the roadmap. Contributions and feedback are welcome.
 
 ## What works today
 
-- **First-run setup & 6-section admin console:** `/install` detects browser language (`EN` / `TR`), uploads a custom logo, checks live password strength, and creates the initial administrator with zero seeded demo clutter. From `/admin`, administrators get an overview dashboard, general & policy settings (tagline, open/closed registrations, new-account cooldown, site-wide announcement banner), a hierarchical node tree, member search/filtering/session revocation, a filterable report queue & audit log, and live SQLite health diagnostics with 1-click verified `.db` backup downloads.
-- **Hierarchical node tree:** Organize communities with **Categories** (section headers), **Forums**, nested **Sub-forums**, and **Link forums**, with sibling display ordering, visibility/read-only toggles, cycle protection, and safe thread-migration deletion.
-- **Accounts, profiles & security center:** Argon2 password hashing, show/hide password toggles with live strength & match feedback, server-side expiring sessions, unified member profiles (`/u/{username}`) with custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, and forum signatures, persistent post bookmarks (`/bookmarks`), and `/account/security` for verified email/password changes and revoking other device sessions.
+- **First-run setup & 7-section admin console:** `/install` detects browser language (`EN` / `TR`), uploads a custom logo, checks live password strength, and creates the initial administrator with zero seeded demo clutter. From `/admin`, administrators get an overview dashboard, general & policy settings (tagline, open/closed registrations, new-account cooldown, site-wide announcement banner), an outgoing email & HTML template studio, a hierarchical node tree, member search/filtering/session revocation, a filterable report queue & audit log, and live SQLite health diagnostics with 1-click verified `.db` backup downloads.
+- **Hierarchical node tree & granular permissions:** Organize communities with **Categories** (section headers), **Forums**, nested **Sub-forums**, and **Link forums**, with sibling display ordering, visibility/read-only toggles, cycle protection, safe thread-migration deletion, and per-node **View** (`everyone`, `members`, `staff`, `admin`), **Create thread**, and **Reply** (`members`, `staff`, `admin`, `locked`) access rules enforced server-side across feeds, search, profiles, and direct routes with cascading parent-category visibility.
+- **Multi-provider email & template studio (`/admin/email`):** Configure outgoing email from the admin panel with **SMTP** (STARTTLS / Implicit TLS / Plain plus 1-click presets for Amazon SES, Gmail, Zoho, Fastmail, Microsoft 365, Migadu, and Proton Mail) or native HTTPS APIs (**Resend**, **Postmark**, **Mailgun US/EU**, **SendGrid**, **Brevo**, **MailerSend**). API secrets are isolated per provider and never echoed back to the browser. Includes 4 editable HTML & plaintext templates (`password_reset`, `email_verification`, `welcome`, `test_email`) with clickable variable chips, a live sandboxed Desktop/Mobile preview, 1-click test delivery, and a delivery log.
+- **Accounts, recovery, verification & security center:** Argon2 password hashing, show/hide password toggles with live strength & match feedback, server-side expiring sessions, self-service password reset (`/forgot-password`, `/reset-password/{token}` with single-use SHA-256 hashed tokens and automatic session revocation), email verification (`/verify-email/{token}` with optional verified-email posting requirement and welcome emails), unified member profiles (`/u/{username}`) with custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, and forum signatures, persistent post bookmarks (`/bookmarks`), and `/account/security` for verified email/password changes and revoking other device sessions.
 - **Discussions & daily navigation:** Creating threads, HTMX replies, collapsible quotes, post editing (with `edited_at` markers and FTS5 sync), reactions, pagination (`25` threads/page, `20` posts/page), direct page-aware post permalinks (`/posts/{id}`), Latest / New posts / Unanswered / WikiPost feeds, FTS5 search, reaction-based reply sorting, and canonical slug redirects (`/threads/{slug}.{id}/`).
 - **Roles & moderation:** Centralized server-side `Actor` permissions (`src/permissions.rs`) for administrators, moderators, members, and guests. Moderators and admins can pin, lock, edit, and delete threads or replies, resolve, dismiss, or delete-and-resolve member reports, and ban/unban accounts with immediate session revocation and `moderation_logs` audit entries.
-- **Built-in operations CLI:** Single binary with `serve`, `backup` (WAL-safe `VACUUM INTO` + integrity verification), `restore` (pre-restore rollback copy + integrity check), and `doctor` diagnostics, plus versioned `schema_migrations` (`v1` to `v5`), `GET /healthz`, and `Dockerfile`.
-- **Localization & classic UI:** English and Turkish interface copy (`locales/en.json` and `locales/tr.json`) embedded at compile time, sanitized server-rendered Markdown (`pulldown-cmark` + `ammonia`), responsive styling, dark mode, and wide layout toggle.
+- **Built-in operations CLI:** Single binary with `serve`, `backup` (WAL-safe `VACUUM INTO` + integrity verification), `restore` (pre-restore rollback copy + integrity check), and `doctor` diagnostics, plus versioned `schema_migrations` (`v1` to `v6`), `GET /healthz`, and `Dockerfile`.
+- **Localization & classic UI:** English and Turkish interface copy (`locales/en.json` and `locales/tr.json`) embedded at compile time, sanitized server-rendered Markdown (`pulldown-cmark` + `ammonia`), modular CSS bundles, responsive styling, dark mode, and wide layout toggle.
 
 ## Quick start
 
@@ -62,7 +63,7 @@ docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
 
 Passwords are hashed with Argon2 (12 to 128 characters). Sessions are stored server-side, use 64-character random tokens, expire automatically, rotate on sign-in, and are revoked immediately on logout, role changes, or bans. Cookies use `HttpOnly` and `SameSite=Strict` (plus `Secure` and HSTS when `NEOFORUM_COOKIE_SECURE=1`). All state-changing forms, including `/install`, `/login`, `/register`, posting, editing, bookmarks, reports, reactions, and moderation actions, enforce constant-time CSRF verification. Responses include `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`, backed by a 64 KB global body cap and per-IP sliding-window rate limits. See [docs/SECURITY.md](docs/SECURITY.md) for vulnerability reporting guidelines.
 
-Remaining work before a `1.0` production release includes email verification, password recovery, post media attachments, per-category granular permissions, community migration importers, and a full OWASP ASVS review. Track progress in [docs/ROADMAP.md](docs/ROADMAP.md).
+Remaining work before a `1.0` production release includes post media attachments, user notifications, community migration importers, an extension API, and a full OWASP ASVS review. Track progress in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Screenshots
 
@@ -77,6 +78,7 @@ Remaining work before a `1.0` production release includes email verification, pa
 | HTTP server | Axum, Tokio, Tower HTTP |
 | HTML rendering | Askama compile-time server-side templates |
 | Storage and search | SQLite with WAL and FTS5, through `rusqlite` |
+| Email delivery | `lettre` async SMTP (rustls) and `reqwest` HTTPS APIs (Resend, Postmark, Mailgun, SendGrid, Brevo, MailerSend) |
 | Markdown | `pulldown-cmark` with `ammonia` sanitization (`rel="noopener noreferrer ugc"`) |
 | Browser interactions | HTMX and lightweight vanilla JavaScript |
 | Locales | Embedded EN/TR JSON resources with `serde` |
@@ -87,26 +89,42 @@ NeoForum is a single Rust crate that builds into a single executable. It does no
 
 ```text
 src/
-  main.rs              # CLI subcommands, Axum router, and E2E HTTP integration tests
-  db.rs                # SQLite schema, versioned migrations, queries, and persistence
-  i18n.rs              # Locale loading and localized date/count formatting
-  markdown.rs          # Markdown rendering, sanitization, and quote enhancement
-  models.rs            # Shared forum data structures and pagination
-  ops.rs               # Online SQLite backup, restore, and doctor CLI operations
-  permissions.rs       # Centralized Actor role and authorization rules
-  security.rs          # Security headers, pre-auth CSRF, rate limiting, and safe image uploads
+  main.rs               # Thin CLI entrypoint (`serve`, `backup`, `restore`, `doctor`)
+  lib.rs                # Library crate root shared by the binary and `tests/`
+  db/                   # SQLite migrations (`v1`..`v6`) and domain persistence (`users`, `nodes`, `threads`, `moderation`, `mail`)
+  mail/                 # Multi-provider email engine (`providers.rs`, `templates.rs`, token hashing)
+  models/               # Shared forum, user, admin, and pagination data structures
   web/
-    context.rs          # Shared state, sessions, and response helpers
-    forum.rs            # Forum list, category/sub-forum, thread, profile, and bookmark pages
-    actions.rs          # Posting, editing, moderation, account settings, bookmarks, and HTMX handlers
-    admin.rs            # Installer, 6-section admin console, node tree, roles, reports, and online backup
-    forms.rs            # HTTP query and form types
+    routes.rs           # Modular Axum sub-routers (forum, account, auth, admin)
+    context.rs          # Shared `AppState`, sessions, CSRF, locale helpers, and middlewares
+    forum.rs            # Feeds, categories/sub-forums, threads, profiles, and bookmarks
+    actions.rs          # Posting, replies, editing, reactions, reports, search, and HTMX handlers
+    account.rs          # `/account/*` profile, security, verification resend, and session controls
+    auth.rs             # Login, registration, logout, password recovery, and email verification
+    install.rs          # First-run `/install` setup wizard
+    admin/              # 7-section admin console (`mod`, `forums`, `members`, `moderation`, `email`)
+    forms.rs            # HTTP query and form payload types
     templates.rs        # Askama view models
+  i18n.rs               # Locale loading and localized date/count formatting
+  markdown.rs           # Markdown rendering, sanitization, and quote enhancement
+  ops.rs                # Online SQLite backup, restore, and doctor CLI operations
+  permissions.rs        # Centralized Actor role and node-access authorization rules
+  security.rs           # Security headers, pre-auth CSRF, rate limiting, and safe image uploads
+tests/
+  http_lifecycle.rs     # End-to-end HTTP integration test suite
 locales/
   en.json               # English interface text
   tr.json               # Turkish interface text
-templates/              # Askama HTML templates and HTMX partials
-static/                 # CSS, vanilla JS helpers (admin, logo/avatar upload, password UI), and icon
+templates/
+  forum/                # Public forum layout and pages
+  admin/                # Administration console templates
+  auth/                 # Installer, login/register, recovery, and email verification templates
+  account/              # Member profile, security, and bookmarks templates
+  partials/             # Reusable HTMX fragments
+static/
+  css/                  # Modular stylesheets (`tokens`, `components`, `forum`, `admin`, `auth`)
+  js/                   # Lightweight vanilla JS helpers (`admin`, `password_ui`, `logo_upload`, `installer`)
+  img/                  # Bundled UI assets (`neoforum-icon.png`)
 docs/
   DEPLOYMENT.md         # Linux systemd, Caddy/Nginx HTTPS, backup/restore, and SQLite notes
   PROJECT_STRUCTURE.md  # Module boundaries and contribution notes
@@ -135,4 +153,4 @@ NeoForum is a side project by [karacocukk](https://github.com/karacocukk), who a
 
 ## License
 
-NeoForum's source code is released under the MIT License. See [LICENSE](LICENSE). The NeoForum name and logo (`static/neoforum-icon.png`) identify the official project and are excluded from the MIT License.
+NeoForum's source code is released under the MIT License. See [LICENSE](LICENSE). The NeoForum name and logo (`static/img/neoforum-icon.png`) identify the official project and are excluded from the MIT License.
