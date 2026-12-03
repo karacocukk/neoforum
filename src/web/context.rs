@@ -203,6 +203,7 @@ pub(crate) fn default_stats(db: &Db) -> ForumStats {
             site_tagline: String::new(),
             announcement_text: String::new(),
             announcement_style: "info".into(),
+            analytics_ga_id: String::new(),
         }
     })
 }

@@ -38,6 +38,7 @@ pub struct ForumExtendedSettings {
     pub announcement_text: String,
     pub announcement_style: String,
     pub new_account_cooldown_mins: i64,
+    pub analytics_ga_id: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -46,6 +46,15 @@ impl Db {
                 |r| r.get(0),
             )
             .unwrap_or_else(|_| "info".into());
+        let analytics_ga_id = crate::security::normalize_ga_measurement_id(
+            &conn
+                .query_row(
+                    "SELECT value FROM forum_settings WHERE key = 'analytics_ga_id'",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .unwrap_or_default(),
+        );
         Ok(ForumStats {
             total_threads,
             total_posts,
@@ -54,6 +63,7 @@ impl Db {
             site_tagline,
             announcement_text,
             announcement_style,
+            analytics_ga_id,
         })
     }
 

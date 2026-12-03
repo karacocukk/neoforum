@@ -239,6 +239,8 @@ impl Db {
             .parse::<i64>()
             .unwrap_or(0)
             .clamp(0, 1440);
+        let analytics_ga_id =
+            crate::security::normalize_ga_measurement_id(&get_str("analytics_ga_id", ""));
         ForumExtendedSettings {
             forum_name,
             logo_url,
@@ -248,6 +250,7 @@ impl Db {
             announcement_text,
             announcement_style,
             new_account_cooldown_mins,
+            analytics_ga_id,
         }
     }
 
@@ -284,6 +287,8 @@ impl Db {
             .clamp(0, 1440)
             .to_string();
         upsert("new_account_cooldown_mins", &cooldown)?;
+        let ga_id = crate::security::normalize_ga_measurement_id(&settings.analytics_ga_id);
+        upsert("analytics_ga_id", &ga_id)?;
         record_audit_log(
             &conn,
             actor_id,

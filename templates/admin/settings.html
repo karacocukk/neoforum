@@ -114,6 +114,23 @@
     </div>
   </section>
 
+  <section class="adm-card">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_analytics_title }}</h2>
+        <p>{{ ui.admin_analytics_hint }}</p>
+      </div>
+    </div>
+
+    <div class="adm-form-grid">
+      <div class="adm-field adm-field-full">
+        <label for="analytics_ga_id">{{ ui.admin_analytics_ga_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="analytics_ga_id" name="analytics_ga_id" value="{{ settings.analytics_ga_id }}" placeholder="G-XXXXXXXXXX" maxlength="24" />
+        <p class="field-help">{{ ui.admin_analytics_ga_help }}</p>
+      </div>
+    </div>
+  </section>
+
   <div class="adm-save-bar">
     <button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button>
   </div>

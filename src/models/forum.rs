@@ -290,6 +290,7 @@ pub struct ForumStats {
     pub site_tagline: String,
     pub announcement_text: String,
     pub announcement_style: String,
+    pub analytics_ga_id: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

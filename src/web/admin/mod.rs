@@ -464,6 +464,10 @@ pub(crate) async fn admin_settings_action(
         .new_account_cooldown_mins
         .unwrap_or(existing.new_account_cooldown_mins)
         .clamp(0, 1440);
+    let analytics_ga_id = match form.analytics_ga_id.as_deref() {
+        Some(raw) => crate::security::normalize_ga_measurement_id(raw),
+        None => existing.analytics_ga_id,
+    };
 
     let updated = ForumExtendedSettings {
         forum_name: name.to_string(),
@@ -474,6 +478,7 @@ pub(crate) async fn admin_settings_action(
         announcement_text,
         announcement_style,
         new_account_cooldown_mins,
+        analytics_ga_id,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
         Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),

@@ -13,6 +13,15 @@
   <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=4" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  {% if stats.analytics_ga_id != "" %}
+  <script async src="https://www.googletagmanager.com/gtag/js?id={{ stats.analytics_ga_id }}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '{{ stats.analytics_ga_id }}');
+  </script>
+  {% endif %}
   <script>
     (function () {
       try {

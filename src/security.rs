@@ -14,7 +14,17 @@ use std::{
 
 pub const AUTH_CSRF_COOKIE: &str = "neoforum_auth_csrf";
 
-const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
+pub fn normalize_ga_measurement_id(raw: &str) -> String {
+    let trimmed = raw.trim().to_ascii_uppercase();
+    if let Some(rest) = trimmed.strip_prefix("G-") {
+        if rest.len() >= 4 && rest.len() <= 20 && rest.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return trimmed;
+        }
+    }
+    String::new()
+}
 
 pub fn cookie_secure_flag() -> &'static str {
     if std::env::var("NEOFORUM_COOKIE_SECURE").as_deref() == Ok("1") {
