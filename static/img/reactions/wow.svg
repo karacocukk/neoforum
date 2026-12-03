@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="wowBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffe066"/>
+      <stop offset="100%" stop-color="#f59f00"/>
+    </linearGradient>
+  </defs>
+  <circle cx="16" cy="16" r="15.5" fill="url(#wowBg)"/>
+  <path fill="none" stroke="#4a280a" stroke-width="1.8" stroke-linecap="round" d="M9.2 9.4c1.1-1.1 2.7-1.4 4.1-.8M22.8 9.4c-1.1-1.1-2.7-1.4-4.1-.8"/>
+  <ellipse cx="11.4" cy="13.2" rx="1.9" ry="2.4" fill="#4a280a"/>
+  <ellipse cx="20.6" cy="13.2" rx="1.9" ry="2.4" fill="#4a280a"/>
+  <circle cx="10.8" cy="12.3" r="0.65" fill="#ffffff"/>
+  <circle cx="20.0" cy="12.3" r="0.65" fill="#ffffff"/>
+  <ellipse cx="16" cy="21.4" rx="3.4" ry="4.4" fill="#4a280a"/>
+</svg>

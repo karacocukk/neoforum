@@ -334,6 +334,7 @@ pub(crate) struct PreviewPartial {
 #[derive(Template)]
 #[template(path = "partials/reactions.html")]
 pub(crate) struct ReactionsPartial {
+    pub(crate) base_path: String,
     pub(crate) post_id: i64,
     pub(crate) total_reactions: i64,
     pub(crate) reaction_summary: String,

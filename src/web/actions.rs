@@ -320,6 +320,7 @@ pub(crate) async fn react_htmx(
             let reaction_summary =
                 crate::i18n::format_reaction_count(total_reactions, &ui_text(&state).locale);
             render_html(ReactionsPartial {
+                base_path: state.base_path.clone(),
                 post_id,
                 total_reactions,
                 reaction_summary,

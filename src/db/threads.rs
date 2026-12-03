@@ -406,7 +406,7 @@ impl Db {
         kind: &str,
     ) -> Result<Vec<ReactionCount>> {
         let allowed = match kind {
-            "like" | "love" | "insight" => kind,
+            "like" | "love" | "haha" | "wow" | "insight" => kind,
             _ => "like",
         };
         let conn = self.conn.lock().unwrap();
@@ -923,9 +923,11 @@ fn rank_trending_threads(all: Vec<ThreadSummary>) -> Vec<ThreadSummary> {
 fn load_post_reactions(conn: &Connection, post_id: i64) -> Result<Vec<ReactionCount>> {
     let ui = UiText::new(&db_language(conn));
     let defs = [
-        ("like", "👍", ui.reaction_like),
-        ("love", "❤️", ui.reaction_love),
-        ("insight", "💡", ui.reaction_helpful),
+        ("like", "like", ui.reaction_like),
+        ("love", "love", ui.reaction_love),
+        ("haha", "haha", ui.reaction_haha),
+        ("wow", "wow", ui.reaction_wow),
+        ("insight", "insight", ui.reaction_helpful),
     ];
     let mut out = Vec::with_capacity(defs.len());
     for (kind, emoji, label) in defs {

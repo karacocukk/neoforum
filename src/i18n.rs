@@ -224,6 +224,8 @@ pub struct UiText {
     pub pw_match_no: String,
     pub reaction_like: String,
     pub reaction_love: String,
+    pub reaction_haha: String,
+    pub reaction_wow: String,
     pub reaction_helpful: String,
     pub aria_breadcrumb: String,
     pub aria_primary_navigation: String,

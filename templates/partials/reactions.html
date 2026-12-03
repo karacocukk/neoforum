@@ -4,7 +4,9 @@
     <span class="reaction-icons">
       {% for r in reactions %}
       {% if r.count > 0 %}
-      <span class="reaction-bubble bubble-{{ r.kind }}" title="{{ r.label }}: {{ r.count }}">{{ r.emoji }}</span>
+      <span class="reaction-bubble bubble-{{ r.kind }}" title="{{ r.label }}: {{ r.count }}">
+        <img class="reaction-svg" src="{{ base_path }}/static/img/reactions/{{ r.kind }}.svg" alt="{{ r.label }}" width="19" height="19" />
+      </span>
       {% endif %}
       {% endfor %}
     </span>

@@ -74,7 +74,9 @@
         <span class="reaction-icons">
           {% for r in post.reactions %}
           {% if r.count > 0 %}
-          <span class="reaction-bubble bubble-{{ r.kind }}" title="{{ r.label }}: {{ r.count }}">{{ r.emoji }}</span>
+          <span class="reaction-bubble bubble-{{ r.kind }}" title="{{ r.label }}: {{ r.count }}">
+            <img class="reaction-svg" src="{{ base_path }}/static/img/reactions/{{ r.kind }}.svg" alt="{{ r.label }}" width="19" height="19" />
+          </span>
           {% endif %}
           {% endfor %}
         </span>
@@ -110,30 +112,53 @@
             <button
               type="button"
               class="picker-emoji-btn"
-              title="{{ ui.like }}"
+              title="{{ ui.reaction_like }}"
+              aria-label="{{ ui.reaction_like }}"
               hx-post="{{ base_path }}/posts/{{ post.id }}/react"
               hx-vals='{"kind": "like"}'
               hx-target="#reactions-{{ post.id }}"
               hx-swap="outerHTML"
-            >👍</button>
+            ><img class="picker-rx-icon" src="{{ base_path }}/static/img/reactions/like.svg" alt="{{ ui.reaction_like }}" width="28" height="28" /></button>
             <button
               type="button"
               class="picker-emoji-btn"
-              title="{{ ui.love }}"
+              title="{{ ui.reaction_love }}"
+              aria-label="{{ ui.reaction_love }}"
               hx-post="{{ base_path }}/posts/{{ post.id }}/react"
               hx-vals='{"kind": "love"}'
               hx-target="#reactions-{{ post.id }}"
               hx-swap="outerHTML"
-            >❤️</button>
+            ><img class="picker-rx-icon" src="{{ base_path }}/static/img/reactions/love.svg" alt="{{ ui.reaction_love }}" width="28" height="28" /></button>
             <button
               type="button"
               class="picker-emoji-btn"
-              title="{{ ui.helpful }}"
+              title="{{ ui.reaction_haha }}"
+              aria-label="{{ ui.reaction_haha }}"
+              hx-post="{{ base_path }}/posts/{{ post.id }}/react"
+              hx-vals='{"kind": "haha"}'
+              hx-target="#reactions-{{ post.id }}"
+              hx-swap="outerHTML"
+            ><img class="picker-rx-icon" src="{{ base_path }}/static/img/reactions/haha.svg" alt="{{ ui.reaction_haha }}" width="28" height="28" /></button>
+            <button
+              type="button"
+              class="picker-emoji-btn"
+              title="{{ ui.reaction_wow }}"
+              aria-label="{{ ui.reaction_wow }}"
+              hx-post="{{ base_path }}/posts/{{ post.id }}/react"
+              hx-vals='{"kind": "wow"}'
+              hx-target="#reactions-{{ post.id }}"
+              hx-swap="outerHTML"
+            ><img class="picker-rx-icon" src="{{ base_path }}/static/img/reactions/wow.svg" alt="{{ ui.reaction_wow }}" width="28" height="28" /></button>
+            <button
+              type="button"
+              class="picker-emoji-btn"
+              title="{{ ui.reaction_helpful }}"
+              aria-label="{{ ui.reaction_helpful }}"
               hx-post="{{ base_path }}/posts/{{ post.id }}/react"
               hx-vals='{"kind": "insight"}'
               hx-target="#reactions-{{ post.id }}"
               hx-swap="outerHTML"
-            >💡</button>
+            ><img class="picker-rx-icon" src="{{ base_path }}/static/img/reactions/insight.svg" alt="{{ ui.reaction_helpful }}" width="28" height="28" /></button>
           </div>
           <button
             type="button"
