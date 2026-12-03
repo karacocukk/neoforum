@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="csrf-token" content="{{ csrf_token }}" />
-  <title>{% block title %}{{ ui.administration }} · {{ site_name }}{% endblock %}</title>
+  <title>{% block title %}{{ site_name }} · {{ ui.administration }}{% endblock %}</title>
   <link rel="icon" type="image/png" href="{% if logo_url != "" %}{{ logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
