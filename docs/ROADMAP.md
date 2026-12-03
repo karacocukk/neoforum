@@ -69,8 +69,15 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 - [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
 - [x] Direct links to posts (`/posts/{id}`) and automatic page-aware jump to a requested post.
-- [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts); following, drafts, unread state, and notification preferences remain to be added.
+- [x] Per-user toggleable post reactions (`Like`, `Love`, `Haha`, `Wow`, `Helpful`) with vector SVG icons and schema `v7` tracking (`post_user_reactions`).
+- [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts); following, drafts, and unread tracking remain to be added.
 - [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`; thread-reply email digests remain to be added.
+- [x] Subpath deployment (`NEOFORUM_BASE_PATH`), canonical URLs, legacy `/d/{id}` permanent redirects, and public `/sitemap.xml` discovery.
+- [ ] Personal notification center wired to the header bell icon (`@username` mentions, post quotes, replies, reactions, unread badge counter, and optional email digests).
+- [ ] Quick Reply formatting toolbar (bold, italic, code blocks, links, live Markdown preview, and drag-and-drop image attachments).
+- [ ] Schema.org `DiscussionForumPosting` JSON-LD structured data on thread pages (author, timestamps, reply count, and interaction stats) for rich search snippets.
+- [ ] Deduplicated contextual sub-navigation bar (Watched threads, Your content, Bookmarks, Mark forums read) separated cleanly from primary navigation links.
+- [ ] HTMX Quick Reply polish: smooth `scrollIntoView` and brief highlight pulse on newly appended replies.
 - [ ] Responsive mobile layout, keyboard accessibility, and usable empty/error states.
 - [ ] Add more forum-wide locales and timezone-aware date display.
 - [ ] Clear list views for latest, new, unanswered, popular, and followed content.
