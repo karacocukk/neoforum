@@ -14,6 +14,7 @@ use askama::Template;
 #[template(path = "forum/trending.html")]
 pub(crate) struct TrendingTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) page_title: String,
     pub(crate) page_subtitle: String,
@@ -44,6 +45,7 @@ impl TrendingTemplate {
 #[template(path = "forum/forums.html")]
 pub(crate) struct ForumsTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) groups: Vec<ForumGroup>,
     pub(crate) stats: ForumStats,
@@ -59,6 +61,8 @@ pub(crate) struct ForumsTemplate {
 #[template(path = "forum/thread.html")]
 pub(crate) struct ThreadTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) canonical_url: String,
     pub(crate) active_tab: String,
     pub(crate) thread: ThreadDetail,
     pub(crate) posts: Vec<PostView>,
@@ -79,6 +83,7 @@ pub(crate) struct ThreadTemplate {
 #[template(path = "forum/new_thread.html")]
 pub(crate) struct NewThreadTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) categories: Vec<Category>,
     pub(crate) stats: ForumStats,
@@ -95,6 +100,7 @@ pub(crate) struct NewThreadTemplate {
 #[template(path = "auth/access.html")]
 pub(crate) struct AdminAccessTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) mode: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -113,6 +119,7 @@ pub(crate) struct AdminAccessTemplate {
 #[template(path = "auth/forgot_password.html")]
 pub(crate) struct ForgotPasswordTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
@@ -130,6 +137,7 @@ pub(crate) struct ForgotPasswordTemplate {
 #[template(path = "auth/reset_password.html")]
 pub(crate) struct ResetPasswordTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
@@ -148,6 +156,7 @@ pub(crate) struct ResetPasswordTemplate {
 #[template(path = "auth/verify_email.html")]
 pub(crate) struct VerifyEmailTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
@@ -164,6 +173,7 @@ pub(crate) struct VerifyEmailTemplate {
 #[template(path = "auth/install.html")]
 pub(crate) struct InstallerTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) language: String,
     pub(crate) csrf_token: String,
 }
@@ -180,6 +190,7 @@ pub(crate) struct AdminAuditRow {
 #[template(path = "admin/dashboard.html")]
 pub(crate) struct AdminDashboardTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -200,6 +211,7 @@ pub(crate) struct AdminDashboardTemplate {
 #[template(path = "admin/settings.html")]
 pub(crate) struct AdminSettingsTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -215,6 +227,7 @@ pub(crate) struct AdminSettingsTemplate {
 #[template(path = "admin/email.html")]
 pub(crate) struct AdminEmailTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -235,6 +248,7 @@ pub(crate) struct AdminEmailTemplate {
 #[template(path = "admin/forums.html")]
 pub(crate) struct AdminForumsTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -250,6 +264,7 @@ pub(crate) struct AdminForumsTemplate {
 #[template(path = "admin/members.html")]
 pub(crate) struct AdminMembersTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -268,6 +283,7 @@ pub(crate) struct AdminMembersTemplate {
 #[template(path = "admin/moderation.html")]
 pub(crate) struct AdminModerationTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -287,6 +303,7 @@ pub(crate) struct AdminModerationTemplate {
 #[template(path = "admin/system.html")]
 pub(crate) struct AdminSystemTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) section: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -319,6 +336,7 @@ pub(crate) struct ReactionsPartial {
 #[template(path = "partials/post.html")]
 pub(crate) struct PostPartial {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) post: PostView,
     pub(crate) can_moderate: bool,
     pub(crate) csrf_token: String,
@@ -328,6 +346,7 @@ pub(crate) struct PostPartial {
 #[template(path = "partials/search_results.html")]
 pub(crate) struct SearchPartial {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) query: String,
     pub(crate) hits: Vec<SearchHit>,
 }
@@ -336,6 +355,7 @@ pub(crate) struct SearchPartial {
 #[template(path = "partials/bookmark_btn.html")]
 pub(crate) struct BookmarkBtnPartial {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) post_id: i64,
     pub(crate) is_bookmarked: bool,
 }
@@ -350,6 +370,7 @@ pub(crate) struct ReportBtnPartial {
 #[template(path = "forum/profile.html")]
 pub(crate) struct ProfileTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) profile: UserProfile,
     pub(crate) threads: Vec<ThreadSummary>,
@@ -369,6 +390,7 @@ pub(crate) struct ProfileTemplate {
 #[template(path = "forum/edit_post.html")]
 pub(crate) struct EditPostTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) editable: EditablePost,
     pub(crate) stats: ForumStats,
@@ -384,6 +406,7 @@ pub(crate) struct EditPostTemplate {
 #[template(path = "account/bookmarks.html")]
 pub(crate) struct BookmarksTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) bookmarks: Vec<BookmarkItem>,
     pub(crate) stats: ForumStats,
@@ -399,6 +422,7 @@ pub(crate) struct BookmarksTemplate {
 #[template(path = "account/profile.html")]
 pub(crate) struct AccountProfileTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) profile: UserProfile,
     pub(crate) notice_text: String,
@@ -416,6 +440,7 @@ pub(crate) struct AccountProfileTemplate {
 #[template(path = "account/security.html")]
 pub(crate) struct AccountSecurityTemplate {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) profile: UserProfile,
     pub(crate) mail_enabled: bool,

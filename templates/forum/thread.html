@@ -3,16 +3,16 @@
 {% block title %}{{ thread.title }} | {{ site_name }}{% endblock %}
 
 {% block head %}
-<link rel="canonical" href="{{ thread.url() }}" />
+<link rel="canonical" href="{{ canonical_url }}" />
 {% endblock %}
 
 {% block content %}
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
-  <a href="/">{{ ui.nav_forums }}</a>
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="/forums">{{ ui.nav_forum_list }}</a>
+  <a href="{{ base_path }}/forums">{{ ui.nav_forum_list }}</a>
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="{{ thread.category_url() }}">{{ thread.category_name }}</a>
+  <a href="{{ thread.category_href(base_path) }}">{{ thread.category_name }}</a>
 </nav>
 
 <header class="thread-header">
@@ -32,7 +32,7 @@
   </div>
 
   <div class="thread-header-meta">
-    <span>{{ ui.thread_starter }} <a href="/u/{{ thread.author_name }}" class="meta-starter"><strong>{{ thread.author_name }}</strong></a></span>
+    <span>{{ ui.thread_starter }} <a href="{{ base_path }}/u/{{ thread.author_name }}" class="meta-starter"><strong>{{ thread.author_name }}</strong></a></span>
     <span class="meta-dot">&middot;</span>
     <span>{{ ui.start_date }} {{ thread.created_display }}</span>
     <span class="meta-dot">&middot;</span>
@@ -45,7 +45,7 @@
 <div class="thread-toolbar">
   <div class="toolbar-left">
     {% if sort_by_reactions %}
-    <a href="{{ thread.url() }}" class="toolbar-btn is-active">
+    <a href="{{ thread.href(base_path) }}" class="toolbar-btn is-active">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="12" y1="5" x2="12" y2="19"></line>
         <polyline points="19 12 12 19 5 12"></polyline>
@@ -53,7 +53,7 @@
       <span>{{ ui.thread_sorted_by_reaction }} · {{ ui.sort_date }}</span>
     </a>
     {% else %}
-    <a href="{{ thread.url() }}?view=reaction_score" class="toolbar-btn">
+    <a href="{{ thread.href(base_path) }}?view=reaction_score" class="toolbar-btn">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="8" y1="6" x2="21" y2="6"></line>
         <line x1="8" y1="12" x2="21" y2="12"></line>
@@ -69,21 +69,21 @@
 
   <div class="toolbar-right">
     {% if can_moderate %}
-    <form method="post" action="/threads/{{ thread.id }}/pin" class="mod-inline-form">
+    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="mod-inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="toolbar-btn">{% if thread.is_pinned %}{{ ui.mod_unpin }}{% else %}{{ ui.mod_pin }}{% endif %}</button>
     </form>
-    <form method="post" action="/threads/{{ thread.id }}/lock" class="mod-inline-form">
+    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/lock" class="mod-inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="toolbar-btn">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
     </form>
-    <form method="post" action="/threads/{{ thread.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">
+    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="toolbar-btn toolbar-btn-danger">{{ ui.mod_delete_thread }}</button>
     </form>
     {% endif %}
     {% if thread.last_post_id > 0 %}
-    <a href="/posts/{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
+    <a href="{{ base_path }}/posts/{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
     {% endif %}
     {% if !thread.is_locked && can_reply %}
     <a href="#quick-reply" class="toolbar-btn">{{ ui.reply }}</a>
@@ -108,7 +108,7 @@
   <div class="quick-reply-head">{{ ui.write_reply }}</div>
   <form
     class="quick-reply-form"
-    hx-post="/threads/{{ thread.id }}/reply"
+    hx-post="{{ base_path }}/threads/{{ thread.id }}/reply"
     hx-target="#posts-list"
     hx-swap="beforeend"
     hx-on::after-request="if(event.detail.successful){ document.getElementById('reply-body').value=''; }"
@@ -130,17 +130,17 @@
     </div>
   </form>
   {% else %}
-  <p>{{ ui.reply_prompt_prefix }}<a href="/login">{{ ui.reply_login_link }}</a> {{ ui.reply_prompt_connector }} <a href="/register">{{ ui.reply_register_link }}</a> {{ ui.reply_prompt_suffix }}</p>
+  <p>{{ ui.reply_prompt_prefix }}<a href="{{ base_path }}/login">{{ ui.reply_login_link }}</a> {{ ui.reply_prompt_connector }} <a href="{{ base_path }}/register">{{ ui.reply_register_link }}</a> {{ ui.reply_prompt_suffix }}</p>
   {% endif %}
 </section>
 
 <div class="thread-bottom-bar">
   <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
-    <a href="/">{{ ui.nav_forums }}</a>
+    <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
     <span class="crumb-sep">&rsaquo;</span>
-    <a href="/forums">{{ ui.nav_forum_list }}</a>
+    <a href="{{ base_path }}/forums">{{ ui.nav_forum_list }}</a>
     <span class="crumb-sep">&rsaquo;</span>
-    <a href="{{ thread.category_url() }}">{{ thread.category_name }}</a>
+    <a href="{{ thread.category_href(base_path) }}">{{ thread.category_name }}</a>
   </nav>
 
   <button type="button" class="toolbar-btn" onclick="copyPageLink(this)">

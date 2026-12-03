@@ -98,7 +98,7 @@
             <strong>{{ ui.admin_backup_title }}</strong>
             <p class="adm-row-meta">{{ ui.admin_backup_desc }}</p>
           </div>
-          <form method="post" action="/admin/system/backup">
+          <form method="post" action="{{ base_path }}/admin/system/backup">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">{{ ui.admin_backup_btn }}</button>
           </form>
@@ -109,7 +109,7 @@
             <strong>{{ ui.admin_purge_title }}</strong>
             <p class="adm-row-meta">{{ ui.admin_purge_desc }} ({{ sys.expired_sessions }})</p>
           </div>
-          <form method="post" action="/admin/system/purge-sessions">
+          <form method="post" action="{{ base_path }}/admin/system/purge-sessions">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_purge_btn }}</button>
           </form>

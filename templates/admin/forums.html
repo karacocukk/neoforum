@@ -13,7 +13,7 @@
       </div>
     </div>
 
-    <form method="post" action="/admin/categories" class="adm-form-grid" data-node-form>
+    <form method="post" action="{{ base_path }}/admin/categories" class="adm-form-grid" data-node-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="display_in_list_present" value="1" />
       <input type="hidden" name="allow_posting_present" value="1" />
@@ -158,7 +158,7 @@
             </span>
             <div class="adm-list-main">
               <div class="adm-cat-title-line">
-                <a href="{{ category.url() }}" class="adm-row-title">{{ category.name }}</a>
+                <a href="{{ category.href(base_path) }}" class="adm-row-title">{{ category.name }}</a>
                 {% if category.is_category() %}
                 <span class="adm-pill is-info">{{ ui.admin_node_type_category }}</span>
                 {% else if category.is_link() %}
@@ -191,12 +191,12 @@
             {% if !category.is_link() %}
             <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" data-add-child="{{ category.id }}">+ {{ ui.admin_node_add_child }}</button>
             {% endif %}
-            <form method="post" action="/admin/categories/{{ category.id }}/move" class="adm-inline-form">
+            <form method="post" action="{{ base_path }}/admin/categories/{{ category.id }}/move" class="adm-inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="direction" value="up" />
               <button type="submit" class="adm-icon-btn adm-icon-sm" title="{{ ui.admin_move_up }}" aria-label="{{ ui.admin_move_up }}">&uarr;</button>
             </form>
-            <form method="post" action="/admin/categories/{{ category.id }}/move" class="adm-inline-form">
+            <form method="post" action="{{ base_path }}/admin/categories/{{ category.id }}/move" class="adm-inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="direction" value="down" />
               <button type="submit" class="adm-icon-btn adm-icon-sm" title="{{ ui.admin_move_down }}" aria-label="{{ ui.admin_move_down }}">&darr;</button>
@@ -207,7 +207,7 @@
         </div>
 
         <div id="cat-edit-{{ category.id }}" class="adm-drawer" hidden>
-          <form method="post" action="/admin/categories/{{ category.id }}/edit" class="adm-form-grid" data-node-form>
+          <form method="post" action="{{ base_path }}/admin/categories/{{ category.id }}/edit" class="adm-form-grid" data-node-form>
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="display_in_list_present" value="1" />
             <input type="hidden" name="allow_posting_present" value="1" />
@@ -310,7 +310,7 @@
         </div>
 
         <div id="cat-del-{{ category.id }}" class="adm-drawer is-danger-drawer" hidden>
-          <form method="post" action="/admin/categories/{{ category.id }}/delete" class="adm-delete-cat-form">
+          <form method="post" action="{{ base_path }}/admin/categories/{{ category.id }}/delete" class="adm-delete-cat-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             {% if category.thread_count > 0 %}
             <p class="adm-danger-note">{{ ui.admin_delete_category_move_hint }}</p>

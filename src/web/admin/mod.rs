@@ -30,13 +30,13 @@ pub(super) fn require_admin_session(
         } else {
             "/install"
         };
-        return Err(Box::new(Redirect::to(path).into_response()));
+        return Err(Box::new(Redirect::to(&state.url(path)).into_response()));
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Err(Box::new(Redirect::to("/login").into_response()));
+        return Err(Box::new(Redirect::to(&state.url("/login")).into_response()));
     };
     if !ctx.actor().can_admin() {
-        return Err(Box::new(Redirect::to("/").into_response()));
+        return Err(Box::new(Redirect::to(&state.url("/")).into_response()));
     }
     Ok((token, ctx))
 }
@@ -47,10 +47,10 @@ pub(super) fn require_admin_post(
     csrf_token: &str,
 ) -> Result<SessionContext, Box<Response>> {
     let Some(token) = session_token(headers) else {
-        return Err(Box::new(Redirect::to("/login").into_response()));
+        return Err(Box::new(Redirect::to(&state.url("/login")).into_response()));
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Err(Box::new(Redirect::to("/login").into_response()));
+        return Err(Box::new(Redirect::to(&state.url("/login")).into_response()));
     };
     if !ctx.actor().can_admin() {
         return Err(Box::new(StatusCode::FORBIDDEN.into_response()));
@@ -217,6 +217,7 @@ pub(crate) async fn admin_dashboard(
     let open_reports_count = metrics.open_reports;
     render_html(AdminDashboardTemplate {
         ui,
+        base_path: state.base_path.clone(),
         section: "dashboard".into(),
         site_name,
         logo_url,
@@ -252,11 +253,17 @@ pub(crate) async fn admin_settings_page(
         .unwrap_or(0);
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());
+    let logo_url = if settings.logo_url.is_empty() {
+        String::new()
+    } else {
+        state.url(&settings.logo_url)
+    };
     render_html(AdminSettingsTemplate {
         ui,
+        base_path: state.base_path.clone(),
         section: "settings".into(),
         site_name: settings.forum_name.clone(),
-        logo_url: settings.logo_url.clone(),
+        logo_url,
         admin_name: ctx.username,
         csrf_token: ctx.csrf_token,
         open_reports_count,
@@ -306,6 +313,7 @@ pub(crate) async fn admin_system_page(
     let error_text = resolve_error_text(&ui, query.err.as_deref());
     render_html(AdminSystemTemplate {
         ui,
+        base_path: state.base_path.clone(),
         section: "system".into(),
         site_name,
         logo_url,
@@ -329,7 +337,7 @@ pub(crate) async fn admin_download_backup(
         Err(resp) => return *resp,
     };
     if state.db_path == ":memory:" {
-        return Redirect::to("/admin/system?err=backup_memory").into_response();
+        return Redirect::to(&state.url("/admin/system?err=backup_memory")).into_response();
     }
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let tmp_path = std::env::temp_dir().join(format!(
@@ -381,7 +389,7 @@ pub(crate) async fn admin_purge_sessions(
         Err(resp) => return *resp,
     };
     match state.db.purge_expired_sessions(ctx.user_id) {
-        Ok(_) => Redirect::to("/admin/system?notice=sessions_purged").into_response(),
+        Ok(_) => Redirect::to(&state.url("/admin/system?notice=sessions_purged")).into_response(),
         Err(err) => db_error_response(&state, err, "purge_expired_sessions"),
     }
 }
@@ -468,7 +476,7 @@ pub(crate) async fn admin_settings_action(
         new_account_cooldown_mins,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
-        Ok(()) => Redirect::to("/admin/settings?notice=settings_saved").into_response(),
+        Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),
         Err(err) => {
             tracing::error!(?err, "failed to save forum settings");
             (

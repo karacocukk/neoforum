@@ -4,7 +4,7 @@
 {% block page_heading %}{{ ui.admin_nav_settings }}{% endblock %}
 
 {% block content %}
-<form method="post" action="/admin/settings" class="adm-stack">
+<form method="post" action="{{ base_path }}/admin/settings" class="adm-stack">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 
   <section class="adm-card">
@@ -40,7 +40,7 @@
         <div class="logo-picker-box" data-logo-picker>
           <input type="hidden" name="logo_upload_data" data-logo-upload-data value="" />
           <div class="logo-picker-row">
-            <img class="logo-thumb-preview" src="{% if settings.logo_url != "" %}{{ settings.logo_url }}{% else %}/static/img/neoforum-icon.png{% endif %}" alt="" data-logo-preview />
+            <img class="logo-thumb-preview" src="{% if settings.logo_url != "" %}{{ settings.logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" alt="" data-logo-preview />
             <label class="logo-upload-btn">
               <span>{{ ui.upload_logo_btn }}</span>
               <input type="file" accept="image/png,image/jpeg,image/webp" data-logo-file-input hidden />
@@ -56,7 +56,7 @@
     <div class="admin-preview">
       <span class="admin-preview-label">{{ ui.preview }}</span>
       <div class="admin-preview-brand">
-        <img src="{% if settings.logo_url != "" %}{{ settings.logo_url }}{% else %}/static/img/neoforum-icon.png{% endif %}" alt="" />
+        <img src="{% if settings.logo_url != "" %}{{ settings.logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" alt="" />
         <div>
           <strong>{{ settings.forum_name }}</strong>
           {% if settings.tagline != "" %}<small class="adm-preview-tagline">{{ settings.tagline }}</small>{% endif %}
@@ -121,5 +121,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/logo_upload.js" defer></script>
+<script src="{{ base_path }}/static/js/logo_upload.js" defer></script>
 {% endblock %}

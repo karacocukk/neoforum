@@ -34,7 +34,7 @@ pub(crate) async fn new_thread_form(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     if chrome.session.user_id.is_none() {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     }
     let categories = match state.db.list_postable_forums_for(chrome.session.actor()) {
         Ok(v) => v,
@@ -46,6 +46,7 @@ pub(crate) async fn new_thread_form(
         .unwrap_or_else(|| categories.first().map(|c| c.id).unwrap_or(1));
     render_html(NewThreadTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "new".into(),
         categories,
         stats,
@@ -66,10 +67,10 @@ pub(crate) async fn create_thread_action(
     Form(form): Form<NewThreadForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let user_id = ctx.user_id;
     if !state
@@ -149,7 +150,9 @@ pub(crate) async fn create_thread_action(
         body,
         is_wiki,
     ) {
-        Ok((id, slug)) => Redirect::to(&format!("/threads/{}.{}/", slug, id)).into_response(),
+        Ok((id, slug)) => {
+            Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, id))).into_response()
+        }
         Err(err) => db_error_response(&state, err, "create_thread"),
     }
 }
@@ -258,6 +261,7 @@ pub(crate) async fn add_reply_htmx(
     match state.db.add_reply(thread_id, user_id, body) {
         Ok(post) => render_html(PostPartial {
             ui: ui_text(&state),
+            base_path: state.base_path.clone(),
             post,
             can_moderate,
             csrf_token,
@@ -375,6 +379,7 @@ pub(crate) async fn search_htmx(
     };
     render_html(SearchPartial {
         ui: ui_text(&state),
+        base_path: state.base_path.clone(),
         query,
         hits,
     })
@@ -386,10 +391,10 @@ fn require_moderator_csrf(
     submitted_csrf: &str,
 ) -> Result<i64, Box<Response>> {
     let Some(token) = session_token(headers) else {
-        return Err(Box::new(Redirect::to("/login").into_response()));
+        return Err(Box::new(Redirect::to(&state.url("/login")).into_response()));
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Err(Box::new(Redirect::to("/login").into_response()));
+        return Err(Box::new(Redirect::to(&state.url("/login")).into_response()));
     };
     if !ctx.actor().can_moderate() {
         return Err(Box::new(StatusCode::FORBIDDEN.into_response()));
@@ -418,7 +423,7 @@ pub(crate) async fn toggle_pin_action(
     };
     match state.db.toggle_thread_pin(thread_id, actor_id) {
         Ok(Some((slug, _))) => {
-            Redirect::to(&format!("/threads/{}.{}/", slug, thread_id)).into_response()
+            Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, thread_id))).into_response()
         }
         Ok(None) => (
             StatusCode::NOT_FOUND,
@@ -441,7 +446,7 @@ pub(crate) async fn toggle_lock_action(
     };
     match state.db.toggle_thread_lock(thread_id, actor_id) {
         Ok(Some((slug, _))) => {
-            Redirect::to(&format!("/threads/{}.{}/", slug, thread_id)).into_response()
+            Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, thread_id))).into_response()
         }
         Ok(None) => (
             StatusCode::NOT_FOUND,
@@ -464,7 +469,7 @@ pub(crate) async fn delete_thread_action(
     };
     match state.db.delete_thread(thread_id, actor_id) {
         Ok(Some((cat_id, cat_slug))) => {
-            Redirect::to(&format!("/forums/{}.{}/", cat_slug, cat_id)).into_response()
+            Redirect::to(&state.url(&format!("/forums/{}.{}/", cat_slug, cat_id))).into_response()
         }
         Ok(None) => (
             StatusCode::NOT_FOUND,
@@ -487,7 +492,7 @@ pub(crate) async fn delete_post_action(
     };
     match state.db.delete_post(post_id, actor_id) {
         Ok(Some((thread_id, slug))) => {
-            Redirect::to(&format!("/threads/{}.{}/", slug, thread_id)).into_response()
+            Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, thread_id))).into_response()
         }
         Ok(None) => (
             StatusCode::NOT_FOUND,
@@ -507,7 +512,7 @@ pub(crate) async fn edit_post_form(
     let chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
     if actor.user_id.is_none() {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     }
     let editable = match state.db.get_post_for_edit(post_id) {
         Ok(Some(v)) => v,
@@ -526,6 +531,7 @@ pub(crate) async fn edit_post_form(
     let stats = default_stats(&state.db);
     render_html(EditPostTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "trending".into(),
         editable,
         stats,
@@ -546,10 +552,10 @@ pub(crate) async fn edit_post_action(
     Form(form): Form<EditPostForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !state
         .db
@@ -597,7 +603,7 @@ pub(crate) async fn edit_post_action(
         .db
         .update_post_body(post_id, ctx.user_id, body, is_mod_edit)
     {
-        Ok(Some(_)) => Redirect::to(&format!("/posts/{post_id}")).into_response(),
+        Ok(Some(_)) => Redirect::to(&state.url(&format!("/posts/{post_id}"))).into_response(),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => db_error_response(&state, err, "update_post_body"),
     }
@@ -609,10 +615,10 @@ pub(crate) async fn update_signature_action(
     Form(form): Form<SignatureForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let user_id = ctx.user_id;
     let username = ctx.username;
@@ -632,7 +638,7 @@ pub(crate) async fn update_signature_action(
             .into_response();
     }
     match state.db.update_user_signature(user_id, sig) {
-        Ok(()) => Redirect::to(&format!("/u/{username}")).into_response(),
+        Ok(()) => Redirect::to(&state.url(&format!("/u/{username}"))).into_response(),
         Err(err) => db_error_response(&state, err, "update_user_signature"),
     }
 }
@@ -683,6 +689,7 @@ pub(crate) async fn toggle_bookmark_htmx(
     match state.db.toggle_bookmark(user_id, post_id) {
         Ok(Some(is_bookmarked)) => render_html(BookmarkBtnPartial {
             ui: ui_text(&state),
+            base_path: state.base_path.clone(),
             post_id,
             is_bookmarked,
         }),

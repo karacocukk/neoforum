@@ -5,7 +5,7 @@ use crate::web::{
     forum, install,
 };
 use axum::{
-    extract::DefaultBodyLimit,
+    extract::{DefaultBodyLimit, State},
     middleware,
     response::Redirect,
     routing::{get, post},
@@ -17,12 +17,17 @@ async fn healthz() -> &'static str {
     "ok"
 }
 
-fn forum_routes() -> Router<AppState> {
-    Router::new()
+fn forum_routes(include_root: bool) -> Router<AppState> {
+    let r = Router::new()
         .route("/healthz", get(healthz))
-        .route("/", get(forum::index_trending))
-        .route("/trending", get(forum::index_trending))
-        .route("/new-posts", get(forum::new_posts_page))
+        .route("/sitemap.xml", get(forum::sitemap_xml))
+        .route("/trending", get(forum::index_trending));
+    let r = if include_root {
+        r.route("/", get(forum::index_trending))
+    } else {
+        r
+    };
+    r.route("/new-posts", get(forum::new_posts_page))
         .route("/unanswered", get(forum::unanswered_page))
         .route("/wikipost", get(forum::wikipost_page))
         .route("/forums", get(forum::forum_list_page))
@@ -89,7 +94,12 @@ fn auth_routes() -> Router<AppState> {
                 .post(install::install_action)
                 .layer(DefaultBodyLimit::max(512 * 1024)),
         )
-        .route("/admin/setup", get(|| async { Redirect::to("/install") }))
+        .route(
+            "/admin/setup",
+            get(
+                |State(state): State<AppState>| async move { Redirect::to(&state.url("/install")) },
+            ),
+        )
         .route(
             "/admin/login",
             get(auth::admin_login_page).post(auth::admin_login_action),
@@ -185,12 +195,26 @@ fn admin_routes() -> Router<AppState> {
 }
 
 pub fn build_router(state: AppState) -> Router {
-    Router::new()
-        .merge(forum_routes())
-        .merge(account_routes())
-        .merge(auth_routes())
-        .merge(admin_routes())
-        .nest_service("/static", ServeDir::new("static"))
+    let subroutes = |include_root: bool| {
+        Router::new()
+            .merge(forum_routes(include_root))
+            .merge(account_routes())
+            .merge(auth_routes())
+            .merge(admin_routes())
+            .nest_service("/static", ServeDir::new("static"))
+    };
+
+    let mounted = if state.base_path.is_empty() {
+        subroutes(true)
+    } else {
+        let bp = &state.base_path;
+        Router::new()
+            .route(bp, get(forum::index_trending))
+            .route(&format!("{bp}/"), get(forum::index_trending))
+            .nest(bp, subroutes(false))
+    };
+
+    mounted
         .layer(middleware::from_fn_with_state(
             state.clone(),
             installation_guard,

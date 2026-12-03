@@ -45,6 +45,7 @@ pub(crate) async fn admin_forums_page(
     let error_text = resolve_error_text(&ui, query.err.as_deref());
     render_html(AdminForumsTemplate {
         ui,
+        base_path: state.base_path.clone(),
         section: "forums".into(),
         site_name,
         logo_url,
@@ -92,7 +93,7 @@ pub(crate) async fn admin_create_category(
     }
     let link_url = form.link_url.as_deref().unwrap_or("").trim();
     if node_type == "link" && !valid_node_link_url(link_url) {
-        return Redirect::to("/admin/forums?err=invalid_link_url").into_response();
+        return Redirect::to(&state.url("/admin/forums?err=invalid_link_url")).into_response();
     }
     let sort_order = form
         .sort_order
@@ -137,7 +138,7 @@ pub(crate) async fn admin_create_category(
         link_url,
     };
     match state.db.create_node(ctx.user_id, &input) {
-        Ok(_) => Redirect::to("/admin/forums?notice=category_created").into_response(),
+        Ok(_) => Redirect::to(&state.url("/admin/forums?notice=category_created")).into_response(),
         Err(rusqlite::Error::SqliteFailure(_, _)) => {
             (StatusCode::CONFLICT, ui_text(&state).error_category_exists).into_response()
         }
@@ -180,11 +181,11 @@ pub(crate) async fn admin_update_category(
         || description.len() > 300
         || crate::markdown::slugify(slug_src).is_empty()
     {
-        return Redirect::to("/admin/forums?err=category_invalid").into_response();
+        return Redirect::to(&state.url("/admin/forums?err=category_invalid")).into_response();
     }
     let link_url = form.link_url.as_deref().unwrap_or("").trim();
     if node_type == "link" && !valid_node_link_url(link_url) {
-        return Redirect::to("/admin/forums?err=invalid_link_url").into_response();
+        return Redirect::to(&state.url("/admin/forums?err=invalid_link_url")).into_response();
     }
     let sort_order = form
         .sort_order
@@ -229,14 +230,20 @@ pub(crate) async fn admin_update_category(
         link_url,
     };
     match state.db.update_node(ctx.user_id, category_id, &input) {
-        Ok(Ok(_)) => Redirect::to("/admin/forums?notice=category_updated").into_response(),
-        Ok(Err("cycle")) => Redirect::to("/admin/forums?err=node_cycle").into_response(),
-        Ok(Err("has_threads")) => {
-            Redirect::to("/admin/forums?err=node_has_threads_type").into_response()
+        Ok(Ok(_)) => {
+            Redirect::to(&state.url("/admin/forums?notice=category_updated")).into_response()
         }
-        Ok(Err(_)) => Redirect::to("/admin/forums?err=category_invalid").into_response(),
+        Ok(Err("cycle")) => {
+            Redirect::to(&state.url("/admin/forums?err=node_cycle")).into_response()
+        }
+        Ok(Err("has_threads")) => {
+            Redirect::to(&state.url("/admin/forums?err=node_has_threads_type")).into_response()
+        }
+        Ok(Err(_)) => {
+            Redirect::to(&state.url("/admin/forums?err=category_invalid")).into_response()
+        }
         Err(rusqlite::Error::SqliteFailure(_, _)) => {
-            Redirect::to("/admin/forums?err=category_exists").into_response()
+            Redirect::to(&state.url("/admin/forums?err=category_exists")).into_response()
         }
         Err(err) => db_error_response(&state, err, "update_node"),
     }
@@ -258,7 +265,9 @@ pub(crate) async fn admin_move_category(
         "up"
     };
     match state.db.move_category_order(ctx.user_id, category_id, dir) {
-        Ok(_) => Redirect::to("/admin/forums?notice=category_reordered").into_response(),
+        Ok(_) => {
+            Redirect::to(&state.url("/admin/forums?notice=category_reordered")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "move_category_order"),
     }
 }
@@ -280,8 +289,12 @@ pub(crate) async fn admin_delete_category(
         .filter(|s| !s.is_empty())
         .and_then(|s| s.parse::<i64>().ok());
     match state.db.delete_category(ctx.user_id, category_id, move_to) {
-        Ok(Ok(())) => Redirect::to("/admin/forums?notice=category_deleted").into_response(),
-        Ok(Err(_)) => Redirect::to("/admin/forums?err=category_has_threads").into_response(),
+        Ok(Ok(())) => {
+            Redirect::to(&state.url("/admin/forums?notice=category_deleted")).into_response()
+        }
+        Ok(Err(_)) => {
+            Redirect::to(&state.url("/admin/forums?err=category_has_threads")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "delete_category"),
     }
 }

@@ -43,9 +43,16 @@ async fn send_http(
 ) -> HttpResponse {
     let mut stream = TcpStream::connect(addr).await.unwrap();
     let body_bytes = body.unwrap_or("").as_bytes();
-    let mut req = format!(
+    let has_host = extra_headers
+        .iter()
+        .any(|(k, _)| k.eq_ignore_ascii_case("host"));
+    let mut req = if has_host {
+        format!("{method} {path} HTTP/1.1\r\nConnection: close\r\nAccept-Encoding: identity\r\n")
+    } else {
+        format!(
             "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nAccept-Encoding: identity\r\n"
-        );
+        )
+    };
     if let Some(c) = cookie {
         req.push_str(&format!("Cookie: {c}\r\n"));
     }
@@ -93,10 +100,8 @@ fn extract_hidden_csrf(html: &str) -> String {
     rest[..end].to_string()
 }
 
-#[tokio::test]
-async fn full_forum_http_lifecycle_works_end_to_end() {
-    let db = Db::open(":memory:").unwrap();
-    let app = build_router(AppState::new(db));
+async fn spawn_app(state: AppState) -> SocketAddr {
+    let app = build_router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -107,6 +112,13 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         .await
         .unwrap();
     });
+    addr
+}
+
+#[tokio::test]
+async fn full_forum_http_lifecycle_works_end_to_end() {
+    let db = Db::open(":memory:").unwrap();
+    let addr = spawn_app(AppState::new(db)).await;
 
     // 1. Health check + security headers
     let res = send_http(addr, "GET", "/healthz", None, &[], None).await;
@@ -400,4 +412,149 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     .await;
     assert_eq!(bad_verify.status, 200);
     assert!(bad_verify.body.contains("invalid or has expired"));
+}
+
+#[tokio::test]
+async fn subpath_mounting_redirects_assets_and_sitemap_work() {
+    let db = Db::open(":memory:").unwrap();
+    let addr = spawn_app(AppState::new(db).with_base_path("/social")).await;
+
+    // Health check & static CSS under /social
+    let health = send_http(addr, "GET", "/social/healthz", None, &[], None).await;
+    assert_eq!(health.status, 200);
+    assert_eq!(health.body, "ok");
+
+    let css = send_http(addr, "GET", "/social/static/css/forum.css", None, &[], None).await;
+    assert_eq!(css.status, 200);
+
+    // Uninstalled /social redirects to /social/install
+    let root_uninstalled = send_http(addr, "GET", "/social", None, &[], None).await;
+    assert_eq!(root_uninstalled.status, 303);
+    assert_eq!(root_uninstalled.header("location"), Some("/social/install"));
+
+    // /social/install redirects to language-tagged URL under /social
+    let install_redir = send_http(addr, "GET", "/social/install", None, &[], None).await;
+    assert_eq!(install_redir.status, 303);
+    assert_eq!(
+        install_redir.header("location"),
+        Some("/social/install?lang=en")
+    );
+
+    let install_page = send_http(addr, "GET", "/social/install?lang=en", None, &[], None).await;
+    assert_eq!(install_page.status, 200);
+    assert!(install_page.body.contains("action=\"/social/install\""));
+    assert!(install_page
+        .body
+        .contains("href=\"/social/static/css/auth.css\""));
+    let pre_csrf = install_page.cookie("neoforum_auth_csrf").unwrap();
+
+    // Complete setup under /social/install with scoped cookie
+    let setup_body = format!(
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=StrongPass1234&password_confirm=StrongPass1234&csrf_token={pre_csrf}"
+    );
+    let setup_res = send_http(
+        addr,
+        "POST",
+        "/social/install",
+        Some(&format!("neoforum_auth_csrf={pre_csrf}")),
+        &[],
+        Some(&setup_body),
+    )
+    .await;
+    assert_eq!(setup_res.status, 303);
+    assert_eq!(setup_res.header("location"), Some("/social/admin"));
+    let sess_cookie = format!(
+        "neoforum_session={}",
+        setup_res.cookie("neoforum_session").unwrap()
+    );
+    let set_cookie_hdr = setup_res
+        .headers
+        .iter()
+        .find(|(k, v)| k.eq_ignore_ascii_case("set-cookie") && v.starts_with("neoforum_session="))
+        .map(|(_, v)| v.as_str())
+        .unwrap();
+    assert!(set_cookie_hdr.contains("Path=/social"));
+
+    // Create board & thread under /social (both /social and /social/ respond 200)
+    let home_no_slash = send_http(addr, "GET", "/social", None, &[], None).await;
+    assert_eq!(home_no_slash.status, 200);
+    let home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
+    assert_eq!(home.status, 200);
+    let admin_page = send_http(addr, "GET", "/social/admin", Some(&sess_cookie), &[], None).await;
+    assert_eq!(admin_page.status, 200);
+    let csrf = extract_hidden_csrf(&admin_page.body);
+
+    let cat_body = format!("name=Apple+Silicon&description=M-series+Macs&csrf_token={csrf}");
+    let cat_res = send_http(
+        addr,
+        "POST",
+        "/social/admin/categories",
+        Some(&sess_cookie),
+        &[],
+        Some(&cat_body),
+    )
+    .await;
+    assert_eq!(cat_res.status, 303);
+    assert_eq!(
+        cat_res.header("location"),
+        Some("/social/admin/forums?notice=category_created")
+    );
+
+    let thread_body = format!(
+        "category_id=1&prefix=Mac&title=M4+MacBook+Pro+Notes&body=Subpath+post+content&csrf_token={csrf}"
+    );
+    let thread_res = send_http(
+        addr,
+        "POST",
+        "/social/new",
+        Some(&sess_cookie),
+        &[],
+        Some(&thread_body),
+    )
+    .await;
+    assert_eq!(thread_res.status, 303);
+    assert_eq!(
+        thread_res.header("location"),
+        Some("/social/threads/m4-macbook-pro-notes.1/")
+    );
+
+    // Check rendered links, canonical URL, legacy /social/d/1-... redirect, and /social/sitemap.xml
+    let thread_page = send_http(
+        addr,
+        "GET",
+        "/social/threads/m4-macbook-pro-notes.1/",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(thread_page.status, 200);
+    assert!(thread_page
+        .body
+        .contains("href=\"http://getneotiler.com/social/threads/m4-macbook-pro-notes.1/\""));
+    assert!(thread_page.body.contains("href=\"/social/forums\""));
+
+    let legacy = send_http(addr, "GET", "/social/d/1-old-title", None, &[], None).await;
+    assert_eq!(legacy.status, 308);
+    assert_eq!(
+        legacy.header("location"),
+        Some("/social/threads/m4-macbook-pro-notes.1/")
+    );
+
+    let sitemap = send_http(
+        addr,
+        "GET",
+        "/social/sitemap.xml",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(sitemap.status, 200);
+    assert!(sitemap
+        .body
+        .contains("<loc>http://getneotiler.com/social/threads/m4-macbook-pro-notes.1/</loc>"));
+    assert!(sitemap
+        .body
+        .contains("<loc>http://getneotiler.com/social/forums/apple-silicon.1/</loc>"));
 }

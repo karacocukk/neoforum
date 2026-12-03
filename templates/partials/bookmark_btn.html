@@ -1,7 +1,7 @@
 <button
   type="button"
   class="post-util-btn{% if is_bookmarked %} is-bookmarked{% endif %}"
-  hx-post="/posts/{{ post_id }}/bookmark"
+  hx-post="{{ base_path }}/posts/{{ post_id }}/bookmark"
   hx-swap="outerHTML"
   aria-label="{{ ui.bookmark }}"
   aria-pressed="{% if is_bookmarked %}true{% else %}false{% endif %}"

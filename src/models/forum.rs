@@ -8,6 +8,12 @@ pub struct SubforumLink {
     pub is_link: bool,
 }
 
+impl SubforumLink {
+    pub fn href(&self, base_path: &str) -> String {
+        crate::prefix_url(base_path, &self.url)
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Category {
     pub id: i64,
@@ -42,6 +48,16 @@ impl Category {
         } else {
             format!("/forums/{}.{}/", self.slug, self.id)
         }
+    }
+
+    pub fn href(&self, base_path: &str) -> String {
+        crate::prefix_url(base_path, &self.url())
+    }
+
+    pub fn latest_thread_href(&self, base_path: &str) -> Option<String> {
+        self.latest_thread_url
+            .as_deref()
+            .map(|u| crate::prefix_url(base_path, u))
     }
 
     pub fn is_category(&self) -> bool {
@@ -119,8 +135,16 @@ impl ThreadSummary {
         format!("/threads/{}.{}/", self.slug, self.id)
     }
 
+    pub fn href(&self, base_path: &str) -> String {
+        crate::prefix_url(base_path, &self.url())
+    }
+
     pub fn category_url(&self) -> String {
         format!("/forums/{}.{}/", self.category_slug, self.category_id)
+    }
+
+    pub fn category_href(&self, base_path: &str) -> String {
+        crate::prefix_url(base_path, &self.category_url())
     }
 }
 
@@ -149,8 +173,16 @@ impl ThreadDetail {
         format!("/threads/{}.{}/", self.slug, self.id)
     }
 
+    pub fn href(&self, base_path: &str) -> String {
+        crate::prefix_url(base_path, &self.url())
+    }
+
     pub fn category_url(&self) -> String {
         format!("/forums/{}.{}/", self.category_slug, self.category_id)
+    }
+
+    pub fn category_href(&self, base_path: &str) -> String {
+        crate::prefix_url(base_path, &self.category_url())
     }
 }
 
@@ -213,6 +245,10 @@ pub struct SearchHit {
 impl SearchHit {
     pub fn url(&self) -> String {
         format!("/threads/{}.{}/", self.slug, self.thread_id)
+    }
+
+    pub fn href(&self, base_path: &str) -> String {
+        crate::prefix_url(base_path, &self.url())
     }
 }
 

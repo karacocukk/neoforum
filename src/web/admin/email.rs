@@ -30,7 +30,8 @@ pub(crate) async fn admin_email_page(
     let ui = ui_text(&state);
     let (site_name, logo_url) = branded(&state);
     let mail = state.db.mail_settings();
-    let detected_base_url = resolve_public_base_url(&mail.site_base_url, &headers);
+    let detected_base_url =
+        resolve_public_base_url(&mail.site_base_url, &headers, &state.base_path);
     let templates = match state.db.list_email_templates() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_email_templates"),
@@ -71,6 +72,7 @@ pub(crate) async fn admin_email_page(
     }
     render_html(AdminEmailTemplate {
         ui,
+        base_path: state.base_path.clone(),
         section: "email".into(),
         site_name,
         logo_url,
@@ -103,19 +105,19 @@ pub(crate) async fn admin_email_settings_action(
             || site_base_url.len() > 250
             || site_base_url.chars().any(char::is_control))
     {
-        return Redirect::to("/admin/email?err=mail_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_invalid")).into_response();
     }
     let from_email = form.from_email.as_deref().unwrap_or("").trim();
     if !from_email.is_empty() && !valid_email(from_email) {
-        return Redirect::to("/admin/email?err=mail_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_invalid")).into_response();
     }
     let reply_to = form.reply_to.as_deref().unwrap_or("").trim();
     if !reply_to.is_empty() && !valid_email(reply_to) {
-        return Redirect::to("/admin/email?err=mail_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_invalid")).into_response();
     }
     let mailgun_domain = form.mailgun_domain.as_deref().unwrap_or("").trim();
     if !mailgun_domain.is_empty() && !crate::mail::is_valid_mailgun_domain(mailgun_domain) {
-        return Redirect::to("/admin/email?err=mail_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_invalid")).into_response();
     }
     let postmark_stream = form.postmark_stream.as_deref().unwrap_or("").trim();
     if postmark_stream.len() > 64
@@ -123,7 +125,7 @@ pub(crate) async fn admin_email_settings_action(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
     {
-        return Redirect::to("/admin/email?err=mail_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_invalid")).into_response();
     }
     let smtp_port = form
         .smtp_port
@@ -161,7 +163,9 @@ pub(crate) async fn admin_email_settings_action(
         ),
     };
     match state.db.update_mail_settings(ctx.user_id, &update) {
-        Ok(()) => Redirect::to("/admin/email?notice=mail_settings_saved").into_response(),
+        Ok(()) => {
+            Redirect::to(&state.url("/admin/email?notice=mail_settings_saved")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "update_mail_settings"),
     }
 }
@@ -186,7 +190,7 @@ pub(crate) async fn admin_email_test_action(
     }
     let recipient = form.recipient.trim();
     if !valid_email(recipient) {
-        return Redirect::to("/admin/email?err=mail_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_invalid")).into_response();
     }
     let tpl_key = if is_valid_template_key(form.template_key.trim()) {
         form.template_key.trim()
@@ -195,14 +199,14 @@ pub(crate) async fn admin_email_test_action(
     };
     let mail_cfg = state.db.mail_settings();
     if !mail_cfg.is_enabled() {
-        return Redirect::to("/admin/email?err=mail_disabled").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_disabled")).into_response();
     }
     let tpl = match state.db.get_email_template(tpl_key) {
         Ok(t) => t,
         Err(err) => return db_error_response(&state, err, "get_email_template"),
     };
     let (forum_name, _) = branded(&state);
-    let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+    let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
     let action_url = match tpl_key {
         "password_reset" => format!("{base_url}/reset-password/example-preview-token"),
         "email_verification" => format!("{base_url}/verify-email/example-preview-token"),
@@ -228,7 +232,7 @@ pub(crate) async fn admin_email_test_action(
             state
                 .db
                 .record_mail_log(tpl_key, recipient, &mail_cfg.provider, "sent", "");
-            Redirect::to(&format!("/admin/email?tab={tpl_key}&notice=mail_test_sent"))
+            Redirect::to(&state.url(&format!("/admin/email?tab={tpl_key}&notice=mail_test_sent")))
                 .into_response()
         }
         Err(err) => {
@@ -236,9 +240,9 @@ pub(crate) async fn admin_email_test_action(
                 .db
                 .record_mail_log(tpl_key, recipient, &mail_cfg.provider, "failed", &err);
             let encoded = urlencode_param(&err.chars().take(180).collect::<String>());
-            Redirect::to(&format!(
+            Redirect::to(&state.url(&format!(
                 "/admin/email?tab={tpl_key}&err=mail_test_failed&detail={encoded}"
-            ))
+            )))
             .into_response()
         }
     }
@@ -255,7 +259,7 @@ pub(crate) async fn admin_email_template_save_action(
         Err(resp) => return *resp,
     };
     if !is_valid_template_key(&key) {
-        return Redirect::to("/admin/email?err=mail_template_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_template_invalid")).into_response();
     }
     let subject = form.subject.trim();
     let html_body = form.html_body.trim();
@@ -266,18 +270,22 @@ pub(crate) async fn admin_email_template_save_action(
         || html_body.len() > 180_000
         || text_body.len() > 60_000
     {
-        return Redirect::to(&format!("/admin/email?tab={key}&err=mail_template_invalid"))
-            .into_response();
+        return Redirect::to(
+            &state.url(&format!("/admin/email?tab={key}&err=mail_template_invalid")),
+        )
+        .into_response();
     }
     match state
         .db
         .save_email_template(ctx.user_id, &key, subject, html_body, text_body)
     {
-        Ok(true) => Redirect::to(&format!(
+        Ok(true) => Redirect::to(&state.url(&format!(
             "/admin/email?tab={key}&notice=mail_template_saved#templates"
-        ))
+        )))
         .into_response(),
-        Ok(false) => Redirect::to("/admin/email?err=mail_template_invalid").into_response(),
+        Ok(false) => {
+            Redirect::to(&state.url("/admin/email?err=mail_template_invalid")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "save_email_template"),
     }
 }
@@ -293,12 +301,12 @@ pub(crate) async fn admin_email_template_reset_action(
         Err(resp) => return *resp,
     };
     if !is_valid_template_key(&key) {
-        return Redirect::to("/admin/email?err=mail_template_invalid").into_response();
+        return Redirect::to(&state.url("/admin/email?err=mail_template_invalid")).into_response();
     }
     match state.db.reset_email_template(ctx.user_id, &key) {
-        Ok(_) => Redirect::to(&format!(
+        Ok(_) => Redirect::to(&state.url(&format!(
             "/admin/email?tab={key}&notice=mail_template_reset#templates"
-        ))
+        )))
         .into_response(),
         Err(err) => db_error_response(&state, err, "reset_email_template"),
     }

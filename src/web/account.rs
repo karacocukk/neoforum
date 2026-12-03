@@ -50,17 +50,22 @@ pub(crate) async fn account_profile_page(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let Some(user_id) = chrome.session.user_id else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let profile = match state.db.get_account_profile(user_id) {
         Ok(Some(p)) => p,
-        Ok(None) => return Redirect::to("/login").into_response(),
+        Ok(None) => return Redirect::to(&state.url("/login")).into_response(),
         Err(err) => return db_error_response(&state, err, "account_profile"),
     };
+    let mut profile = profile;
+    if profile.avatar_url.starts_with('/') {
+        profile.avatar_url = state.url(&profile.avatar_url);
+    }
     let notice_text = account_notice_text(&chrome.ui, query.notice.as_deref());
     let error_text = account_error_text(&chrome.ui, query.err.as_deref());
     render_html(AccountProfileTemplate {
         ui: chrome.ui,
+        base_path: state.base_path.clone(),
         active_tab: "account".into(),
         profile,
         notice_text,
@@ -81,10 +86,10 @@ pub(crate) async fn update_account_profile_action(
     Form(form): Form<AccountProfileForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !state
         .db
@@ -99,7 +104,7 @@ pub(crate) async fn update_account_profile_action(
             || website.len() > 200
             || website.chars().any(char::is_control))
     {
-        return Redirect::to("/account?err=website_invalid").into_response();
+        return Redirect::to(&state.url("/account?err=website_invalid")).into_response();
     }
     let clear_avatar = form.remove_avatar.as_deref() == Some("1");
     let uploaded_avatar = if clear_avatar {
@@ -113,7 +118,9 @@ pub(crate) async fn update_account_profile_action(
     {
         match save_uploaded_avatar(ctx.user_id, data_url) {
             Ok(path) => Some(path),
-            Err(_) => return Redirect::to("/account?err=avatar_invalid").into_response(),
+            Err(_) => {
+                return Redirect::to(&state.url("/account?err=avatar_invalid")).into_response()
+            }
         }
     } else {
         None
@@ -132,7 +139,7 @@ pub(crate) async fn update_account_profile_action(
             signature: &signature,
         },
     ) {
-        Ok(()) => Redirect::to("/account?notice=profile_saved").into_response(),
+        Ok(()) => Redirect::to(&state.url("/account?notice=profile_saved")).into_response(),
         Err(err) => db_error_response(&state, err, "update_user_profile"),
     }
 }
@@ -145,18 +152,23 @@ pub(crate) async fn account_security_page(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let Some(user_id) = chrome.session.user_id else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let profile = match state.db.get_account_profile(user_id) {
         Ok(Some(p)) => p,
-        Ok(None) => return Redirect::to("/login").into_response(),
+        Ok(None) => return Redirect::to(&state.url("/login")).into_response(),
         Err(err) => return db_error_response(&state, err, "account_security"),
     };
+    let mut profile = profile;
+    if profile.avatar_url.starts_with('/') {
+        profile.avatar_url = state.url(&profile.avatar_url);
+    }
     let notice_text = account_notice_text(&chrome.ui, query.notice.as_deref());
     let error_text = account_error_text(&chrome.ui, query.err.as_deref());
     let mail_enabled = state.db.mail_settings().is_enabled();
     render_html(AccountSecurityTemplate {
         ui: chrome.ui,
+        base_path: state.base_path.clone(),
         active_tab: "account".into(),
         profile,
         mail_enabled,
@@ -178,10 +190,10 @@ pub(crate) async fn update_account_email_action(
     Form(form): Form<AccountEmailForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !state
         .db
@@ -192,7 +204,7 @@ pub(crate) async fn update_account_email_action(
     }
     let email = form.email.trim();
     if !valid_email(email) {
-        return Redirect::to("/account/security?err=email_invalid").into_response();
+        return Redirect::to(&state.url("/account/security?err=email_invalid")).into_response();
     }
     match state
         .db
@@ -205,7 +217,11 @@ pub(crate) async fn update_account_email_action(
                     .db
                     .create_auth_token(ctx.user_id, "email_verify", 1440)
                 {
-                    let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+                    let base_url = resolve_public_base_url(
+                        &mail_cfg.site_base_url,
+                        &headers,
+                        &state.base_path,
+                    );
                     let action_url = format!("{base_url}/verify-email/{raw_tok}");
                     let (forum_name, _) = branded(&state);
                     let db_clone = state.db.clone();
@@ -244,13 +260,17 @@ pub(crate) async fn update_account_email_action(
                     });
                 }
             }
-            Redirect::to("/account/security?notice=email_saved").into_response()
+            Redirect::to(&state.url("/account/security?notice=email_saved")).into_response()
         }
         Ok(Err("wrong_password")) => {
-            Redirect::to("/account/security?err=wrong_password").into_response()
+            Redirect::to(&state.url("/account/security?err=wrong_password")).into_response()
         }
-        Ok(Err("email_taken")) => Redirect::to("/account/security?err=email_taken").into_response(),
-        Ok(Err(_)) => Redirect::to("/account/security?err=email_invalid").into_response(),
+        Ok(Err("email_taken")) => {
+            Redirect::to(&state.url("/account/security?err=email_taken")).into_response()
+        }
+        Ok(Err(_)) => {
+            Redirect::to(&state.url("/account/security?err=email_invalid")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "update_user_email"),
     }
 }
@@ -262,10 +282,10 @@ pub(crate) async fn resend_verification_action(
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !state
         .db
@@ -285,15 +305,15 @@ pub(crate) async fn resend_verification_action(
     }
     let mail_cfg = state.db.mail_settings();
     if !mail_cfg.is_enabled() {
-        return Redirect::to("/account/security?err=mail_disabled").into_response();
+        return Redirect::to(&state.url("/account/security?err=mail_disabled")).into_response();
     }
     let Some((username, email, verified)) =
         state.db.user_email_and_name(ctx.user_id).ok().flatten()
     else {
-        return Redirect::to("/account/security").into_response();
+        return Redirect::to(&state.url("/account/security")).into_response();
     };
     if verified || email.trim().is_empty() {
-        return Redirect::to("/account/security?notice=email_verified").into_response();
+        return Redirect::to(&state.url("/account/security?notice=email_verified")).into_response();
     }
     let raw_tok = match state
         .db
@@ -302,7 +322,7 @@ pub(crate) async fn resend_verification_action(
         Ok(t) => t,
         Err(err) => return db_error_response(&state, err, "create_email_verify_token"),
     };
-    let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+    let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
     let action_url = format!("{base_url}/verify-email/{raw_tok}");
     let (forum_name, _) = branded(&state);
     let tpl = match state.db.get_email_template("email_verification") {
@@ -325,7 +345,7 @@ pub(crate) async fn resend_verification_action(
             state
                 .db
                 .record_mail_log("email_verification", &email, &mail_cfg.provider, "sent", "");
-            Redirect::to("/account/security?notice=verification_sent").into_response()
+            Redirect::to(&state.url("/account/security?notice=verification_sent")).into_response()
         }
         Err(err) => {
             state.db.record_mail_log(
@@ -335,7 +355,7 @@ pub(crate) async fn resend_verification_action(
                 "failed",
                 &err,
             );
-            Redirect::to("/account/security?err=mail_failed").into_response()
+            Redirect::to(&state.url("/account/security?err=mail_failed")).into_response()
         }
     }
 }
@@ -346,10 +366,10 @@ pub(crate) async fn change_account_password_action(
     Form(form): Form<AccountPasswordForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !state
         .db
@@ -362,7 +382,7 @@ pub(crate) async fn change_account_password_action(
         || form.new_password.len() > 128
         || form.new_password != form.confirm_password
     {
-        return Redirect::to("/account/security?err=password_invalid").into_response();
+        return Redirect::to(&state.url("/account/security?err=password_invalid")).into_response();
     }
     match state.db.change_user_password(
         ctx.user_id,
@@ -370,11 +390,15 @@ pub(crate) async fn change_account_password_action(
         &form.current_password,
         &form.new_password,
     ) {
-        Ok(Ok(())) => Redirect::to("/account/security?notice=password_saved").into_response(),
-        Ok(Err("wrong_password")) => {
-            Redirect::to("/account/security?err=wrong_password").into_response()
+        Ok(Ok(())) => {
+            Redirect::to(&state.url("/account/security?notice=password_saved")).into_response()
         }
-        Ok(Err(_)) => Redirect::to("/account/security?err=password_invalid").into_response(),
+        Ok(Err("wrong_password")) => {
+            Redirect::to(&state.url("/account/security?err=wrong_password")).into_response()
+        }
+        Ok(Err(_)) => {
+            Redirect::to(&state.url("/account/security?err=password_invalid")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "change_user_password"),
     }
 }
@@ -385,10 +409,10 @@ pub(crate) async fn revoke_other_sessions_action(
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !state
         .db
@@ -398,7 +422,8 @@ pub(crate) async fn revoke_other_sessions_action(
         return StatusCode::FORBIDDEN.into_response();
     }
     match state.db.revoke_other_user_sessions(ctx.user_id, &token) {
-        Ok(_) => Redirect::to("/account/security?notice=other_sessions_revoked").into_response(),
+        Ok(_) => Redirect::to(&state.url("/account/security?notice=other_sessions_revoked"))
+            .into_response(),
         Err(err) => db_error_response(&state, err, "revoke_other_user_sessions"),
     }
 }

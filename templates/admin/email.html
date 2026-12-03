@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="adm-stack">
-  <form method="post" action="/admin/email/settings" class="adm-card adm-mail-form" data-mail-settings-form>
+  <form method="post" action="{{ base_path }}/admin/email/settings" class="adm-card adm-mail-form" data-mail-settings-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="require_email_verification_present" value="1" />
     <input type="hidden" name="send_welcome_email_present" value="1" />
@@ -241,7 +241,7 @@
         <p>{{ ui.admin_mail_test_hint }}</p>
       </div>
     </div>
-    <form method="post" action="/admin/email/test" class="adm-mail-test-row">
+    <form method="post" action="{{ base_path }}/admin/email/test" class="adm-mail-test-row">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <div class="adm-field">
         <label for="test_recipient">{{ ui.admin_mail_test_recipient }}</label>
@@ -301,7 +301,7 @@
       {% if active_template_key != tpl.key %}hidden{% endif %}
     >
       <div class="adm-tpl-workbench">
-        <form method="post" action="/admin/email/templates/{{ tpl.key }}" class="adm-tpl-editor-col">
+        <form method="post" action="{{ base_path }}/admin/email/templates/{{ tpl.key }}" class="adm-tpl-editor-col">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 
           <div class="adm-field">
@@ -346,7 +346,7 @@
         </div>
       </div>
 
-      <form id="reset-tpl-{{ tpl.key }}" method="post" action="/admin/email/templates/{{ tpl.key }}/reset" data-adm-confirm="{{ ui.admin_mail_reset_confirm }}" hidden>
+      <form id="reset-tpl-{{ tpl.key }}" method="post" action="{{ base_path }}/admin/email/templates/{{ tpl.key }}/reset" data-adm-confirm="{{ ui.admin_mail_reset_confirm }}" hidden>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       </form>
     </div>

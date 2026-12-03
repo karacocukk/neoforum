@@ -881,3 +881,72 @@ fn load_post_reactions(conn: &Connection, post_id: i64) -> Result<Vec<ReactionCo
     }
     Ok(out)
 }
+
+pub struct SitemapCategory {
+    pub id: i64,
+    pub slug: String,
+}
+
+pub struct SitemapThread {
+    pub id: i64,
+    pub slug: String,
+    pub last_post_at: String,
+}
+
+pub struct SitemapEntries {
+    pub categories: Vec<SitemapCategory>,
+    pub threads: Vec<SitemapThread>,
+}
+
+impl Db {
+    pub fn list_public_sitemap_entries(&self) -> Result<SitemapEntries> {
+        let guest = Actor {
+            user_id: None,
+            is_admin: false,
+            is_moderator: false,
+            is_banned: false,
+        };
+        let public_nodes = self.list_categories_for(guest)?;
+        let mut categories = Vec::new();
+        let mut public_ids = HashSet::new();
+        for c in public_nodes {
+            if c.is_forum() {
+                public_ids.insert(c.id);
+                categories.push(SitemapCategory {
+                    id: c.id,
+                    slug: c.slug,
+                });
+            }
+        }
+
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, slug, category_id, last_post_at
+             FROM threads
+             ORDER BY last_post_at DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })?;
+        let mut threads = Vec::new();
+        for row in rows {
+            let (id, slug, cat_id, last_post_at) = row?;
+            if public_ids.contains(&cat_id) {
+                threads.push(SitemapThread {
+                    id,
+                    slug,
+                    last_post_at,
+                });
+            }
+        }
+        Ok(SitemapEntries {
+            categories,
+            threads,
+        })
+    }
+}

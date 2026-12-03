@@ -1,10 +1,11 @@
 use crate::{
+    mail::resolve_public_base_url,
     models::Pagination,
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
 };
 use std::time::Instant;
@@ -38,7 +39,8 @@ pub(crate) async fn index_trending(
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_trending"),
     };
-    let (threads, pagination) = paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/", "");
+    let (threads, pagination) =
+        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, state.url("/"), "");
     let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -48,6 +50,7 @@ pub(crate) async fn index_trending(
     let page_subtitle = chrome.ui.latest_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "trending".into(),
         page_title,
         page_subtitle,
@@ -79,8 +82,13 @@ pub(crate) async fn new_posts_page(
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_new_posts"),
     };
-    let (threads, pagination) =
-        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/new-posts", "");
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        state.url("/new-posts"),
+        "",
+    );
     let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -90,6 +98,7 @@ pub(crate) async fn new_posts_page(
     let page_subtitle = chrome.ui.new_posts_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "new_posts".into(),
         page_title,
         page_subtitle,
@@ -121,8 +130,13 @@ pub(crate) async fn unanswered_page(
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_unanswered"),
     };
-    let (threads, pagination) =
-        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/unanswered", "");
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        state.url("/unanswered"),
+        "",
+    );
     let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -132,6 +146,7 @@ pub(crate) async fn unanswered_page(
     let page_subtitle = chrome.ui.unanswered_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "unanswered".into(),
         page_title,
         page_subtitle,
@@ -163,8 +178,13 @@ pub(crate) async fn wikipost_page(
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_wikiposts"),
     };
-    let (threads, pagination) =
-        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, "/wikipost", "");
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        state.url("/wikipost"),
+        "",
+    );
     let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -173,6 +193,7 @@ pub(crate) async fn wikipost_page(
     let page_subtitle = chrome.ui.wikipost_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "wikipost".into(),
         page_title: "WikiPost".into(),
         page_subtitle,
@@ -203,6 +224,7 @@ pub(crate) async fn forum_list_page(State(state): State<AppState>, headers: Head
     let stats = default_stats(&state.db);
     render_html(ForumsTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "forums".into(),
         groups,
         stats,
@@ -256,7 +278,7 @@ pub(crate) async fn category_page_noslash(
     };
     if !state.db.can_view_category(cat.id, actor).unwrap_or(false) {
         if actor.user_id.is_none() && cat.view_access == "members" {
-            return Redirect::to("/login").into_response();
+            return Redirect::to(&state.url("/login")).into_response();
         }
         return (
             StatusCode::NOT_FOUND,
@@ -264,7 +286,7 @@ pub(crate) async fn category_page_noslash(
         )
             .into_response();
     }
-    Redirect::permanent(&cat.url()).into_response()
+    Redirect::permanent(&state.url(&cat.url())).into_response()
 }
 
 pub(crate) async fn legacy_category_redirect(
@@ -291,7 +313,7 @@ pub(crate) async fn legacy_category_redirect(
         )
             .into_response();
     }
-    Redirect::permanent(&cat.url()).into_response()
+    Redirect::permanent(&state.url(&cat.url())).into_response()
 }
 
 pub(crate) async fn category_page(
@@ -319,17 +341,17 @@ pub(crate) async fn category_page(
 
     if !state.db.can_view_category(cat.id, actor).unwrap_or(false) {
         if actor.user_id.is_none() && cat.view_access == "members" {
-            return Redirect::to("/login").into_response();
+            return Redirect::to(&state.url("/login")).into_response();
         }
         return (StatusCode::NOT_FOUND, chrome.ui.error_category_not_found).into_response();
     }
 
     if cat.is_link() && !cat.link_url.is_empty() {
-        return Redirect::temporary(&cat.link_url).into_response();
+        return Redirect::temporary(&state.url(&cat.link_url)).into_response();
     }
     let expected_segment = format!("{}.{}", cat.slug, cat.id);
     if slug_id != expected_segment {
-        return Redirect::permanent(&cat.url()).into_response();
+        return Redirect::permanent(&state.url(&cat.url())).into_response();
     }
 
     let can_post_in_category = cat.is_forum() && actor.can_write_access(&cat.post_access);
@@ -345,7 +367,13 @@ pub(crate) async fn category_page(
             Err(err) => return db_error_response(&state, err, "category_list_trending"),
         }
     };
-    let (threads, pagination) = paginate_vec(all_threads, q.page, THREADS_PER_PAGE, cat.url(), "");
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        cat.href(&state.base_path),
+        "",
+    );
     let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
@@ -355,6 +383,7 @@ pub(crate) async fn category_page(
     let subtitle = cat.description.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "forums".into(),
         page_title: title,
         page_subtitle: subtitle,
@@ -400,7 +429,8 @@ pub(crate) async fn thread_page_noslash(
         }
         Err(err) => return db_error_response(&state, err, "thread_canonical_lookup"),
     };
-    Redirect::permanent(&thread_redirect_url(&slug, id, q.view.as_deref())).into_response()
+    Redirect::permanent(&state.url(&thread_redirect_url(&slug, id, q.view.as_deref())))
+        .into_response()
 }
 
 pub(crate) async fn legacy_thread_redirect(
@@ -433,7 +463,8 @@ pub(crate) async fn legacy_thread_redirect(
         }
         Err(err) => return db_error_response(&state, err, "legacy_thread_lookup"),
     };
-    Redirect::permanent(&thread_redirect_url(&slug, id, q.view.as_deref())).into_response()
+    Redirect::permanent(&state.url(&thread_redirect_url(&slug, id, q.view.as_deref())))
+        .into_response()
 }
 
 pub(crate) async fn thread_page(
@@ -466,8 +497,12 @@ pub(crate) async fn thread_page(
 
     let expected_segment = format!("{}.{}", canonical_slug, id);
     if slug_id != expected_segment {
-        return Redirect::permanent(&thread_redirect_url(&canonical_slug, id, q.view.as_deref()))
-            .into_response();
+        return Redirect::permanent(&state.url(&thread_redirect_url(
+            &canonical_slug,
+            id,
+            q.view.as_deref(),
+        )))
+        .into_response();
     }
 
     let sort_by_reactions = q.view.as_deref() == Some("reaction_score");
@@ -483,8 +518,13 @@ pub(crate) async fn thread_page(
     } else {
         ""
     };
-    let (mut posts, pagination) =
-        paginate_vec(all_posts, q.page, POSTS_PER_PAGE, thread.url(), query_extra);
+    let (mut posts, pagination) = paginate_vec(
+        all_posts,
+        q.page,
+        POSTS_PER_PAGE,
+        thread.href(&state.base_path),
+        query_extra,
+    );
     let stats = default_stats(&state.db);
     let bookmarked = chrome
         .session
@@ -495,8 +535,16 @@ pub(crate) async fn thread_page(
         post.is_bookmarked = bookmarked.contains(&post.id);
         post.can_edit = actor.can_edit_post(post.author_id, thread.is_locked);
     }
+    let public_base = resolve_public_base_url(
+        &state.db.mail_settings().site_base_url,
+        &headers,
+        &state.base_path,
+    );
+    let canonical_url = format!("{}{}", public_base.trim_end_matches('/'), thread.url());
     render_html(ThreadTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
+        canonical_url,
         active_tab: "trending".into(),
         thread,
         posts,
@@ -537,7 +585,7 @@ pub(crate) async fn post_permalink_redirect(
             } else {
                 format!("/threads/{}.{}/#post-{}", slug, thread_id, post_id)
             };
-            Redirect::to(&target).into_response()
+            Redirect::to(&state.url(&target)).into_response()
         }
         Ok(None) => (
             StatusCode::NOT_FOUND,
@@ -556,18 +604,23 @@ pub(crate) async fn user_profile_page(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
-    let (profile, threads, recent_posts) = match state.db.get_user_profile_for(&username, actor) {
+    let (mut profile, threads, recent_posts) = match state.db.get_user_profile_for(&username, actor)
+    {
         Ok(Some(v)) => v,
         Ok(None) => {
             return (StatusCode::NOT_FOUND, chrome.ui.error_user_not_found).into_response();
         }
         Err(err) => return db_error_response(&state, err, "get_user_profile"),
     };
+    if profile.avatar_url.starts_with('/') {
+        profile.avatar_url = state.url(&profile.avatar_url);
+    }
     let stats = default_stats(&state.db);
     let is_own_profile = chrome.session.user_id == Some(profile.id);
     let can_ban_profile = actor.can_ban_target(profile.is_admin, profile.is_moderator);
     render_html(ProfileTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "profile".into(),
         profile,
         threads,
@@ -588,7 +641,7 @@ pub(crate) async fn bookmarks_page(State(state): State<AppState>, headers: Heade
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let Some(user_id) = chrome.session.user_id else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let bookmarks = match state.db.list_user_bookmarks(user_id) {
         Ok(v) => v,
@@ -597,6 +650,7 @@ pub(crate) async fn bookmarks_page(State(state): State<AppState>, headers: Heade
     let stats = default_stats(&state.db);
     render_html(BookmarksTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         active_tab: "bookmarks".into(),
         bookmarks,
         stats,
@@ -607,6 +661,74 @@ pub(crate) async fn bookmarks_page(State(state): State<AppState>, headers: Heade
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
+}
+
+fn xml_escape(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+pub(crate) async fn sitemap_xml(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let entries = match state.db.list_public_sitemap_entries() {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "sitemap_entries"),
+    };
+    let base = resolve_public_base_url(
+        &state.db.mail_settings().site_base_url,
+        &headers,
+        &state.base_path,
+    );
+    let root = base.trim_end_matches('/');
+
+    let mut xml = String::with_capacity(4096);
+    xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    xml.push_str("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    xml.push_str(&format!(
+        "  <url><loc>{}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>\n",
+        xml_escape(root)
+    ));
+    xml.push_str(&format!(
+        "  <url><loc>{}/forums</loc><changefreq>daily</changefreq><priority>0.8</priority></url>\n",
+        xml_escape(root)
+    ));
+    for cat in entries.categories {
+        xml.push_str(&format!(
+            "  <url><loc>{}/forums/{}.{}/</loc><changefreq>daily</changefreq><priority>0.8</priority></url>\n",
+            xml_escape(root),
+            xml_escape(&cat.slug),
+            cat.id
+        ));
+    }
+    for thread in entries.threads {
+        let lastmod = thread.last_post_at.get(..10).unwrap_or("");
+        if lastmod.len() == 10 {
+            xml.push_str(&format!(
+                "  <url><loc>{}/threads/{}.{}/</loc><lastmod>{}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n",
+                xml_escape(root),
+                xml_escape(&thread.slug),
+                thread.id,
+                xml_escape(lastmod)
+            ));
+        } else {
+            xml.push_str(&format!(
+                "  <url><loc>{}/threads/{}.{}/</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>\n",
+                xml_escape(root),
+                xml_escape(&thread.slug),
+                thread.id
+            ));
+        }
+    }
+    xml.push_str("</urlset>\n");
+
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/xml; charset=utf-8")],
+        xml,
+    )
+        .into_response()
 }
 
 #[cfg(test)]

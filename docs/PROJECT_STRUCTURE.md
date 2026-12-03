@@ -5,7 +5,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 ## Source layout
 
 - `src/main.rs` parses CLI commands (`serve`, `backup`, `restore`, `doctor`) and starts the HTTP server.
-- `src/lib.rs` exports the core library modules (`db`, `mail`, `models`, `web`, `ops`, `security`, `permissions`, `i18n`, `markdown`) for both the binary and integration tests in `tests/`.
+- `src/lib.rs` exports the core library modules (`db`, `mail`, `models`, `web`, `ops`, `security`, `permissions`, `i18n`, `markdown`) and subpath URL helpers (`normalize_base_path`, `prefix_url`) for both the binary and integration tests in `tests/`.
 - `src/db/` owns SQLite schema setup and persistence queries, split by domain behind a single `Db` type:
   - `src/db/mod.rs` (`Db` core, settings, backup/doctor, shared helpers)
   - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`)
@@ -23,7 +23,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `src/web/` owns HTTP routing, handlers, forms, and Askama view models:
   - `src/web/routes.rs` (modular Axum sub-routers: forum, account, auth, admin)
   - `src/web/context.rs` (shared `AppState`, session/CSRF/locale helpers, middlewares)
-  - `src/web/forum.rs` (public feeds, categories, threads, profiles, bookmarks)
+  - `src/web/forum.rs` (public feeds, categories, threads, profiles, bookmarks, `/sitemap.xml`)
   - `src/web/actions.rs` (posting, replies, editing, reactions, reports, search, HTMX endpoints)
   - `src/web/account.rs` (`/account/*` profile, security, email verification resend, sessions)
   - `src/web/auth.rs` (`/login`, `/register`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`)

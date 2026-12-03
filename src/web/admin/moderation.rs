@@ -57,7 +57,7 @@ pub(crate) async fn admin_moderation_page(
         query.page,
         total_logs,
         ADMIN_LOGS_PER_PAGE,
-        "/admin/moderation",
+        state.url("/admin/moderation"),
         extras.join("&"),
     );
     let (raw_logs, _) = state
@@ -78,6 +78,7 @@ pub(crate) async fn admin_moderation_page(
     let error_text = resolve_error_text(&ui, query.err.as_deref());
     render_html(AdminModerationTemplate {
         ui,
+        base_path: state.base_path.clone(),
         section: "moderation".into(),
         site_name,
         logo_url,
@@ -101,10 +102,10 @@ pub(crate) async fn resolve_report_action(
     Form(form): Form<ResolveReportForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !ctx.actor().can_moderate() {
         return StatusCode::FORBIDDEN.into_response();
@@ -130,7 +131,9 @@ pub(crate) async fn resolve_report_action(
             .resolve_report(report_id, ctx.user_id, &form.resolution)
     };
     match result {
-        Ok(_) => Redirect::to("/admin/moderation?notice=report_updated").into_response(),
+        Ok(_) => {
+            Redirect::to(&state.url("/admin/moderation?notice=report_updated")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "resolve_report"),
     }
 }

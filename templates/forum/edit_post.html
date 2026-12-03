@@ -4,9 +4,9 @@
 
 {% block content %}
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
-  <a href="/">{{ ui.nav_forums }}</a>
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="/threads/{{ editable.thread_slug }}.{{ editable.thread_id }}/">{{ editable.thread_title }}</a>
+  <a href="{{ base_path }}/threads/{{ editable.thread_slug }}.{{ editable.thread_id }}/">{{ editable.thread_title }}</a>
   <span class="crumb-sep">&rsaquo;</span>
   <span>{{ ui.edit_post_title }}</span>
 </nav>
@@ -16,7 +16,7 @@
 </div>
 
 <section class="mr-board form-panel">
-  <form method="post" action="/posts/{{ editable.post_id }}/edit" class="thread-form">
+  <form method="post" action="{{ base_path }}/posts/{{ editable.post_id }}/edit" class="thread-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-field">
       <label for="edit-body">{{ ui.thread_body_label }}</label>
@@ -24,7 +24,7 @@
     </div>
     <div class="form-actions">
       <button type="submit" class="btn-mr-primary">{{ ui.save }}</button>
-      <a href="/posts/{{ editable.post_id }}" class="toolbar-btn">{{ ui.cancel }}</a>
+      <a href="{{ base_path }}/posts/{{ editable.post_id }}" class="toolbar-btn">{{ ui.cancel }}</a>
     </div>
   </form>
 </section>

@@ -4,7 +4,7 @@
 
 {% block content %}
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
-  <a href="/">{{ ui.nav_forums }}</a>
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
   <span>{{ ui.nav_post_thread }}</span>
 </nav>
@@ -15,9 +15,9 @@
 
 <div class="mr-board form-panel">
   {% if categories.is_empty() %}
-  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="/admin/forums" class="btn-mr-primary">{{ ui.create_forum }}</a>{% else %}<a href="/login">{{ ui.sign_in }}</a>{% endif %}</div>
+  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="{{ base_path }}/admin/forums" class="btn-mr-primary">{{ ui.create_forum }}</a>{% else %}<a href="{{ base_path }}/login">{{ ui.sign_in }}</a>{% endif %}</div>
   {% else %}
-  <form method="post" action="/new" class="thread-form">
+  <form method="post" action="{{ base_path }}/new" class="thread-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-grid-2">
       <div class="form-field">
@@ -52,7 +52,7 @@
 
     <div class="form-actions">
       <button type="submit" class="btn-mr-primary">{{ ui.nav_post_thread }}</button>
-      <a href="/" class="toolbar-btn">{{ ui.cancel }}</a>
+      <a href="{{ base_path }}/" class="toolbar-btn">{{ ui.cancel }}</a>
     </div>
   </form>
   {% endif %}

@@ -65,10 +65,14 @@ pub fn pre_auth_csrf_token(headers: &HeaderMap) -> String {
         .unwrap_or_else(generate_token)
 }
 
-pub fn attach_pre_auth_csrf_cookie(mut response: Response, token: &str) -> Response {
+pub fn attach_pre_auth_csrf_cookie(
+    mut response: Response,
+    token: &str,
+    cookie_path: &str,
+) -> Response {
     let secure = cookie_secure_flag();
     let value = format!(
-        "{AUTH_CSRF_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=3600{secure}"
+        "{AUTH_CSRF_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=3600{secure}"
     );
     if let Ok(val) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, val);
@@ -76,10 +80,11 @@ pub fn attach_pre_auth_csrf_cookie(mut response: Response, token: &str) -> Respo
     response
 }
 
-pub fn clear_pre_auth_csrf_cookie(mut response: Response) -> Response {
+pub fn clear_pre_auth_csrf_cookie(mut response: Response, cookie_path: &str) -> Response {
     let secure = cookie_secure_flag();
-    let value =
-        format!("{AUTH_CSRF_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}");
+    let value = format!(
+        "{AUTH_CSRF_COOKIE}=; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
+    );
     if let Ok(val) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, val);
     }

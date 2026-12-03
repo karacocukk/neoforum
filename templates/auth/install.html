@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#101d32" />
   <title>{{ ui.installer_document_title }}</title>
-  <link rel="icon" type="image/png" href="/static/img/neoforum-icon.png" />
-  <link rel="stylesheet" href="/static/css/tokens.css" />
-  <link rel="stylesheet" href="/static/css/components.css" />
-  <link rel="stylesheet" href="/static/css/auth.css" />
+  <link rel="icon" type="image/png" href="{{ base_path }}/static/img/neoforum-icon.png" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/auth.css" />
 </head>
 <body class="installer-page">
   <main class="installer-shell">
     <section class="installer-story" aria-label="NeoForum setup">
-      <a href="/install?lang={{ language }}" class="installer-brand" aria-label="NeoForum">
-        <img class="installer-logo" src="/static/img/neoforum-icon.png" alt="" />
+      <a href="{{ base_path }}/install?lang={{ language }}" class="installer-brand" aria-label="NeoForum">
+        <img class="installer-logo" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" />
         <span>NeoForum</span>
       </a>
 
@@ -27,7 +27,7 @@
       <div class="installer-orbit" aria-hidden="true">
         <div class="orbit-ring orbit-ring-outer"></div>
         <div class="orbit-ring orbit-ring-inner"></div>
-        <img class="orbit-core" src="/static/img/neoforum-icon.png?v=2" alt="" />
+        <img class="orbit-core" src="{{ base_path }}/static/img/neoforum-icon.png?v=2" alt="" />
         <i class="orbit-node orbit-node-one"></i><i class="orbit-node orbit-node-two"></i><i class="orbit-node orbit-node-three"></i>
       </div>
 
@@ -37,7 +37,7 @@
     <section class="installer-form-side">
       <div class="installer-form-wrap">
         <div class="installer-mobile-brand">
-          <img class="installer-logo" src="/static/img/neoforum-icon.png" alt="" />
+          <img class="installer-logo" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" />
           <span>NeoForum</span>
         </div>
         <div class="installer-heading">
@@ -52,15 +52,15 @@
               <details class="installer-language-menu">
                 <summary>{% if language == "en" %}English{% else %}Türkçe{% endif %}</summary>
                 <nav class="installer-language-options" aria-label="{{ ui.language }}">
-                  <a href="/install?lang=en" {% if language == "en" %}aria-current="page"{% endif %}>English</a>
-                  <a href="/install?lang=tr" {% if language == "tr" %}aria-current="page"{% endif %}>Türkçe</a>
+                  <a href="{{ base_path }}/install?lang=en" {% if language == "en" %}aria-current="page"{% endif %}>English</a>
+                  <a href="{{ base_path }}/install?lang=tr" {% if language == "tr" %}aria-current="page"{% endif %}>Türkçe</a>
                 </nav>
               </details>
             </div>
           </div>
         </div>
 
-        <form id="installer-form" method="post" action="/install" class="installer-form">
+        <form id="installer-form" method="post" action="{{ base_path }}/install" class="installer-form">
           <input type="hidden" name="language" value="{{ language }}" />
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <fieldset class="installer-fieldset">
@@ -71,7 +71,7 @@
             <div class="logo-picker-box" data-logo-picker>
               <input type="hidden" name="logo_upload_data" data-logo-upload-data value="" />
               <div class="logo-picker-row">
-                <img class="logo-thumb-preview" src="/static/img/neoforum-icon.png" alt="" data-logo-preview />
+                <img class="logo-thumb-preview" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" data-logo-preview />
                 <label class="logo-upload-btn">
                   <span>{{ ui.upload_logo_btn }}</span>
                   <input type="file" accept="image/png,image/jpeg,image/webp" data-logo-file-input hidden />
@@ -130,8 +130,8 @@
       <footer class="installer-footer"><span>NEOFORUM</span><span>{{ ui.open_source }} · {{ ui.self_hosted }}</span></footer>
     </section>
   </main>
-  <script src="/static/js/installer.js" defer></script>
-  <script src="/static/js/logo_upload.js" defer></script>
-  <script src="/static/js/password_ui.js" defer></script>
+  <script src="{{ base_path }}/static/js/installer.js" defer></script>
+  <script src="{{ base_path }}/static/js/logo_upload.js" defer></script>
+  <script src="{{ base_path }}/static/js/password_ui.js" defer></script>
 </body>
 </html>

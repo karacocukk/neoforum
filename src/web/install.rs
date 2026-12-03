@@ -47,19 +47,20 @@ pub(crate) async fn install_page(
     Query(query): Query<InstallQuery>,
 ) -> Response {
     if state.db.has_admin().unwrap_or(false) {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     }
     let Some(language) = query.lang.filter(|lang| lang == "tr" || lang == "en") else {
         let detected = detect_browser_language(&headers);
-        return Redirect::to(&format!("/install?lang={detected}")).into_response();
+        return Redirect::to(&state.url(&format!("/install?lang={detected}"))).into_response();
     };
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(InstallerTemplate {
         ui: UiText::new(&language),
+        base_path: state.base_path.clone(),
         language,
         csrf_token: csrf_token.clone(),
     });
-    attach_pre_auth_csrf_cookie(response, &csrf_token)
+    attach_pre_auth_csrf_cookie(response, &csrf_token, state.cookie_path())
 }
 
 pub(crate) async fn install_action(
@@ -145,12 +146,21 @@ pub(crate) async fn install_action(
             .and_then(|_| state.db.login_user(username, &form.password))
         {
             Ok(Some(token)) => {
-                let res = clear_pre_auth_csrf_cookie(Redirect::to("/admin").into_response());
-                session_cookie_response(res, &token)
+                let res = clear_pre_auth_csrf_cookie(
+                    Redirect::to(&state.url("/admin")).into_response(),
+                    state.cookie_path(),
+                );
+                session_cookie_response(res, &token, state.cookie_path())
             }
-            _ => clear_pre_auth_csrf_cookie(Redirect::to("/admin/login").into_response()),
+            _ => clear_pre_auth_csrf_cookie(
+                Redirect::to(&state.url("/admin/login")).into_response(),
+                state.cookie_path(),
+            ),
         },
-        Ok(false) => clear_pre_auth_csrf_cookie(Redirect::to("/admin/login").into_response()),
+        Ok(false) => clear_pre_auth_csrf_cookie(
+            Redirect::to(&state.url("/admin/login")).into_response(),
+            state.cookie_path(),
+        ),
         Err(err) => {
             tracing::error!(?err, "failed to create initial administrator");
             (

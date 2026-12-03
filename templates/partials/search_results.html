@@ -6,7 +6,7 @@
   <ul class="search-list">
     {% for h in hits %}
     <li>
-      <a href="{{ h.url() }}" class="search-hit">
+      <a href="{{ h.href(base_path) }}" class="search-hit">
         <div class="search-hit-title">{{ h.title }}</div>
         <div class="search-hit-meta">{{ h.category_name }} &middot; {{ h.reply_count }} {{ ui.reply_count }}</div>
         {% if !h.snippet.is_empty() %}

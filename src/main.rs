@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 struct Config {
     bind_addr: String,
     db_path: String,
+    base_path: String,
 }
 
 impl Config {
@@ -16,7 +17,15 @@ impl Config {
             .ok()
             .filter(|v| !v.trim().is_empty())
             .unwrap_or_else(|| "neo_forum.db".into());
-        Self { bind_addr, db_path }
+        let base_path = std::env::var("NEOFORUM_BASE_PATH")
+            .ok()
+            .map(|v| neo_forum::normalize_base_path(&v))
+            .unwrap_or_default();
+        Self {
+            bind_addr,
+            db_path,
+            base_path,
+        }
     }
 }
 
@@ -32,6 +41,7 @@ fn print_usage() {
          Environment variables:\n\
          \x20 NEOFORUM_BIND                  Bind address (default: 127.0.0.1:8080)\n\
          \x20 NEOFORUM_DB                    SQLite database path (default: neo_forum.db)\n\
+         \x20 NEOFORUM_BASE_PATH             Optional subfolder mount path (e.g. /social)\n\
          \x20 NEOFORUM_COOKIE_SECURE=1       Enable Secure cookies and HSTS behind HTTPS\n\
          \x20 NEOFORUM_TRUST_PROXY=1         Trust X-Forwarded-For / X-Real-IP behind a reverse proxy"
     );
@@ -122,13 +132,14 @@ async fn main() {
         .init();
 
     let db = Db::open(&config.db_path).expect("Failed to initialize SQLite database");
-    let state = AppState::with_config(db, config.db_path.clone(), config.bind_addr.clone());
+    let state = AppState::with_config(db, config.db_path.clone(), config.bind_addr.clone())
+        .with_base_path(&config.base_path);
     let app = build_router(state);
 
     let listener = tokio::net::TcpListener::bind(&config.bind_addr)
         .await
         .unwrap_or_else(|err| panic!("Failed to bind {}: {}", config.bind_addr, err));
-    tracing::info!(bind = %config.bind_addr, db = %config.db_path, "NeoForum listening");
+    tracing::info!(bind = %config.bind_addr, db = %config.db_path, base_path = %config.base_path, "NeoForum listening");
     println!("NeoForum running at http://{}", config.bind_addr);
     axum::serve(
         listener,

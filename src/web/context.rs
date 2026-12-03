@@ -2,7 +2,9 @@ use crate::{
     db::Db,
     i18n::UiText,
     models::ForumStats,
+    normalize_base_path,
     permissions::Actor,
+    prefix_url,
     security::{cookie_secure_flag, cookie_value, RateLimiter},
 };
 use askama::Template;
@@ -22,6 +24,7 @@ pub struct AppState {
     pub(crate) rate_limiter: RateLimiter,
     pub(crate) db_path: String,
     pub(crate) bind_addr: String,
+    pub(crate) base_path: String,
 }
 
 impl AppState {
@@ -35,6 +38,24 @@ impl AppState {
             rate_limiter: RateLimiter::new(),
             db_path,
             bind_addr,
+            base_path: String::new(),
+        }
+    }
+
+    pub fn with_base_path(mut self, base_path: &str) -> Self {
+        self.base_path = normalize_base_path(base_path);
+        self
+    }
+
+    pub(crate) fn url(&self, path: &str) -> String {
+        prefix_url(&self.base_path, path)
+    }
+
+    pub(crate) fn cookie_path(&self) -> &str {
+        if self.base_path.is_empty() {
+            "/"
+        } else {
+            &self.base_path
         }
     }
 }
@@ -60,6 +81,7 @@ impl SessionView {
 
 pub(crate) struct PageChrome {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
     pub(crate) session: SessionView,
@@ -97,6 +119,7 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
     };
     PageChrome {
         ui,
+        base_path: state.base_path.clone(),
         site_name,
         logo_url,
         session,
@@ -116,10 +139,14 @@ pub(crate) fn db_error_response(
         .into_response()
 }
 
-pub(crate) fn session_cookie_response(mut response: Response, token: &str) -> Response {
+pub(crate) fn session_cookie_response(
+    mut response: Response,
+    token: &str,
+    cookie_path: &str,
+) -> Response {
     let secure = cookie_secure_flag();
     let value = format!(
-        "{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=1209600{secure}"
+        "{SESSION_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=1209600{secure}"
     );
     if let Ok(value) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -127,9 +154,11 @@ pub(crate) fn session_cookie_response(mut response: Response, token: &str) -> Re
     response
 }
 
-pub(crate) fn clear_session_cookie(mut response: Response) -> Response {
+pub(crate) fn clear_session_cookie(mut response: Response, cookie_path: &str) -> Response {
     let secure = cookie_secure_flag();
-    let value = format!("{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0{secure}");
+    let value = format!(
+        "{SESSION_COOKIE}=; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
+    );
     if let Ok(value) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, value);
     }
@@ -137,10 +166,16 @@ pub(crate) fn clear_session_cookie(mut response: Response) -> Response {
 }
 
 pub(crate) fn branded(state: &AppState) -> (String, String) {
-    state.db.forum_settings().unwrap_or_else(|err| {
+    let (name, logo) = state.db.forum_settings().unwrap_or_else(|err| {
         tracing::error!(?err, "failed to load forum branding settings");
         ("NeoForum".into(), String::new())
-    })
+    });
+    let resolved_logo = if logo.is_empty() {
+        logo
+    } else {
+        state.url(&logo)
+    };
+    (name, resolved_logo)
 }
 
 pub(crate) fn ui_text(state: &AppState) -> UiText {
@@ -187,13 +222,22 @@ pub(crate) async fn installation_guard(
     req: axum::extract::Request,
     next: Next,
 ) -> Response {
-    let path = req.uri().path();
+    let raw_path = req.uri().path();
+    let path = if state.base_path.is_empty() {
+        raw_path
+    } else {
+        raw_path
+            .strip_prefix(&state.base_path)
+            .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            .unwrap_or(raw_path)
+    };
     let bypass = path == "/install"
         || path == "/admin/setup"
         || path == "/healthz"
+        || path == "/sitemap.xml"
         || path.starts_with("/static/");
     if !bypass && !state.db.has_admin().unwrap_or(false) {
-        return Redirect::to("/install").into_response();
+        return Redirect::to(&state.url("/install")).into_response();
     }
     next.run(req).await
 }

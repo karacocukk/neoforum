@@ -12,10 +12,10 @@
         <p>{{ ui.report_queue_hint }}</p>
       </div>
       <div class="adm-filter-tabs">
-        <a href="/admin/moderation?report_status=open&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "open" %} is-active{% endif %}">{{ ui.admin_report_status_open }}</a>
-        <a href="/admin/moderation?report_status=resolved&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "resolved" %} is-active{% endif %}">{{ ui.report_resolve }}</a>
-        <a href="/admin/moderation?report_status=dismissed&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "dismissed" %} is-active{% endif %}">{{ ui.admin_report_status_dismissed }}</a>
-        <a href="/admin/moderation?report_status=all&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "all" %} is-active{% endif %}">{{ ui.admin_filter_all }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=open&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "open" %} is-active{% endif %}">{{ ui.admin_report_status_open }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=resolved&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "resolved" %} is-active{% endif %}">{{ ui.report_resolve }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=dismissed&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "dismissed" %} is-active{% endif %}">{{ ui.admin_report_status_dismissed }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=all&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "all" %} is-active{% endif %}">{{ ui.admin_filter_all }}</a>
       </div>
     </div>
 
@@ -25,7 +25,7 @@
       <div class="adm-report-card">
         <div class="adm-list-main">
           <div class="adm-cat-title-line">
-            <a href="/posts/{{ rep.post_id }}" class="adm-row-title">{{ rep.thread_title }}</a>
+            <a href="{{ base_path }}/posts/{{ rep.post_id }}" class="adm-row-title">{{ rep.thread_title }}</a>
             <span class="adm-pill{% if rep.status == "open" %} is-warn{% else if rep.status == "resolved" %} is-ok{% else %} is-neutral{% endif %}">{{ rep.status }}</span>
           </div>
           <p class="adm-row-snippet">{{ rep.snippet }}</p>
@@ -33,17 +33,17 @@
         </div>
         {% if rep.status == "open" %}
         <div class="adm-action-group">
-          <form method="post" action="/admin/reports/{{ rep.id }}/resolve" class="adm-inline-form">
+          <form method="post" action="{{ base_path }}/admin/reports/{{ rep.id }}/resolve" class="adm-inline-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="resolution" value="resolved" />
             <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.report_resolve }}</button>
           </form>
-          <form method="post" action="/admin/reports/{{ rep.id }}/resolve" class="adm-inline-form">
+          <form method="post" action="{{ base_path }}/admin/reports/{{ rep.id }}/resolve" class="adm-inline-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="resolution" value="dismissed" />
             <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.report_dismiss }}</button>
           </form>
-          <form method="post" action="/admin/reports/{{ rep.id }}/resolve" class="adm-inline-form" data-adm-confirm="{{ ui.mod_confirm_delete_post }}">
+          <form method="post" action="{{ base_path }}/admin/reports/{{ rep.id }}/resolve" class="adm-inline-form" data-adm-confirm="{{ ui.mod_confirm_delete_post }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="resolution" value="delete_post" />
             <button type="submit" class="adm-btn adm-btn-danger-ghost adm-btn-sm">{{ ui.admin_delete_and_resolve }}</button>
@@ -67,10 +67,10 @@
         <p>{{ ui.audit_log_hint }}</p>
       </div>
       <div class="adm-filter-tabs">
-        <a href="/admin/moderation?report_status={{ report_status }}&amp;log_filter=all#audit-log" class="adm-tab{% if log_filter == "all" %} is-active{% endif %}">{{ ui.admin_filter_all }}</a>
-        <a href="/admin/moderation?report_status={{ report_status }}&amp;log_filter=moderation#audit-log" class="adm-tab{% if log_filter == "moderation" %} is-active{% endif %}">{{ ui.admin_nav_moderation }}</a>
-        <a href="/admin/moderation?report_status={{ report_status }}&amp;log_filter=members#audit-log" class="adm-tab{% if log_filter == "members" %} is-active{% endif %}">{{ ui.admin_nav_members }}</a>
-        <a href="/admin/moderation?report_status={{ report_status }}&amp;log_filter=settings#audit-log" class="adm-tab{% if log_filter == "settings" %} is-active{% endif %}">{{ ui.admin_nav_settings }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status={{ report_status }}&amp;log_filter=all#audit-log" class="adm-tab{% if log_filter == "all" %} is-active{% endif %}">{{ ui.admin_filter_all }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status={{ report_status }}&amp;log_filter=moderation#audit-log" class="adm-tab{% if log_filter == "moderation" %} is-active{% endif %}">{{ ui.admin_nav_moderation }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status={{ report_status }}&amp;log_filter=members#audit-log" class="adm-tab{% if log_filter == "members" %} is-active{% endif %}">{{ ui.admin_nav_members }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status={{ report_status }}&amp;log_filter=settings#audit-log" class="adm-tab{% if log_filter == "settings" %} is-active{% endif %}">{{ ui.admin_nav_settings }}</a>
       </div>
     </div>
 

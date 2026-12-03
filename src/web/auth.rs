@@ -23,7 +23,7 @@ pub(crate) async fn admin_login_page(
     headers: HeaderMap,
 ) -> Response {
     if !state.db.has_admin().unwrap_or(false) {
-        return Redirect::to("/install").into_response();
+        return Redirect::to(&state.url("/install")).into_response();
     }
     let (site_name, logo_url) = branded(&state);
     let ui = ui_text(&state);
@@ -41,6 +41,7 @@ pub(crate) async fn admin_login_page(
     let response = render_html(AdminAccessTemplate {
         account_name: ui.sign_in.clone(),
         ui,
+        base_path: state.base_path.clone(),
         mode: "login".into(),
         site_name,
         logo_url,
@@ -53,7 +54,7 @@ pub(crate) async fn admin_login_page(
         stats: default_stats(&state.db),
         render_us: 0,
     });
-    attach_pre_auth_csrf_cookie(response, &csrf_token)
+    attach_pre_auth_csrf_cookie(response, &csrf_token, state.cookie_path())
 }
 
 pub(crate) async fn admin_login_action(
@@ -92,8 +93,11 @@ pub(crate) async fn admin_login_action(
             } else {
                 "/"
             };
-            let res = clear_pre_auth_csrf_cookie(Redirect::to(target).into_response());
-            session_cookie_response(res, &token)
+            let res = clear_pre_auth_csrf_cookie(
+                Redirect::to(&state.url(target)).into_response(),
+                state.cookie_path(),
+            );
+            session_cookie_response(res, &token, state.cookie_path())
         }
         Ok(None) => (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response(),
         Err(err) => {
@@ -122,6 +126,7 @@ pub(crate) async fn register_page(State(state): State<AppState>, headers: Header
     let response = render_html(AdminAccessTemplate {
         account_name: ui.sign_in.clone(),
         ui,
+        base_path: state.base_path.clone(),
         mode: "register".into(),
         site_name,
         logo_url,
@@ -134,7 +139,7 @@ pub(crate) async fn register_page(State(state): State<AppState>, headers: Header
         stats: default_stats(&state.db),
         render_us: 0,
     });
-    attach_pre_auth_csrf_cookie(response, &csrf_token)
+    attach_pre_auth_csrf_cookie(response, &csrf_token, state.cookie_path())
 }
 
 pub(crate) async fn register_action(
@@ -195,7 +200,8 @@ pub(crate) async fn register_action(
             }
             let mail_cfg = state.db.mail_settings();
             if mail_cfg.is_enabled() {
-                let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+                let base_url =
+                    resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
                 let (forum_name, _) = branded(&state);
                 let db_clone = state.db.clone();
                 let uname = username.to_string();
@@ -272,10 +278,16 @@ pub(crate) async fn register_action(
             }
             match state.db.login_user(username, &form.password) {
                 Ok(Some(token)) => {
-                    let res = clear_pre_auth_csrf_cookie(Redirect::to("/").into_response());
-                    session_cookie_response(res, &token)
+                    let res = clear_pre_auth_csrf_cookie(
+                        Redirect::to(&state.url("/")).into_response(),
+                        state.cookie_path(),
+                    );
+                    session_cookie_response(res, &token, state.cookie_path())
                 }
-                _ => clear_pre_auth_csrf_cookie(Redirect::to("/login").into_response()),
+                _ => clear_pre_auth_csrf_cookie(
+                    Redirect::to(&state.url("/login")).into_response(),
+                    state.cookie_path(),
+                ),
             }
         }
         Err(rusqlite::Error::SqliteFailure(_, _)) => {
@@ -314,7 +326,10 @@ pub(crate) async fn logout(
         }
         let _ = state.db.logout_user(&token);
     }
-    clear_session_cookie(Redirect::to("/").into_response())
+    clear_session_cookie(
+        Redirect::to(&state.url("/")).into_response(),
+        state.cookie_path(),
+    )
 }
 
 pub(crate) async fn forgot_password_page(
@@ -334,6 +349,7 @@ pub(crate) async fn forgot_password_page(
     let response = render_html(ForgotPasswordTemplate {
         account_name: ui.sign_in.clone(),
         ui,
+        base_path: state.base_path.clone(),
         site_name,
         logo_url,
         is_admin: false,
@@ -345,7 +361,7 @@ pub(crate) async fn forgot_password_page(
         stats: default_stats(&state.db),
         render_us: 0,
     });
-    attach_pre_auth_csrf_cookie(response, &csrf_token)
+    attach_pre_auth_csrf_cookie(response, &csrf_token, state.cookie_path())
 }
 
 pub(crate) async fn forgot_password_action(
@@ -367,11 +383,11 @@ pub(crate) async fn forgot_password_action(
     }
     let email = form.email.trim();
     if !valid_email(email) {
-        return Redirect::to("/forgot-password?err=email_invalid").into_response();
+        return Redirect::to(&state.url("/forgot-password?err=email_invalid")).into_response();
     }
     let mail_cfg = state.db.mail_settings();
     if !mail_cfg.is_enabled() {
-        return Redirect::to("/forgot-password").into_response();
+        return Redirect::to(&state.url("/forgot-password")).into_response();
     }
     // Always return the exact same confirmation to prevent account enumeration
     if let Ok(Some((user_id, username, target_email, is_banned))) =
@@ -379,7 +395,8 @@ pub(crate) async fn forgot_password_action(
     {
         if !is_banned {
             if let Ok(raw_tok) = state.db.create_auth_token(user_id, "password_reset", 30) {
-                let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers);
+                let base_url =
+                    resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
                 let action_url = format!("{base_url}/reset-password/{raw_tok}");
                 let (forum_name, _) = branded(&state);
                 let db_clone = state.db.clone();
@@ -417,7 +434,7 @@ pub(crate) async fn forgot_password_action(
             }
         }
     }
-    Redirect::to("/forgot-password?notice=sent").into_response()
+    Redirect::to(&state.url("/forgot-password?notice=sent")).into_response()
 }
 
 pub(crate) async fn reset_password_page(
@@ -445,6 +462,7 @@ pub(crate) async fn reset_password_page(
     let response = render_html(ResetPasswordTemplate {
         account_name: ui.sign_in.clone(),
         ui,
+        base_path: state.base_path.clone(),
         site_name,
         logo_url,
         is_admin: false,
@@ -457,7 +475,7 @@ pub(crate) async fn reset_password_page(
         stats: default_stats(&state.db),
         render_us: 0,
     });
-    attach_pre_auth_csrf_cookie(response, &csrf_token)
+    attach_pre_auth_csrf_cookie(response, &csrf_token, state.cookie_path())
 }
 
 pub(crate) async fn reset_password_action(
@@ -482,17 +500,18 @@ pub(crate) async fn reset_password_action(
         || form.new_password.len() > 128
         || form.new_password != form.confirm_password
     {
-        return Redirect::to(&format!("/reset-password/{token}?err=password_invalid"))
+        return Redirect::to(&state.url(&format!("/reset-password/{token}?err=password_invalid")))
             .into_response();
     }
     match state
         .db
         .consume_password_reset_token(&token, &form.new_password)
     {
-        Ok(Some(_)) => {
-            clear_pre_auth_csrf_cookie(Redirect::to("/login?notice=password_reset").into_response())
-        }
-        Ok(None) => Redirect::to("/login?err=invalid_token").into_response(),
+        Ok(Some(_)) => clear_pre_auth_csrf_cookie(
+            Redirect::to(&state.url("/login?notice=password_reset")).into_response(),
+            state.cookie_path(),
+        ),
+        Ok(None) => Redirect::to(&state.url("/login?err=invalid_token")).into_response(),
         Err(err) => db_error_response(&state, err, "consume_password_reset_token"),
     }
 }
@@ -510,6 +529,7 @@ pub(crate) async fn verify_email_page(
     };
     render_html(VerifyEmailTemplate {
         ui: chrome.ui,
+        base_path: chrome.base_path,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,

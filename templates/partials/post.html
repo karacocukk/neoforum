@@ -2,7 +2,7 @@
   <aside class="post-author-col">
     <div class="post-avatar" style="background: {{ post.author_color }};" aria-hidden="true">{{ post.author_initials }}</div>
     <div class="post-author-info">
-      <a href="/u/{{ post.author_name }}" class="post-author-name">{{ post.author_name }}</a>
+      <a href="{{ base_path }}/u/{{ post.author_name }}" class="post-author-name">{{ post.author_name }}</a>
       <div class="post-author-role">{{ post.author_role }}</div>
       {% if post.is_op %}
       <div class="op-badge">{{ ui.original_poster }}</div>
@@ -28,7 +28,7 @@
         {% if post.is_recent %}
         <span class="post-new-badge">{{ ui.new_badge }}</span>
         {% endif %}
-        <button type="button" class="post-util-btn" onclick="copyPostLink('/posts/{{ post.id }}', this)" aria-label="{{ ui.share_post }}" title="{{ ui.copy_link }}">
+        <button type="button" class="post-util-btn" onclick="copyPostLink('{{ base_path }}/posts/{{ post.id }}', this)" aria-label="{{ ui.share_post }}" title="{{ ui.copy_link }}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="18" cy="5" r="3"></circle>
             <circle cx="6" cy="12" r="3"></circle>
@@ -40,7 +40,7 @@
         <button
           type="button"
           class="post-util-btn{% if post.is_bookmarked %} is-bookmarked{% endif %}"
-          hx-post="/posts/{{ post.id }}/bookmark"
+          hx-post="{{ base_path }}/posts/{{ post.id }}/bookmark"
           hx-swap="outerHTML"
           aria-label="{{ ui.bookmark }}"
           aria-pressed="{% if post.is_bookmarked %}true{% else %}false{% endif %}"
@@ -50,7 +50,7 @@
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
           </svg>
         </button>
-        <a href="/posts/{{ post.id }}" class="post-number-badge">#{{ post.post_number }}</a>
+        <a href="{{ base_path }}/posts/{{ post.id }}" class="post-number-badge">#{{ post.post_number }}</a>
       </div>
     </header>
 
@@ -81,7 +81,7 @@
 
     <footer class="post-footer">
       <div class="post-footer-left">
-        <button type="button" class="mr-post-btn" hx-post="/posts/{{ post.id }}/report" hx-swap="outerHTML">
+        <button type="button" class="mr-post-btn" hx-post="{{ base_path }}/posts/{{ post.id }}/report" hx-swap="outerHTML">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -90,10 +90,10 @@
           <span>{{ ui.report }}</span>
         </button>
         {% if post.can_edit %}
-        <a href="/posts/{{ post.id }}/edit" class="mr-post-btn">{{ ui.edit_post_btn }}</a>
+        <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="mr-post-btn">{{ ui.edit_post_btn }}</a>
         {% endif %}
         {% if can_moderate && !post.is_op %}
-        <form method="post" action="/posts/{{ post.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_post }}')">
+        <form method="post" action="{{ base_path }}/posts/{{ post.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_post }}')">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="mr-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>
         </form>
@@ -107,7 +107,7 @@
               type="button"
               class="picker-emoji-btn"
               title="{{ ui.like }}"
-              hx-post="/posts/{{ post.id }}/react"
+              hx-post="{{ base_path }}/posts/{{ post.id }}/react"
               hx-vals='{"kind": "like"}'
               hx-target="#reactions-{{ post.id }}"
               hx-swap="outerHTML"
@@ -116,7 +116,7 @@
               type="button"
               class="picker-emoji-btn"
               title="{{ ui.love }}"
-              hx-post="/posts/{{ post.id }}/react"
+              hx-post="{{ base_path }}/posts/{{ post.id }}/react"
               hx-vals='{"kind": "love"}'
               hx-target="#reactions-{{ post.id }}"
               hx-swap="outerHTML"
@@ -125,7 +125,7 @@
               type="button"
               class="picker-emoji-btn"
               title="{{ ui.helpful }}"
-              hx-post="/posts/{{ post.id }}/react"
+              hx-post="{{ base_path }}/posts/{{ post.id }}/react"
               hx-vals='{"kind": "insight"}'
               hx-target="#reactions-{{ post.id }}"
               hx-swap="outerHTML"
@@ -134,7 +134,7 @@
           <button
             type="button"
             class="mr-post-btn"
-            hx-post="/posts/{{ post.id }}/react"
+            hx-post="{{ base_path }}/posts/{{ post.id }}/react"
             hx-vals='{"kind": "like"}'
             hx-target="#reactions-{{ post.id }}"
             hx-swap="outerHTML"

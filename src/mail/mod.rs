@@ -191,7 +191,7 @@ pub fn hash_token(raw: &str) -> String {
     out
 }
 
-pub fn resolve_public_base_url(configured: &str, headers: &HeaderMap) -> String {
+pub fn resolve_public_base_url(configured: &str, headers: &HeaderMap, base_path: &str) -> String {
     let trimmed = configured.trim().trim_end_matches('/');
     if (trimmed.starts_with("https://") || trimmed.starts_with("http://"))
         && !trimmed.chars().any(char::is_control)
@@ -229,7 +229,7 @@ pub fn resolve_public_base_url(configured: &str, headers: &HeaderMap) -> String 
     } else {
         "http"
     };
-    format!("{proto}://{host}")
+    format!("{proto}://{host}{base_path}")
 }
 
 pub async fn send_email(

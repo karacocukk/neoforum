@@ -6,9 +6,9 @@
 {% match active_category %}
 {% when Some with (cat) %}
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
-  <a href="/">{{ ui.nav_forums }}</a>
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="/forums">{{ ui.nav_forum_list }}</a>
+  <a href="{{ base_path }}/forums">{{ ui.nav_forum_list }}</a>
   <span class="crumb-sep">&rsaquo;</span>
   <span>{{ cat.name }}</span>
 </nav>
@@ -20,7 +20,7 @@
   {% match active_category %}
   {% when Some with (cat) %}
     {% if can_post_in_category %}
-    <a href="/new?cat={{ cat.id }}" class="btn-mr-primary">
+    <a href="{{ base_path }}/new?cat={{ cat.id }}" class="btn-mr-primary">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -29,7 +29,7 @@
     </a>
     {% endif %}
   {% when None %}
-  <a href="/new" class="btn-mr-primary">
+  <a href="{{ base_path }}/new" class="btn-mr-primary">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -41,11 +41,11 @@
 
 <!-- Attached Tab Strip -->
 <div class="mr-tabs" role="tablist">
-  <a href="/forums" class="mr-tab{% if active_tab == "forums" %} is-active{% endif %}">{{ ui.nav_forum_list }}</a>
-  <a href="/" class="mr-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>
-  <a href="/new-posts" class="mr-tab{% if active_tab == "new_posts" %} is-active{% endif %}">{{ ui.nav_new_posts }}</a>
-  <a href="/unanswered" class="mr-tab{% if active_tab == "unanswered" %} is-active{% endif %}">{{ ui.nav_unanswered }}</a>
-  <a href="/wikipost" class="mr-tab{% if active_tab == "wikipost" %} is-active{% endif %}">{{ ui.nav_wiki }}</a>
+  <a href="{{ base_path }}/forums" class="mr-tab{% if active_tab == "forums" %} is-active{% endif %}">{{ ui.nav_forum_list }}</a>
+  <a href="{{ base_path }}/" class="mr-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>
+  <a href="{{ base_path }}/new-posts" class="mr-tab{% if active_tab == "new_posts" %} is-active{% endif %}">{{ ui.nav_new_posts }}</a>
+  <a href="{{ base_path }}/unanswered" class="mr-tab{% if active_tab == "unanswered" %} is-active{% endif %}">{{ ui.nav_unanswered }}</a>
+  <a href="{{ base_path }}/wikipost" class="mr-tab{% if active_tab == "wikipost" %} is-active{% endif %}">{{ ui.nav_wiki }}</a>
 </div>
 
 {% if !child_nodes.is_empty() %}
@@ -62,13 +62,13 @@
         </svg>
       </div>
       <div class="node-body">
-        <h3 class="node-title"><a href="{{ node.url() }}">{{ node.name }}</a></h3>
+        <h3 class="node-title"><a href="{{ node.href(base_path) }}">{{ node.name }}</a></h3>
         {% if node.description != "" %}<p class="node-desc">{{ node.description }}</p>{% endif %}
         {% if !node.subforums.is_empty() %}
         <div class="node-subforums">
           <span class="node-subforums-label">{{ ui.subforums_label }}:</span>
           {% for sub in node.subforums %}
-          <a href="{{ sub.url }}" class="node-subforum-link">{{ sub.name }}</a>
+          <a href="{{ sub.href(base_path) }}" class="node-subforum-link">{{ sub.name }}</a>
           {% endfor %}
         </div>
         {% endif %}
@@ -88,7 +88,7 @@
       <div class="node-latest">
         {% match node.latest_thread_title %}
         {% when Some with (title) %}
-          {% match node.latest_thread_url %}
+          {% match node.latest_thread_href(base_path) %}
           {% when Some with (url) %}
           <a href="{{ url }}" class="node-latest-title">{{ title }}</a>
           {% when None %}
@@ -128,10 +128,10 @@
       </button>
       <div id="filter-menu" class="filter-popover" hidden>
         <div class="filter-popover-title">{{ ui.filter_forum }}</div>
-        <a href="/" class="filter-item">{{ ui.all_forums }}</a>
+        <a href="{{ base_path }}/" class="filter-item">{{ ui.all_forums }}</a>
         {% for cat in categories %}
         {% if cat.is_forum() %}
-        <a href="{{ cat.url() }}" class="filter-item">
+        <a href="{{ cat.href(base_path) }}" class="filter-item">
           <span>{{ cat.option_label() }}</span>
           <span class="filter-count">{{ cat.thread_count }}</span>
         </a>
@@ -144,7 +144,7 @@
   {% if threads.is_empty() %}
   <div class="empty-state">
     <p>{{ ui.empty_discussions }}</p>
-    <a href="/new" class="btn-mr-primary">{{ ui.post_thread }}</a>
+    <a href="{{ base_path }}/new" class="btn-mr-primary">{{ ui.post_thread }}</a>
   </div>
   {% else %}
   <div class="thread-list">
@@ -169,15 +169,15 @@
           {% when None %}
           {% endmatch %}
 
-          <a href="{{ t.url() }}" class="thread-title" data-preview-id="{{ t.id }}">{{ t.title }}</a>
+          <a href="{{ t.href(base_path) }}" class="thread-title" data-preview-id="{{ t.id }}">{{ t.title }}</a>
         </div>
 
         <div class="thread-meta">
-          <a href="/u/{{ t.author_name }}" class="meta-author">{{ t.author_name }}</a>
+          <a href="{{ base_path }}/u/{{ t.author_name }}" class="meta-author">{{ t.author_name }}</a>
           <span class="meta-dot">&middot;</span>
           <span>{{ t.created_ago }}</span>
           <span class="meta-dot">&middot;</span>
-          <a href="{{ t.category_url() }}" class="meta-cat">{{ t.category_name }}</a>
+          <a href="{{ t.category_href(base_path) }}" class="meta-cat">{{ t.category_name }}</a>
           <button type="button" class="meta-pill-btn" onclick="markRowRead(this)">{{ ui.mark_read }}</button>
           {% if t.is_locked %}
           <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
@@ -204,7 +204,7 @@
 
       <div class="thread-latest">
         <div class="latest-text">
-          <a href="{{ t.url() }}" class="latest-time">{{ t.last_post_ago }}</a>
+          <a href="{{ t.href(base_path) }}" class="latest-time">{{ t.last_post_ago }}</a>
           <span class="latest-user">{{ t.last_poster_name }}</span>
         </div>
         <div class="mini-avatar" style="background: {{ t.last_poster_color }};" aria-hidden="true">{{ t.last_poster_initials }}</div>

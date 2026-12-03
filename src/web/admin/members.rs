@@ -49,7 +49,7 @@ pub(crate) async fn admin_members_page(
         query.page,
         total_count,
         ADMIN_MEMBERS_PER_PAGE,
-        "/admin/members",
+        state.url("/admin/members"),
         extras.join("&"),
     );
     let (members, _) = match state.db.list_members_filtered(
@@ -70,6 +70,7 @@ pub(crate) async fn admin_members_page(
     let error_text = resolve_error_text(&ui, query.err.as_deref());
     render_html(AdminMembersTemplate {
         ui,
+        base_path: state.base_path.clone(),
         section: "members".into(),
         site_name,
         logo_url,
@@ -103,7 +104,7 @@ pub(crate) async fn toggle_moderator_action(
             } else {
                 "/admin/members?notice=member_updated".to_string()
             };
-            Redirect::to(&dest).into_response()
+            Redirect::to(&state.url(&dest)).into_response()
         }
         Ok(None) => StatusCode::FORBIDDEN.into_response(),
         Err(err) => db_error_response(&state, err, "set_user_moderator"),
@@ -117,10 +118,10 @@ pub(crate) async fn toggle_ban_action(
     Form(form): Form<MemberActionForm>,
 ) -> Response {
     let Some(token) = session_token(&headers) else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
-        return Redirect::to("/login").into_response();
+        return Redirect::to(&state.url("/login")).into_response();
     };
     if !ctx.actor().can_moderate() {
         return StatusCode::FORBIDDEN.into_response();
@@ -147,7 +148,7 @@ pub(crate) async fn toggle_ban_action(
             } else {
                 "/admin/members?notice=member_updated".to_string()
             };
-            Redirect::to(&dest).into_response()
+            Redirect::to(&state.url(&dest)).into_response()
         }
         Ok(None) => StatusCode::FORBIDDEN.into_response(),
         Err(err) => db_error_response(&state, err, "set_user_banned"),
@@ -165,7 +166,9 @@ pub(crate) async fn revoke_user_sessions_action(
         Err(resp) => return *resp,
     };
     match state.db.revoke_user_sessions(target_id, ctx.user_id) {
-        Ok(Some(_)) => Redirect::to("/admin/members?notice=sessions_revoked").into_response(),
+        Ok(Some(_)) => {
+            Redirect::to(&state.url("/admin/members?notice=sessions_revoked")).into_response()
+        }
         Ok(None) => StatusCode::FORBIDDEN.into_response(),
         Err(err) => db_error_response(&state, err, "revoke_user_sessions"),
     }
