@@ -35,8 +35,8 @@
   document.querySelectorAll("[data-pw-strength]").forEach(function (meter) {
     var form = meter.closest("form");
     if (!form) return;
-    var pwInput = form.querySelector('input[name="password"]');
-    var confirmInput = form.querySelector('input[name="password_confirm"]');
+    var pwInput = form.querySelector('input[name="password"], input[name="new_password"]');
+    var confirmInput = form.querySelector('input[name="password_confirm"], input[name="confirm_password"]');
     var labelEl = meter.querySelector("[data-pw-strength-label]");
     var matchEl = form.querySelector("[data-pw-match]");
     if (!pwInput) return;
@@ -71,6 +71,11 @@
     }
 
     pwInput.addEventListener("input", update);
-    if (confirmInput) confirmInput.addEventListener("input", update);
+    pwInput.addEventListener("change", update);
+    if (confirmInput) {
+      confirmInput.addEventListener("input", update);
+      confirmInput.addEventListener("change", update);
+    }
+    update();
   });
 })();
