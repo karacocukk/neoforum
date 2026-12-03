@@ -150,7 +150,11 @@
   <div class="thread-list">
     {% for t in threads %}
     <article class="thread-row{% if t.is_pinned %} is-pinned{% endif %}">
+      {% if t.author_avatar_url != "" %}
+      <img class="thread-avatar" src="{{ t.author_avatar_href(base_path) }}" alt="{{ t.author_name }}" loading="lazy" />
+      {% else %}
       <div class="thread-avatar" style="background: {{ t.author_color }};" aria-hidden="true">{{ t.author_initials }}</div>
+      {% endif %}
 
       <div class="thread-main">
         <div class="thread-title-line">
@@ -207,7 +211,11 @@
           <a href="{{ t.href(base_path) }}" class="latest-time">{{ t.last_post_ago }}</a>
           <span class="latest-user">{{ t.last_poster_name }}</span>
         </div>
+        {% if t.last_poster_avatar_url != "" %}
+        <img class="mini-avatar" src="{{ t.last_poster_avatar_href(base_path) }}" alt="{{ t.last_poster_name }}" loading="lazy" />
+        {% else %}
         <div class="mini-avatar" style="background: {{ t.last_poster_color }};" aria-hidden="true">{{ t.last_poster_initials }}</div>
+        {% endif %}
       </div>
     </article>
     {% endfor %}

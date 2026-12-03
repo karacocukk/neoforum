@@ -81,8 +81,8 @@ impl Db {
             SELECT
                 t.id, t.title, t.slug, t.prefix, t.prefix_color,
                 c.id, c.name, c.slug, c.icon, c.accent_color,
-                u.username, u.initials, u.avatar_color,
-                lp.username, lp.initials, lp.avatar_color,
+                u.username, u.initials, u.avatar_color, COALESCE(u.avatar_url, ''),
+                lp.username, lp.initials, lp.avatar_color, COALESCE(lp.avatar_url, ''),
                 t.reply_count, t.view_count, t.reaction_count,
                 t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
             FROM threads t
@@ -96,14 +96,14 @@ impl Db {
         let now = Utc::now();
 
         let rows = stmt.query_map(params![category_slug], |row| {
-            let created_raw: String = row.get(19)?;
-            let last_raw: String = row.get(20)?;
-            let reply_count: i64 = row.get(16)?;
-            let view_count: i64 = row.get(17)?;
-            let reaction_count: i64 = row.get(18)?;
-            let is_pinned = row.get::<_, i64>(21)? == 1;
-            let is_locked = row.get::<_, i64>(22)? == 1;
-            let is_wiki = row.get::<_, i64>(23)? == 1;
+            let created_raw: String = row.get(21)?;
+            let last_raw: String = row.get(22)?;
+            let reply_count: i64 = row.get(18)?;
+            let view_count: i64 = row.get(19)?;
+            let reaction_count: i64 = row.get(20)?;
+            let is_pinned = row.get::<_, i64>(23)? == 1;
+            let is_locked = row.get::<_, i64>(24)? == 1;
+            let is_wiki = row.get::<_, i64>(25)? == 1;
 
             let age_hours = parse_age_hours(&created_raw, now);
             let score =
@@ -124,9 +124,11 @@ impl Db {
                 author_name: row.get(10)?,
                 author_initials: row.get(11)?,
                 author_color: row.get(12)?,
-                last_poster_name: row.get(13)?,
-                last_poster_initials: row.get(14)?,
-                last_poster_color: row.get(15)?,
+                author_avatar_url: row.get(13)?,
+                last_poster_name: row.get(14)?,
+                last_poster_initials: row.get(15)?,
+                last_poster_color: row.get(16)?,
+                last_poster_avatar_url: row.get(17)?,
                 reply_count,
                 view_count,
                 reaction_count,
@@ -250,7 +252,7 @@ impl Db {
             "
             SELECT
                 p.id, p.thread_id, p.post_number, p.author_id,
-                u.username, u.initials, u.avatar_color, u.role_label, u.signature, u.created_at, u.post_count,
+                u.username, u.initials, u.avatar_color, COALESCE(u.avatar_url, ''), u.role_label, u.signature, u.created_at, u.post_count,
                 p.body_md, p.body_html, p.created_at, p.edited_at
             FROM posts p
             JOIN users u ON p.author_id = u.id
@@ -267,6 +269,7 @@ impl Db {
             username: String,
             initials: String,
             avatar_color: String,
+            avatar_url: String,
             role_label: String,
             signature: Option<String>,
             joined_at: String,
@@ -287,14 +290,15 @@ impl Db {
                     username: r.get(4)?,
                     initials: r.get(5)?,
                     avatar_color: r.get(6)?,
-                    role_label: r.get(7)?,
-                    signature: r.get(8)?,
-                    joined_at: r.get(9)?,
-                    post_count: r.get(10)?,
-                    body_md: r.get(11)?,
-                    body_html: r.get(12)?,
-                    created_at: r.get(13)?,
-                    edited_at: r.get(14)?,
+                    avatar_url: r.get(7)?,
+                    role_label: r.get(8)?,
+                    signature: r.get(9)?,
+                    joined_at: r.get(10)?,
+                    post_count: r.get(11)?,
+                    body_md: r.get(12)?,
+                    body_html: r.get(13)?,
+                    created_at: r.get(14)?,
+                    edited_at: r.get(15)?,
                 })
             })?
             .collect::<Result<Vec<_>>>()?;
@@ -308,6 +312,7 @@ impl Db {
             username: uname,
             initials: init,
             avatar_color: color,
+            avatar_url,
             role_label: role,
             signature: sig,
             joined_at: u_joined,
@@ -328,6 +333,7 @@ impl Db {
                 post_number: pnum,
                 author_id: uid,
                 author_name: uname,
+                author_avatar_url: avatar_url,
                 author_initials: init,
                 author_color: color,
                 author_role: role,
@@ -460,7 +466,8 @@ impl Db {
             params![thread_id, title, body_md],
         )?;
 
-        let (uname, init, color, role, sig, u_joined, uposts): (
+        let (uname, init, color, avatar_url, role, sig, u_joined, uposts): (
+            String,
             String,
             String,
             String,
@@ -469,9 +476,9 @@ impl Db {
             String,
             i64,
         ) = conn.query_row(
-            "SELECT username, initials, avatar_color, role_label, signature, created_at, post_count FROM users WHERE id = ?1",
+            "SELECT username, initials, avatar_color, COALESCE(avatar_url, ''), role_label, signature, created_at, post_count FROM users WHERE id = ?1",
             params![user_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
         )?;
 
         let reactions = load_post_reactions(&conn, post_id)?;
@@ -483,6 +490,7 @@ impl Db {
             author_name: uname,
             author_initials: init,
             author_color: color,
+            author_avatar_url: avatar_url,
             author_role: role,
             author_signature: sig,
             author_joined: format_joined_date(&u_joined, &language),

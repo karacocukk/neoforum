@@ -55,6 +55,7 @@ pub(crate) async fn new_thread_form(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -539,6 +540,7 @@ pub(crate) async fn edit_post_form(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })

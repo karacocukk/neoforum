@@ -40,6 +40,7 @@ pub(crate) async fn admin_login_page(
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(AdminAccessTemplate {
         account_name: ui.sign_in.clone(),
+        account_avatar_url: String::new(),
         ui,
         base_path: state.base_path.clone(),
         mode: "login".into(),
@@ -125,6 +126,7 @@ pub(crate) async fn register_page(State(state): State<AppState>, headers: Header
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(AdminAccessTemplate {
         account_name: ui.sign_in.clone(),
+        account_avatar_url: String::new(),
         ui,
         base_path: state.base_path.clone(),
         mode: "register".into(),
@@ -348,6 +350,7 @@ pub(crate) async fn forgot_password_page(
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(ForgotPasswordTemplate {
         account_name: ui.sign_in.clone(),
+        account_avatar_url: String::new(),
         ui,
         base_path: state.base_path.clone(),
         site_name,
@@ -461,6 +464,7 @@ pub(crate) async fn reset_password_page(
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(ResetPasswordTemplate {
         account_name: ui.sign_in.clone(),
+        account_avatar_url: String::new(),
         ui,
         base_path: state.base_path.clone(),
         site_name,
@@ -534,6 +538,7 @@ pub(crate) async fn verify_email_page(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         active_tab: "account".into(),
         verified,

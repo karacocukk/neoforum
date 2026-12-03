@@ -82,6 +82,7 @@ pub struct DoctorSummary {
 pub struct SessionContext {
     pub user_id: i64,
     pub username: String,
+    pub avatar_url: String,
     pub is_admin: bool,
     pub is_moderator: bool,
     pub is_banned: bool,

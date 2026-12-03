@@ -1,6 +1,10 @@
 <article id="post-{{ post.id }}" class="post-card">
   <aside class="post-author-col">
+    {% if post.author_avatar_url != "" %}
+    <img class="post-avatar" src="{{ post.author_avatar_href(base_path) }}" alt="{{ post.author_name }}" loading="lazy" />
+    {% else %}
     <div class="post-avatar" style="background: {{ post.author_color }};" aria-hidden="true">{{ post.author_initials }}</div>
+    {% endif %}
     <div class="post-author-info">
       <a href="{{ base_path }}/u/{{ post.author_name }}" class="post-author-name">{{ post.author_name }}</a>
       <div class="post-author-role">{{ post.author_role }}</div>

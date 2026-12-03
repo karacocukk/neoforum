@@ -114,9 +114,11 @@ pub struct ThreadSummary {
     pub author_name: String,
     pub author_initials: String,
     pub author_color: String,
+    pub author_avatar_url: String,
     pub last_poster_name: String,
     pub last_poster_initials: String,
     pub last_poster_color: String,
+    pub last_poster_avatar_url: String,
     pub reply_count: i64,
     pub view_count: i64,
     pub reaction_count: i64,
@@ -145,6 +147,22 @@ impl ThreadSummary {
 
     pub fn category_href(&self, base_path: &str) -> String {
         crate::prefix_url(base_path, &self.category_url())
+    }
+
+    pub fn author_avatar_href(&self, base_path: &str) -> String {
+        if self.author_avatar_url.starts_with('/') {
+            crate::prefix_url(base_path, &self.author_avatar_url)
+        } else {
+            self.author_avatar_url.clone()
+        }
+    }
+
+    pub fn last_poster_avatar_href(&self, base_path: &str) -> String {
+        if self.last_poster_avatar_url.starts_with('/') {
+            crate::prefix_url(base_path, &self.last_poster_avatar_url)
+        } else {
+            self.last_poster_avatar_url.clone()
+        }
     }
 }
 
@@ -203,6 +221,7 @@ pub struct PostView {
     pub author_name: String,
     pub author_initials: String,
     pub author_color: String,
+    pub author_avatar_url: String,
     pub author_role: String,
     pub author_signature: Option<String>,
     pub author_joined: String,
@@ -219,6 +238,16 @@ pub struct PostView {
     pub total_reactions: i64,
     pub reaction_summary: String,
     pub reactions: Vec<ReactionCount>,
+}
+
+impl PostView {
+    pub fn author_avatar_href(&self, base_path: &str) -> String {
+        if self.author_avatar_url.starts_with('/') {
+            crate::prefix_url(base_path, &self.author_avatar_url)
+        } else {
+            self.author_avatar_url.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

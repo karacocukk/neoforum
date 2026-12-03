@@ -63,6 +63,7 @@ impl AppState {
 pub(crate) struct SessionView {
     pub(crate) user_id: Option<i64>,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) is_admin: bool,
     pub(crate) is_moderator: bool,
     pub(crate) csrf_token: String,
@@ -102,16 +103,25 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
             .ok()
             .flatten()
     }) {
-        Some(ctx) => SessionView {
-            user_id: Some(ctx.user_id),
-            account_name: ctx.username,
-            is_admin: ctx.is_admin,
-            is_moderator: ctx.is_moderator,
-            csrf_token: ctx.csrf_token,
-        },
+        Some(ctx) => {
+            let account_avatar_url = if ctx.avatar_url.starts_with('/') {
+                state.url(&ctx.avatar_url)
+            } else {
+                ctx.avatar_url
+            };
+            SessionView {
+                user_id: Some(ctx.user_id),
+                account_name: ctx.username,
+                account_avatar_url,
+                is_admin: ctx.is_admin,
+                is_moderator: ctx.is_moderator,
+                csrf_token: ctx.csrf_token,
+            }
+        }
         None => SessionView {
             user_id: None,
             account_name: ui.sign_in.clone(),
+            account_avatar_url: String::new(),
             is_admin: false,
             is_moderator: false,
             csrf_token: String::new(),

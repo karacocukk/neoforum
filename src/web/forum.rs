@@ -65,6 +65,7 @@ pub(crate) async fn index_trending(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -113,6 +114,7 @@ pub(crate) async fn new_posts_page(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -161,6 +163,7 @@ pub(crate) async fn unanswered_page(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -208,6 +211,7 @@ pub(crate) async fn wikipost_page(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -232,6 +236,7 @@ pub(crate) async fn forum_list_page(State(state): State<AppState>, headers: Head
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -398,6 +403,7 @@ pub(crate) async fn category_page(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -557,6 +563,7 @@ pub(crate) async fn thread_page(
         can_moderate: actor.can_moderate(),
         can_reply,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -632,6 +639,7 @@ pub(crate) async fn user_profile_page(
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })
@@ -658,6 +666,7 @@ pub(crate) async fn bookmarks_page(State(state): State<AppState>, headers: Heade
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
     })

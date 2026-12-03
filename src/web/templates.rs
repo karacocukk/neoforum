@@ -29,6 +29,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }
@@ -53,6 +54,7 @@ pub(crate) struct ForumsTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }
@@ -75,6 +77,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) can_moderate: bool,
     pub(crate) can_reply: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }
@@ -91,6 +94,7 @@ pub(crate) struct NewThreadTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) selected_category_id: i64,
     pub(crate) render_us: u128,
@@ -106,6 +110,7 @@ pub(crate) struct AdminAccessTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) active_tab: String,
     pub(crate) notice_text: String,
@@ -124,6 +129,7 @@ pub(crate) struct ForgotPasswordTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) active_tab: String,
     pub(crate) mail_enabled: bool,
@@ -142,6 +148,7 @@ pub(crate) struct ResetPasswordTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) active_tab: String,
     pub(crate) token: String,
@@ -161,6 +168,7 @@ pub(crate) struct VerifyEmailTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) active_tab: String,
     pub(crate) verified: bool,
@@ -382,6 +390,7 @@ pub(crate) struct ProfileTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }
@@ -398,6 +407,7 @@ pub(crate) struct EditPostTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }
@@ -414,6 +424,7 @@ pub(crate) struct BookmarksTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }
@@ -432,6 +443,7 @@ pub(crate) struct AccountProfileTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }
@@ -451,6 +463,7 @@ pub(crate) struct AccountSecurityTemplate {
     pub(crate) logo_url: String,
     pub(crate) is_admin: bool,
     pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
 }

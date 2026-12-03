@@ -84,7 +84,11 @@
         <div class="header-account">
           {% if is_admin || account_name != ui.sign_in %}
           <a href="{{ base_path }}/u/{{ account_name }}" class="header-profile-link">
+            {% if account_avatar_url != "" %}
+            <img class="account-avatar" src="{{ account_avatar_url }}" alt="{{ account_name }}" />
+            {% else %}
             <span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>
+            {% endif %}
             <span class="account-name">{{ account_name }}</span>
           </a>
           {% else %}

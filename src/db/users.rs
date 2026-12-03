@@ -104,7 +104,7 @@ impl Db {
     pub fn session_context(&self, token: &str) -> Result<Option<SessionContext>> {
         let conn = self.conn.lock().unwrap();
         let result = conn.query_row(
-            "SELECT u.id, u.username, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0), s.csrf_token
+            "SELECT u.id, u.username, COALESCE(u.avatar_url, ''), u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0), s.csrf_token
              FROM user_sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token = ?1 AND s.expires_at > ?2 AND COALESCE(u.is_banned, 0) = 0",
             params![token, Utc::now().to_rfc3339()],
@@ -112,10 +112,11 @@ impl Db {
                 Ok(SessionContext {
                     user_id: r.get(0)?,
                     username: r.get(1)?,
-                    is_admin: r.get::<_, i64>(2)? == 1,
-                    is_moderator: r.get::<_, i64>(3)? == 1,
-                    is_banned: r.get::<_, i64>(4)? == 1,
-                    csrf_token: r.get(5)?,
+                    avatar_url: r.get(2)?,
+                    is_admin: r.get::<_, i64>(3)? == 1,
+                    is_moderator: r.get::<_, i64>(4)? == 1,
+                    is_banned: r.get::<_, i64>(5)? == 1,
+                    csrf_token: r.get(6)?,
                 })
             },
         );
@@ -254,8 +255,8 @@ impl Db {
             "SELECT
                 t.id, t.title, t.slug, t.prefix, t.prefix_color,
                 c.id, c.name, c.slug, c.icon, c.accent_color,
-                u.username, u.initials, u.avatar_color,
-                lp.username, lp.initials, lp.avatar_color,
+                u.username, u.initials, u.avatar_color, COALESCE(u.avatar_url, ''),
+                lp.username, lp.initials, lp.avatar_color, COALESCE(lp.avatar_url, ''),
                 t.reply_count, t.view_count, t.reaction_count,
                 t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
              FROM threads t
@@ -268,8 +269,8 @@ impl Db {
         )?;
         let threads: Vec<ThreadSummary> = t_stmt
             .query_map(params![id], |r| {
-                let created_raw: String = r.get(19)?;
-                let last_raw: String = r.get(20)?;
+                let created_raw: String = r.get(21)?;
+                let last_raw: String = r.get(22)?;
                 Ok(ThreadSummary {
                     id: r.get(0)?,
                     title: r.get(1)?,
@@ -284,17 +285,19 @@ impl Db {
                     author_name: r.get(10)?,
                     author_initials: r.get(11)?,
                     author_color: r.get(12)?,
-                    last_poster_name: r.get(13)?,
-                    last_poster_initials: r.get(14)?,
-                    last_poster_color: r.get(15)?,
-                    reply_count: r.get(16)?,
-                    view_count: r.get(17)?,
-                    reaction_count: r.get(18)?,
+                    author_avatar_url: r.get(13)?,
+                    last_poster_name: r.get(14)?,
+                    last_poster_initials: r.get(15)?,
+                    last_poster_color: r.get(16)?,
+                    last_poster_avatar_url: r.get(17)?,
+                    reply_count: r.get(18)?,
+                    view_count: r.get(19)?,
+                    reaction_count: r.get(20)?,
                     created_ago: format_relative_time(&created_raw, &language),
                     last_post_ago: format_relative_time(&last_raw, &language),
-                    is_pinned: r.get::<_, i64>(21)? == 1,
-                    is_locked: r.get::<_, i64>(22)? == 1,
-                    is_wiki: r.get::<_, i64>(23)? == 1,
+                    is_pinned: r.get::<_, i64>(23)? == 1,
+                    is_locked: r.get::<_, i64>(24)? == 1,
+                    is_wiki: r.get::<_, i64>(25)? == 1,
                     needs_reply_slot: false,
                     trending_rank: None,
                     trending_score: 0.0,
