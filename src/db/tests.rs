@@ -569,3 +569,43 @@ fn category_permissions_enforce_visibility_posting_replying_and_search() {
         Some((false, false))
     );
 }
+
+#[test]
+fn per_user_reactions_toggle_and_switch_cleanly() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
+        .unwrap();
+    let uid2 = db
+        .register_user("member2", "member2@example.com", "StrongPass1234")
+        .unwrap();
+    let cat_id = db.create_category("General", "General forum").unwrap();
+    let (tid, _) = db
+        .create_thread(cat_id, 1, "Reaction Test", None, "Hello world", false)
+        .unwrap();
+    let (_, posts) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
+    let pid = posts[0].id;
+
+    let count_of = |list: &[crate::models::ReactionCount], k: &str| -> i64 {
+        list.iter()
+            .find(|r| r.kind == k)
+            .map(|r| r.count)
+            .unwrap_or(0)
+    };
+
+    // First click adds 1 like
+    let r1 = db.react_to_post(pid, 1, "like").unwrap();
+    assert_eq!(count_of(&r1, "like"), 1);
+
+    // Switching to love moves the reaction without inflating total
+    let r2 = db.react_to_post(pid, 1, "love").unwrap();
+    assert_eq!(count_of(&r2, "like"), 0);
+    assert_eq!(count_of(&r2, "love"), 1);
+
+    // Second user reacting adds independently
+    let r3 = db.react_to_post(pid, uid2, "love").unwrap();
+    assert_eq!(count_of(&r3, "love"), 2);
+
+    // Clicking love again as user 1 toggles it off
+    let r4 = db.react_to_post(pid, 1, "love").unwrap();
+    assert_eq!(count_of(&r4, "love"), 1);
+}

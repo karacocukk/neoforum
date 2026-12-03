@@ -399,26 +399,82 @@ impl Db {
         }))
     }
 
-    pub fn react_to_post(&self, post_id: i64, kind: &str) -> Result<Vec<ReactionCount>> {
+    pub fn react_to_post(
+        &self,
+        post_id: i64,
+        user_id: i64,
+        kind: &str,
+    ) -> Result<Vec<ReactionCount>> {
         let allowed = match kind {
             "like" | "love" | "insight" => kind,
             _ => "like",
         };
         let conn = self.conn.lock().unwrap();
-        conn.execute(
-            "INSERT INTO post_reactions (post_id, kind, count) VALUES (?1, ?2, 1)
-             ON CONFLICT(post_id, kind) DO UPDATE SET count = count + 1",
-            params![post_id, allowed],
-        )?;
         let thread_id: i64 = conn.query_row(
             "SELECT thread_id FROM posts WHERE id = ?1",
             params![post_id],
             |r| r.get(0),
         )?;
-        conn.execute(
-            "UPDATE threads SET reaction_count = reaction_count + 1 WHERE id = ?1",
-            params![thread_id],
-        )?;
+        let existing: Option<String> = match conn.query_row(
+            "SELECT kind FROM post_user_reactions WHERE post_id = ?1 AND user_id = ?2",
+            params![post_id, user_id],
+            |r| r.get(0),
+        ) {
+            Ok(k) => Some(k),
+            Err(rusqlite::Error::QueryReturnedNoRows) => None,
+            Err(err) => return Err(err),
+        };
+        let now = Utc::now().to_rfc3339();
+        match existing.as_deref() {
+            None => {
+                conn.execute(
+                    "INSERT INTO post_user_reactions (post_id, user_id, kind, created_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![post_id, user_id, allowed, now],
+                )?;
+                conn.execute(
+                    "INSERT INTO post_reactions (post_id, kind, count) VALUES (?1, ?2, 1)
+                     ON CONFLICT(post_id, kind) DO UPDATE SET count = count + 1",
+                    params![post_id, allowed],
+                )?;
+                conn.execute(
+                    "UPDATE threads SET reaction_count = reaction_count + 1 WHERE id = ?1",
+                    params![thread_id],
+                )?;
+            }
+            Some(prev) if prev == allowed => {
+                conn.execute(
+                    "DELETE FROM post_user_reactions WHERE post_id = ?1 AND user_id = ?2",
+                    params![post_id, user_id],
+                )?;
+                conn.execute(
+                    "UPDATE post_reactions SET count = MAX(0, count - 1)
+                     WHERE post_id = ?1 AND kind = ?2",
+                    params![post_id, prev],
+                )?;
+                conn.execute(
+                    "UPDATE threads SET reaction_count = MAX(0, reaction_count - 1) WHERE id = ?1",
+                    params![thread_id],
+                )?;
+            }
+            Some(prev) => {
+                conn.execute(
+                    "UPDATE post_user_reactions SET kind = ?3, created_at = ?4
+                     WHERE post_id = ?1 AND user_id = ?2",
+                    params![post_id, user_id, allowed, now],
+                )?;
+                conn.execute(
+                    "UPDATE post_reactions SET count = MAX(0, count - 1)
+                     WHERE post_id = ?1 AND kind = ?2",
+                    params![post_id, prev],
+                )?;
+                conn.execute(
+                    "INSERT INTO post_reactions (post_id, kind, count) VALUES (?1, ?2, 1)
+                     ON CONFLICT(post_id, kind) DO UPDATE SET count = count + 1",
+                    params![post_id, allowed],
+                )?;
+            }
+        }
         load_post_reactions(&conn, post_id)
     }
 

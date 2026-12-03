@@ -314,7 +314,7 @@ pub(crate) async fn react_htmx(
     {
         return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
     }
-    match state.db.react_to_post(post_id, &form.kind) {
+    match state.db.react_to_post(post_id, ctx.user_id, &form.kind) {
         Ok(reactions) => {
             let total_reactions: i64 = reactions.iter().map(|r| r.count).sum();
             let reaction_summary =

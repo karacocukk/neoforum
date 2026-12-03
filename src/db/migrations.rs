@@ -269,6 +269,20 @@ impl Db {
             "UPDATE users SET is_admin = 1, password_hash = (SELECT password_hash FROM forum_admins WHERE user_id = users.id) WHERE id IN (SELECT user_id FROM forum_admins WHERE user_id IS NOT NULL)",
             [],
         );
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS post_user_reactions (
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (post_id, user_id)
+            )",
+            [],
+        )?;
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_post_user_reactions_post ON post_user_reactions(post_id)",
+            [],
+        )?;
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_single_forum_admin ON users(is_admin) WHERE is_admin = 1", [])?;
         apply_versioned_migrations(&conn)?;
         Ok(())
@@ -290,6 +304,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (4, "hierarchical_node_tree"),
         (5, "user_profile_avatar_and_account_settings"),
         (6, "mail_system_tokens_and_node_permissions"),
+        (7, "per_user_post_reactions"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
