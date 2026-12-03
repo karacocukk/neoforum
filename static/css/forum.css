@@ -1185,6 +1185,14 @@ html[data-theme="dark"] .thread-header h1 {
   margin-bottom: 0;
 }
 
+.prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  margin: 10px 0;
+}
+
 .prose h2,
 .prose h3 {
   margin: 18px 0 8px;
