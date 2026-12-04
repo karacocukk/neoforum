@@ -1757,6 +1757,23 @@ html[data-theme="dark"] .quick-reply-head {
   border-color: var(--steel);
 }
 
+@supports (appearance: base-select) {
+  .thread-form .thread-form-select-wrap select {
+    appearance: base-select;
+  }
+
+  .thread-form .thread-form-select-wrap select::picker(select) {
+    appearance: base-select;
+    top: calc(anchor(bottom) + 6px);
+    left: calc(anchor(left) + 8px);
+    margin: 0;
+  }
+
+  .thread-form .thread-form-select-wrap select::picker-icon {
+    display: none;
+  }
+}
+
 .reply-format-toolbar {
   position: relative;
   display: flex;
