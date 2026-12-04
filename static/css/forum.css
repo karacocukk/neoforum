@@ -1578,6 +1578,8 @@ html[data-theme="dark"] .thread-header h1 {
   color: var(--link);
   text-decoration: none;
 }
+.mr-post-btn.is-reported { border-color: color-mix(in srgb, #16834a 45%, var(--border-btn)); background: color-mix(in srgb, #16834a 8%, var(--bg-surface)); color: #16834a; }
+.mr-post-btn.is-reported:hover { border-color: #16834a; background: color-mix(in srgb, #16834a 13%, var(--bg-surface)); color: #126b3d; }
 
 .mr-post-btn:disabled {
   opacity: 0.65;

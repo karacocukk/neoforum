@@ -239,6 +239,7 @@ pub struct PostView {
     pub edited_ago: Option<String>,
     pub is_recent: bool,
     pub is_bookmarked: bool,
+    pub is_reported: bool,
     pub can_edit: bool,
     pub total_reactions: i64,
     pub reaction_summary: String,

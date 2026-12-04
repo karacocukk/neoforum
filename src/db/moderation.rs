@@ -1,6 +1,7 @@
 use super::{db_language, record_audit_log, Db};
 use chrono::{Duration, Utc};
-use rusqlite::{params, Result};
+use rusqlite::{params, OptionalExtension, Result};
+use std::collections::HashSet;
 
 use crate::i18n::{format_joined_date, format_relative_time};
 use crate::markdown::plain_snippet;
@@ -355,6 +356,52 @@ impl Db {
             )?;
         }
         Ok(true)
+    }
+
+    pub fn toggle_post_report(&self, post_id: i64, reporter_id: i64) -> Result<Option<bool>> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts WHERE id = ?1",
+            params![post_id],
+            |r| r.get(0),
+        )?;
+        if exists == 0 {
+            return Ok(None);
+        }
+        let open_report: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM post_reports WHERE post_id = ?1 AND reporter_id = ?2 AND status = 'open' ORDER BY id DESC LIMIT 1",
+                params![post_id, reporter_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(report_id) = open_report {
+            conn.execute(
+                "UPDATE post_reports SET status = 'withdrawn' WHERE id = ?1",
+                params![report_id],
+            )?;
+            Ok(Some(false))
+        } else {
+            conn.execute(
+                "INSERT INTO post_reports (post_id, reporter_id, reason, status, created_at)
+                 VALUES (?1, ?2, '', 'open', ?3)",
+                params![post_id, reporter_id, Utc::now().to_rfc3339()],
+            )?;
+            Ok(Some(true))
+        }
+    }
+
+    pub fn list_user_reported_post_ids(&self, reporter_id: i64, thread_id: i64) -> Result<HashSet<i64>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT r.post_id FROM post_reports r
+             JOIN posts p ON p.id = r.post_id
+             WHERE r.reporter_id = ?1 AND p.thread_id = ?2 AND r.status = 'open'",
+        )?;
+        let ids = stmt
+            .query_map(params![reporter_id, thread_id], |r| r.get(0))?
+            .collect::<Result<HashSet<i64>>>()?;
+        Ok(ids)
     }
 
     pub fn list_open_reports(&self, limit: usize) -> Result<Vec<ReportItem>> {

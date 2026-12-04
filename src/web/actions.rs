@@ -1028,11 +1028,14 @@ pub(crate) async fn report_post_htmx(
     {
         return StatusCode::NOT_FOUND.into_response();
     }
-    match state.db.create_post_report(post_id, user_id, "") {
-        Ok(true) => render_html(ReportBtnPartial {
+    match state.db.toggle_post_report(post_id, user_id) {
+        Ok(Some(is_reported)) => render_html(ReportBtnPartial {
             ui: ui_text(&state),
+            base_path: state.base_path.clone(),
+            post_id,
+            is_reported,
         }),
-        Ok(false) => StatusCode::NOT_FOUND.into_response(),
-        Err(err) => db_error_response(&state, err, "create_post_report"),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "toggle_post_report"),
     }
 }

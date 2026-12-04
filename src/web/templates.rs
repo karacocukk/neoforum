@@ -388,6 +388,9 @@ pub(crate) struct BookmarkBtnPartial {
 #[template(path = "partials/report_btn.html")]
 pub(crate) struct ReportBtnPartial {
     pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) post_id: i64,
+    pub(crate) is_reported: bool,
 }
 
 #[derive(Template)]

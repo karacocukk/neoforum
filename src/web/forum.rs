@@ -702,8 +702,14 @@ pub(crate) async fn thread_page(
         .user_id
         .and_then(|uid| state.db.list_user_bookmarked_post_ids(uid, id).ok())
         .unwrap_or_default();
+    let reported = chrome
+        .session
+        .user_id
+        .and_then(|uid| state.db.list_user_reported_post_ids(uid, id).ok())
+        .unwrap_or_default();
     for post in &mut posts {
         post.is_bookmarked = bookmarked.contains(&post.id);
+        post.is_reported = reported.contains(&post.id);
         post.can_edit = actor.can_edit_post(post.author_id, thread.is_locked);
     }
     let public_base = resolve_public_base_url(

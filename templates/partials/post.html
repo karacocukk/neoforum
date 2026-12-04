@@ -96,13 +96,13 @@
 
     <footer class="post-footer">
       <div class="post-footer-left">
-        <button type="button" class="mr-post-btn" hx-post="{{ base_path }}/posts/{{ post.id }}/report" hx-swap="outerHTML">
+        <button type="button" class="mr-post-btn{% if post.is_reported %} is-reported{% endif %}" aria-pressed="{{ post.is_reported }}" hx-post="{{ base_path }}/posts/{{ post.id }}/report" hx-swap="outerHTML">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <line x1="12" y1="8" x2="12" y2="12"></line>
             <line x1="12" y1="16" x2="12.01" y2="16"></line>
           </svg>
-          <span>{{ ui.report }}</span>
+          <span>{% if post.is_reported %}{{ ui.reported_status }}{% else %}{{ ui.report }}{% endif %}</span>
         </button>
         {% if post.can_edit %}
         <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="mr-post-btn">{{ ui.edit_post_btn }}</a>
