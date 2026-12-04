@@ -107,7 +107,7 @@
         {% if post.can_edit %}
         <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="mr-post-btn">{{ ui.edit_post_btn }}</a>
         {% endif %}
-        {% if !post.is_op && (can_moderate || account_name == post.author_name) %}
+        {% if !post.is_first_post && (can_moderate || account_name == post.author_name) %}
         <form method="post" action="{{ base_path }}/posts/{{ post.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_post }}')">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="mr-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>

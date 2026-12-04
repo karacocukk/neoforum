@@ -230,6 +230,7 @@ pub struct PostView {
     pub author_joined: String,
     pub author_posts: i64,
     pub is_op: bool,
+    pub is_first_post: bool,
     pub body_html: String,
     pub quote_text: String,
     pub created_ago: String,
