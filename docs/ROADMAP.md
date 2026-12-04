@@ -88,6 +88,11 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [ ] Add more forum-wide locales.
 - [x] Display timestamps in each reader's local timezone.
 - [x] Clear list views for latest, new, unanswered, popular, and followed content.
+- [ ] Generate dynamic per-thread meta descriptions from the opening post (HTML-stripped, ~155 characters) and streamline thread page titles to `Thread Title | Site Name`.
+- [ ] Add Open Graph (`og:*`) and Twitter/X Card meta tags on thread and forum pages for rich social sharing previews.
+- [ ] Expand thread JSON-LD structured data with `text`, `dateModified`, and `comment` entries on `DiscussionForumPosting`, plus `BreadcrumbList` schema.
+- [ ] Apply `rel="ugc"` only to external links (omitting it on same-origin internal links) and add `rel="nofollow"` to sort/filter query URLs (such as `?view=reaction_score`).
+- [ ] Emit explicit `width`, `height`, and `loading="lazy"` attributes on rendered post images to prevent layout shift (CLS).
 
 ## Phase 2 — Production readiness and migration
 
@@ -111,6 +116,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [ ] Produce an import summary and actionable error report.
 - [ ] Make imports safe to rerun or resume without creating duplicates.
 - [ ] Preserve old links where practical and generate redirects for legacy URLs.
+- [ ] Rewrite internal legacy links inside imported post bodies (e.g., `/d/{id}` to canonical `/threads/{slug}.{id}/`) to avoid internal redirect chains.
 - [ ] Compare counts and spot-check content, authorship, timestamps, links, and media after import.
 - [ ] Test on a staging copy before touching the live forum.
 - [ ] Document final sync, maintenance window, DNS/cutover, and rollback steps.
