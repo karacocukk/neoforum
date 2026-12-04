@@ -690,7 +690,6 @@
   "email_unverified_badge": "Unverified",
   "email_unverified_callout": "Your email address is not verified yet.",
   "email_resend_verify_btn": "Resend verification email",
-  "email_verification_banner_link": "Verify email address",
   "account_notice_verification_sent": "Verification email sent. Please check your inbox.",
   "account_notice_email_verified": "Your email address has been verified.",
   "account_notice_registration_created": "Your account has been created. You can now browse and participate in the community.",

@@ -690,7 +690,6 @@
   "email_unverified_badge": "Doğrulanmadı",
   "email_unverified_callout": "E-posta adresiniz henüz doğrulanmamış.",
   "email_resend_verify_btn": "Doğrulama e-postasını tekrar gönder",
-  "email_verification_banner_link": "E-posta adresini doğrula",
   "account_notice_verification_sent": "Doğrulama e-postası gönderildi. Lütfen gelen kutunuzu kontrol edin.",
   "account_notice_email_verified": "E-posta adresiniz doğrulandı.",
   "account_notice_registration_created": "Hesabınız oluşturuldu. Topluluğu gezebilir ve katılabilirsiniz.",

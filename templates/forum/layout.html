@@ -153,8 +153,7 @@
   <main class="container main-shell">
     {% if ui.show_email_verification_banner %}
     <div class="site-announcement is-warning email-verification-banner" role="status">
-      <span>{{ ui.error_email_verification_required }}</span>
-      <a href="{{ base_path }}/account/security">{{ ui.email_verification_banner_link }}</a>
+      <a href="{{ base_path }}/account/security">{{ ui.error_email_verification_required }}</a>
     </div>
     {% endif %}
     {% if stats.announcement_text != "" %}

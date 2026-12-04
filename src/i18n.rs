@@ -682,7 +682,6 @@ pub struct UiText {
     pub email_unverified_badge: String,
     pub email_unverified_callout: String,
     pub email_resend_verify_btn: String,
-    pub email_verification_banner_link: String,
     #[serde(skip)]
     pub show_email_verification_banner: bool,
     pub account_notice_verification_sent: String,
