@@ -1,6 +1,16 @@
 {% extends "forum/layout.html" %}
 {% block title %}{{ ui.notifications_title }} | {{ site_name }}{% endblock %}
 {% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <a href="{{ base_path }}/members">{{ ui.nav_members }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <a href="{{ base_path }}/u/{{ account_name }}">{{ account_name }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ ui.notifications_title }}</span>
+</nav>
+
 <section class="nf-board account-panel">
   <div class="account-panel-head">
     <h1>{{ ui.notifications_title }}</h1>
