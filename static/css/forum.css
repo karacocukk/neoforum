@@ -1013,6 +1013,109 @@ html[data-theme="dark"] .thread-header h1 {
   font-weight: 600;
 }
 
+.thread-menu {
+  position: relative;
+}
+
+.thread-menu > summary {
+  list-style: none;
+}
+
+.thread-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.thread-menu > summary::after {
+  content: "⌄";
+  margin-left: 2px;
+  color: var(--text-secondary);
+}
+
+.toolbar-btn-current {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.thread-menu-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 100;
+  min-width: 190px;
+  padding: 5px;
+  border: 1px solid var(--border-btn);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px rgb(16 24 40 / 16%);
+}
+
+.moderation-menu-panel {
+  right: 0;
+  left: auto;
+  width: min(290px, calc(100vw - 32px));
+  box-sizing: border-box;
+}
+
+.thread-menu-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 3px;
+}
+
+.thread-menu-form + .thread-menu-form {
+  border-top: 1px solid var(--border-btn);
+}
+
+.thread-menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.thread-menu-item:hover,
+.thread-menu-item[aria-current="page"] {
+  background: var(--bg-zebra);
+  color: var(--link);
+  text-decoration: none;
+}
+
+.thread-menu-form label {
+  padding: 4px 5px 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.thread-menu-form select {
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-btn);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.thread-menu-danger {
+  margin-top: 3px;
+}
+
+.thread-menu-danger .thread-menu-item {
+  color: #b42318;
+}
+
 .posts-stream {
   display: flex;
   flex-direction: column;
@@ -1843,18 +1946,6 @@ html[data-theme="dark"] .quick-reply-head {
 .mod-inline-form {
   display: inline-flex;
   margin: 0;
-}
-
-.move-thread-form {
-  align-items: center;
-  gap: 6px;
-}
-
-.move-thread-form input {
-  box-sizing: border-box;
-  width: 120px;
-  height: 30px;
-  font: inherit;
 }
 
 .toolbar-btn-danger {

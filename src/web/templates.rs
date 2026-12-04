@@ -71,6 +71,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) posts: Vec<PostView>,
     pub(crate) pagination: Pagination,
     pub(crate) sort_by_reactions: bool,
+    pub(crate) move_forums: Vec<MoveForumOption>,
     pub(crate) is_following: bool,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
@@ -82,6 +83,11 @@ pub(crate) struct ThreadTemplate {
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
+}
+
+pub(crate) struct MoveForumOption {
+    pub(crate) id: i64,
+    pub(crate) label: String,
 }
 
 #[derive(Template)]

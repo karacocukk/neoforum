@@ -639,6 +639,34 @@ pub(crate) async fn thread_page(
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
+    let move_forums = if actor.can_moderate() {
+        let categories = match state.db.list_categories_for(actor) {
+            Ok(categories) => categories,
+            Err(err) => return db_error_response(&state, err, "list_move_forums"),
+        };
+        categories
+            .iter()
+            .filter(|category| category.is_forum() && category.id != thread.category_id)
+            .map(|forum| {
+                let mut path = vec![forum.name.clone()];
+                let mut parent_id = forum.parent_id;
+                while let Some(id) = parent_id {
+                    let Some(parent) = categories.iter().find(|category| category.id == id) else {
+                        break;
+                    };
+                    path.push(parent.name.clone());
+                    parent_id = parent.parent_id;
+                }
+                path.reverse();
+                MoveForumOption {
+                    id: forum.id,
+                    label: path.join(" / "),
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     if let Some(user_id) = chrome.session.user_id {
         if let Err(err) = state.db.mark_thread_read(user_id, id) {
             return db_error_response(&state, err, "mark_thread_read_on_view");
@@ -701,6 +729,7 @@ pub(crate) async fn thread_page(
         posts,
         pagination,
         sort_by_reactions,
+        move_forums,
         is_following,
         stats,
         site_name: chrome.site_name,

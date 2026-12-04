@@ -45,27 +45,16 @@
 
 <div class="thread-toolbar">
   <div class="toolbar-left">
-    {% if sort_by_reactions %}
-    <a href="{{ thread.href(base_path) }}" class="toolbar-btn is-active">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="12" y1="5" x2="12" y2="19"></line>
-        <polyline points="19 12 12 19 5 12"></polyline>
-      </svg>
-      <span>{{ ui.thread_sorted_by_reaction }} · {{ ui.sort_date }}</span>
-    </a>
-    {% else %}
-    <a href="{{ thread.href(base_path) }}?view=reaction_score" class="toolbar-btn">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="8" y1="6" x2="21" y2="6"></line>
-        <line x1="8" y1="12" x2="21" y2="12"></line>
-        <line x1="8" y1="18" x2="21" y2="18"></line>
-        <line x1="3" y1="6" x2="3.01" y2="6"></line>
-        <line x1="3" y1="12" x2="3.01" y2="12"></line>
-        <line x1="3" y1="18" x2="3.01" y2="18"></line>
-      </svg>
-      <span>{{ ui.sort_reactions }}</span>
-    </a>
-    {% endif %}
+    <details class="thread-menu sort-menu">
+      <summary class="toolbar-btn">
+        {{ ui.sort_menu }}
+        <span class="toolbar-btn-current">{% if sort_by_reactions %}{{ ui.sort_reactions }}{% else %}{{ ui.sort_date }}{% endif %}</span>
+      </summary>
+      <div class="thread-menu-panel">
+        <a href="{{ thread.href(base_path) }}" class="thread-menu-item" {% if !sort_by_reactions %}aria-current="page"{% endif %}>{{ ui.sort_date }}</a>
+        <a href="{{ thread.href(base_path) }}?view=reaction_score" class="thread-menu-item" {% if sort_by_reactions %}aria-current="page"{% endif %}>{{ ui.sort_reactions }}</a>
+      </div>
+    </details>
   </div>
 
   <div class="toolbar-right">
@@ -75,31 +64,38 @@
       <button type="submit" class="toolbar-btn">{% if is_following %}{{ ui.unfollow_thread }}{% else %}{{ ui.follow_thread }}{% endif %}</button>
     </form>
     {% endif %}
-    {% if can_moderate %}
-    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="mod-inline-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <button type="submit" class="toolbar-btn">{% if thread.is_pinned %}{{ ui.mod_unpin }}{% else %}{{ ui.mod_pin }}{% endif %}</button>
-    </form>
-    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/lock" class="mod-inline-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <button type="submit" class="toolbar-btn">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
-    </form>
-    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="mod-inline-form move-thread-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <label class="sr-only" for="move-thread-category">{{ ui.move_thread_category }}</label>
-      <input id="move-thread-category" name="category_id" type="number" min="1" required placeholder="{{ ui.move_forum_id }}" />
-      <button type="submit" class="toolbar-btn">{{ ui.move_thread }}</button>
-    </form>
-    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <button type="submit" class="toolbar-btn toolbar-btn-danger">{{ ui.mod_delete_thread }}</button>
-    </form>
-    {% endif %}
     {% if thread.last_post_id > 0 %}
     <a href="{{ base_path }}/posts/{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
     {% endif %}
-    {% if !thread.is_locked && can_reply %}
-    <a href="#quick-reply" class="toolbar-btn">{{ ui.reply }}</a>
+    {% if can_moderate %}
+    <details class="thread-menu moderation-menu">
+      <summary class="toolbar-btn">{{ ui.moderation_menu }}</summary>
+      <div class="thread-menu-panel moderation-menu-panel">
+        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="thread-menu-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="thread-menu-item">{% if thread.is_pinned %}{{ ui.mod_unpin }}{% else %}{{ ui.mod_pin }}{% endif %}</button>
+        </form>
+        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/lock" class="thread-menu-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="thread-menu-item">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
+        </form>
+        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="thread-menu-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <label for="move-thread-category">{{ ui.move_thread_category }}</label>
+          <select id="move-thread-category" name="category_id" required>
+            <option value="" selected disabled>{{ ui.choose_destination_forum }}</option>
+            {% for forum in move_forums %}
+            <option value="{{ forum.id }}">{{ forum.label }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="thread-menu-item">{{ ui.move_thread }}</button>
+        </form>
+        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="thread-menu-form thread-menu-danger" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="thread-menu-item">{{ ui.mod_delete_thread }}</button>
+        </form>
+      </div>
+    </details>
     {% endif %}
   </div>
 </div>
