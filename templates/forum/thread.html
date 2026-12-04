@@ -146,10 +146,12 @@
   <div class="quick-reply-head">{{ ui.write_reply }}</div>
   <form
     class="quick-reply-form"
+    data-thread-id="{{ thread.id }}"
+    data-quote-owner="{{ account_name }}"
     hx-post="{{ base_path }}/threads/{{ thread.id }}/reply"
     hx-target="#posts-list"
     hx-swap="beforeend"
-    hx-on::after-request="if(event.detail.successful){ document.getElementById('reply-body').value=''; }"
+    hx-on::after-request="if(event.detail.successful){ document.getElementById('reply-body').value=''; window.clearSelectedPostQuotes(); }"
   >
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="reply-author-row">
@@ -205,6 +207,13 @@
         </div>
         <div id="reply-emoji-grid" class="reply-emoji-grid" role="list"></div>
         <p id="reply-emoji-empty" class="reply-emoji-empty" hidden>{{ ui.emoji_no_results }}</p>
+      </div>
+    </div>
+    <div id="quote-queue-controls" class="quote-queue-controls" hidden>
+      <span id="quote-queue-status" data-count-label="{{ ui.selected_quotes }}"></span>
+      <div>
+        <button type="button" class="quote-queue-insert" onclick="insertSelectedQuotes()">{{ ui.insert_quotes }}</button>
+        <button type="button" class="quote-queue-clear" onclick="clearSelectedPostQuotes()">{{ ui.clear_quotes }}</button>
       </div>
     </div>
     <textarea

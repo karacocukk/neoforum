@@ -1900,6 +1900,34 @@ html[data-theme="dark"] .quick-reply-head {
 
 .reply-preview-toggle { margin-left: auto; }
 .quick-reply-form textarea { border-radius: 0 0 7px 7px; }
+.quote-queue-controls[hidden] { display: none; }
+.quote-queue-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-top: 0;
+  background: var(--bg-zebra);
+  color: var(--text-secondary);
+  font-size: .82rem;
+}
+.quote-queue-controls > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.quote-queue-controls button {
+  min-height: 30px;
+  padding: 3px 9px;
+  border: 1px solid var(--border-btn);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--link);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.quote-queue-controls .quote-queue-insert { border-color: var(--steel); background: var(--steel); color: #fff; }
+.quote-queue-controls button:hover { filter: brightness(.97); }
 
 .reply-attachment-dropzone {
   display: flex;
