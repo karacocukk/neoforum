@@ -8,48 +8,10 @@ use rusqlite::{params, Result};
 
 use crate::i18n::{format_joined_date, format_relative_time};
 use crate::markdown::plain_snippet;
-use crate::models::{ProfilePostSummary, PublicMember, ThreadSummary, UserProfile};
+use crate::models::{ProfilePostSummary, ThreadSummary, UserProfile};
 use crate::permissions::Actor;
 
 impl Db {
-    pub fn public_member_count(&self) -> Result<usize> {
-        let conn = self.conn.lock().unwrap();
-        let count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM users WHERE COALESCE(is_banned, 0) = 0 AND password_hash IS NOT NULL",
-            [],
-            |row| row.get(0),
-        )?;
-        Ok(count.max(0) as usize)
-    }
-
-    pub fn list_public_members(&self, offset: usize, limit: usize) -> Result<Vec<PublicMember>> {
-        let conn = self.conn.lock().unwrap();
-        let language = db_language(&conn);
-        let mut stmt = conn.prepare(
-            "SELECT u.username, u.initials, u.avatar_color, COALESCE(u.avatar_url, ''),
-                    u.role_label, u.created_at, u.post_count,
-                    (SELECT COUNT(*) FROM threads t WHERE t.author_id = u.id)
-             FROM users u
-             WHERE COALESCE(u.is_banned, 0) = 0 AND u.password_hash IS NOT NULL
-             ORDER BY u.created_at DESC, u.id DESC
-             LIMIT ?1 OFFSET ?2",
-        )?;
-        let rows = stmt.query_map(params![limit as i64, offset as i64], |row| {
-            let joined_raw: String = row.get(5)?;
-            Ok(PublicMember {
-                username: row.get(0)?,
-                initials: row.get(1)?,
-                avatar_color: row.get(2)?,
-                avatar_url: row.get(3)?,
-                role_label: row.get(4)?,
-                joined_display: format_joined_date(&joined_raw, &language),
-                post_count: row.get(6)?,
-                thread_count: row.get(7)?,
-            })
-        })?;
-        rows.collect()
-    }
-
     pub fn update_username(&self, user_id: i64, username: &str) -> Result<bool> {
         let name = username.trim();
         if !(3..=24).contains(&name.chars().count())

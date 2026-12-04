@@ -33,15 +33,3 @@ pub struct ProfilePostSummary {
     pub snippet: String,
     pub created_ago: String,
 }
-
-#[derive(Debug, Clone, Serialize)]
-pub struct PublicMember {
-    pub username: String,
-    pub initials: String,
-    pub avatar_color: String,
-    pub avatar_url: String,
-    pub role_label: String,
-    pub joined_display: String,
-    pub thread_count: i64,
-    pub post_count: i64,
-}

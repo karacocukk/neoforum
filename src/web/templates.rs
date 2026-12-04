@@ -4,8 +4,8 @@ use crate::{
     models::{
         AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, BookmarkItem, Category,
         EditablePost, ForumExtendedSettings, ForumGroup, ForumStats, Pagination, PostView,
-        ProfilePostSummary, PublicMember, ReactionCount, ReportItem, SearchHit, ThreadDetail,
-        ThreadPreview, ThreadSummary, UserProfile,
+        ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
+        ThreadSummary, UserProfile,
     },
 };
 use askama::Template;
@@ -422,24 +422,6 @@ pub(crate) struct ProfileTemplate {
     pub(crate) recent_posts: Vec<ProfilePostSummary>,
     pub(crate) is_own_profile: bool,
     pub(crate) can_ban_profile: bool,
-    pub(crate) stats: ForumStats,
-    pub(crate) site_name: String,
-    pub(crate) logo_url: String,
-    pub(crate) is_admin: bool,
-    pub(crate) account_name: String,
-    pub(crate) account_avatar_url: String,
-    pub(crate) csrf_token: String,
-    pub(crate) render_us: u128,
-}
-
-#[derive(Template)]
-#[template(path = "forum/members.html")]
-pub(crate) struct MembersTemplate {
-    pub(crate) ui: UiText,
-    pub(crate) base_path: String,
-    pub(crate) active_tab: String,
-    pub(crate) members: Vec<PublicMember>,
-    pub(crate) pagination: Pagination,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
