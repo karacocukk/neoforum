@@ -189,6 +189,13 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         .expect("session cookie");
     let sess_cookie = format!("neoforum_session={session}");
 
+    let legacy_guides = send_http(addr, "GET", "/wikipost?page=2", None, &[], None).await;
+    assert_eq!(legacy_guides.status, 301);
+    assert_eq!(legacy_guides.header("location"), Some("/guides?page=2"));
+    let guides = send_http(addr, "GET", "/guides", Some(&sess_cookie), &[], None).await;
+    assert_eq!(guides.status, 200);
+    assert!(guides.body.contains("Guides"));
+
     // 6. GET /admin -> extract session CSRF token -> create category
     let admin_page = send_http(addr, "GET", "/admin", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_page.status, 200);
@@ -474,6 +481,16 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
         .map(|(_, v)| v.as_str())
         .unwrap();
     assert!(set_cookie_hdr.contains("Path=/social"));
+
+    let legacy_guides = send_http(addr, "GET", "/social/wikipost?page=3", None, &[], None).await;
+    assert_eq!(legacy_guides.status, 301);
+    assert_eq!(
+        legacy_guides.header("location"),
+        Some("/social/guides?page=3")
+    );
+    let guides = send_http(addr, "GET", "/social/guides", Some(&sess_cookie), &[], None).await;
+    assert_eq!(guides.status, 200);
+    assert!(guides.body.contains("Guides"));
 
     // Create board & thread under /social (both /social and /social/ respond 200)
     let home_no_slash = send_http(addr, "GET", "/social", None, &[], None).await;

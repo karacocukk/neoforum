@@ -213,7 +213,7 @@ impl Db {
         Ok(threads)
     }
 
-    pub fn list_wikiposts_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+    pub fn list_guides_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
         let visible = self.visible_category_ids_for(actor)?;
         Ok(self
             .fetch_all_thread_summaries(None)?

@@ -63,10 +63,10 @@ fn enhance_attribution_quotes(html: &str) -> String {
                         .unwrap_or(body_rest)
                         .trim_start();
                     out.push_str(
-                        "<blockquote class=\"mr-quote\"><div class=\"mr-quote-head\"><span>",
+                        "<blockquote class=\"nf-quote\"><div class=\"nf-quote-head\"><span>",
                     );
                     out.push_str(heading);
-                    out.push_str("</span><span class=\"mr-quote-up\" aria-hidden=\"true\">&#8593;</span></div><div class=\"mr-quote-body\"><p>");
+                    out.push_str("</span><span class=\"nf-quote-up\" aria-hidden=\"true\">&#8593;</span></div><div class=\"nf-quote-body\"><p>");
                     out.push_str(body_rest);
                     out.push_str("</div></blockquote>");
                     rest = &after_open[bq_end + "</blockquote>".len()..];
@@ -75,7 +75,7 @@ fn enhance_attribution_quotes(html: &str) -> String {
             }
         }
 
-        out.push_str("<blockquote class=\"mr-quote\"><div class=\"mr-quote-body\">");
+        out.push_str("<blockquote class=\"nf-quote\"><div class=\"nf-quote-body\">");
         out.push_str(inner);
         out.push_str("</div></blockquote>");
         rest = &after_open[bq_end + "</blockquote>".len()..];

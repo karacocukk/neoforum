@@ -1,8 +1,5 @@
 /* ==========================================================================
-   NeoForum Editorial Stylesheet
-   3-tier header, pure white page canvas, steel-blue accents (#5273a3),
-   ice-blue author panels (#edf3fa), alternating zebra rows (#f4f8fc),
-   authentic quote headers, and understated reaction summaries.
+   Shared colors, typography, surfaces, borders, and interaction states.
    ========================================================================== */
 
 :root {
@@ -36,9 +33,9 @@
   --link-hover: #142942;
 
   --new-bg: #71a437;
-  --wiki-bg: #f7ffed;
-  --wiki-border: #bddcc8;
-  --wiki-text: #193a1b;
+  --guide-bg: #f7ffed;
+  --guide-border: #bddcc8;
+  --guide-text: #193a1b;
   --unanswered-bg: #fdf1d8;
   --unanswered-border: #f0cf8a;
   --unanswered-text: #6e5711;
@@ -81,9 +78,9 @@ html[data-theme="dark"] {
   --link: #7db0ea;
   --link-hover: #9ec6f3;
 
-  --wiki-bg: #1a2d24;
-  --wiki-border: #2a4c3b;
-  --wiki-text: #74c99b;
+  --guide-bg: #1a2d24;
+  --guide-border: #2a4c3b;
+  --guide-text: #74c99b;
   --unanswered-bg: #312519;
   --unanswered-border: #553d24;
   --unanswered-text: #e2a463;

@@ -20,7 +20,7 @@
   <div class="thread-header-title">
     {% match thread.prefix %}
     {% when Some with (pfx) %}
-    <span class="mr-prefix mr-prefix-lg">{{ pfx }}</span>
+    <span class="nf-prefix nf-prefix-lg">{{ pfx }}</span>
     {% when None %}
     {% endmatch %}
     <h1>{{ thread.title }}</h1>
@@ -28,7 +28,7 @@
     <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
     {% endif %}
     {% if thread.is_wiki %}
-    <span class="meta-pill-wiki">WikiPost</span>
+    <span class="nf-guide-badge">{{ ui.nav_guides }}</span>
     {% endif %}
   </div>
 
@@ -239,7 +239,7 @@
     </div>
     <div id="reply-preview" class="markdown-preview" hidden></div>
     <div class="reply-actions">
-      <button type="submit" class="btn-mr-primary">{{ ui.post_reply }}</button>
+      <button type="submit" class="btn-nf-primary">{{ ui.post_reply }}</button>
     </div>
   </form>
   {% else %}

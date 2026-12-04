@@ -308,6 +308,7 @@ mod tests {
         assert!(valid_node_link_url(
             "https://github.com/karacocukk/neoforum"
         ));
+        assert!(valid_node_link_url("/guides"));
         assert!(valid_node_link_url("/wikipost"));
         assert!(!valid_node_link_url("javascript:alert(1)"));
         assert!(!valid_node_link_url(""));

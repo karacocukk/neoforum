@@ -96,7 +96,7 @@
 
     <footer class="post-footer">
       <div class="post-footer-left">
-        <button type="button" class="mr-post-btn{% if post.is_reported %} is-reported{% endif %}" aria-pressed="{{ post.is_reported }}" hx-post="{{ base_path }}/posts/{{ post.id }}/report" hx-swap="outerHTML">
+        <button type="button" class="nf-post-btn{% if post.is_reported %} is-reported{% endif %}" aria-pressed="{{ post.is_reported }}" hx-post="{{ base_path }}/posts/{{ post.id }}/report" hx-swap="outerHTML">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"></circle>
             <line x1="12" y1="8" x2="12" y2="12"></line>
@@ -105,12 +105,12 @@
           <span>{% if post.is_reported %}{{ ui.reported_status }}{% else %}{{ ui.report }}{% endif %}</span>
         </button>
         {% if post.can_edit %}
-        <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="mr-post-btn">{{ ui.edit_post_btn }}</a>
+        <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="nf-post-btn">{{ ui.edit_post_btn }}</a>
         {% endif %}
         {% if !post.is_first_post && (can_moderate || account_name == post.author_name) %}
         <form method="post" action="{{ base_path }}/posts/{{ post.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_post }}')">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button type="submit" class="mr-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>
+          <button type="submit" class="nf-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>
         </form>
         {% endif %}
       </div>
@@ -171,7 +171,7 @@
           </div>
           <button
             type="button"
-            class="mr-post-btn"
+            class="nf-post-btn"
             hx-post="{{ base_path }}/posts/{{ post.id }}/react"
             hx-vals='{"kind": "like"}'
             hx-target="#reactions-{{ post.id }}"
@@ -186,7 +186,7 @@
 
         <button
           type="button"
-          class="mr-post-btn post-quote-button"
+          class="nf-post-btn post-quote-button"
           data-post-id="{{ post.id }}"
           data-author="{{ post.author_name }}"
           data-quote="{{ post.quote_text }}"
@@ -200,7 +200,7 @@
 
         <button
           type="button"
-          class="mr-post-btn"
+          class="nf-post-btn"
           data-post-id="{{ post.id }}"
           data-author="{{ post.author_name }}"
           data-quote="{{ post.quote_text }}"

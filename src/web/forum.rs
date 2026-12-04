@@ -4,8 +4,8 @@ use crate::{
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
-    extract::{Path, Query, State},
-    http::{header, HeaderMap, StatusCode},
+    extract::{OriginalUri, Path, Query, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Redirect, Response},
 };
 use std::time::Instant;
@@ -301,7 +301,26 @@ pub(crate) async fn popular_threads_page(
     })
 }
 
-pub(crate) async fn wikipost_page(
+pub(crate) async fn legacy_guides_redirect(
+    State(state): State<AppState>,
+    OriginalUri(uri): OriginalUri,
+) -> Response {
+    let mut location = state.url("/guides");
+    if let Some(query) = uri.query() {
+        location.push('?');
+        location.push_str(query);
+    }
+
+    let location = match HeaderValue::from_str(&location) {
+        Ok(location) => location,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let mut response = StatusCode::MOVED_PERMANENTLY.into_response();
+    response.headers_mut().insert(header::LOCATION, location);
+    response
+}
+
+pub(crate) async fn guides_page(
     State(state): State<AppState>,
     Query(q): Query<PageQuery>,
     headers: HeaderMap,
@@ -309,15 +328,15 @@ pub(crate) async fn wikipost_page(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
-    let all_threads = match state.db.list_wikiposts_for(actor) {
+    let all_threads = match state.db.list_guides_for(actor) {
         Ok(v) => v,
-        Err(err) => return db_error_response(&state, err, "list_wikiposts"),
+        Err(err) => return db_error_response(&state, err, "list_guides"),
     };
     let (threads, pagination) = paginate_vec(
         all_threads,
         q.page,
         THREADS_PER_PAGE,
-        state.url("/wikipost"),
+        state.url("/guides"),
         "",
     );
     let categories = match state.db.list_categories_for(actor) {
@@ -325,12 +344,13 @@ pub(crate) async fn wikipost_page(
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
-    let page_subtitle = chrome.ui.wikipost_page_subtitle.clone();
+    let page_subtitle = chrome.ui.guides_page_subtitle.clone();
+    let page_title = chrome.ui.nav_guides.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
-        active_tab: "wikipost".into(),
-        page_title: "WikiPost".into(),
+        active_tab: "guides".into(),
+        page_title,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,

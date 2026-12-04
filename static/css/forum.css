@@ -1,5 +1,5 @@
 /* Public forum pages, feeds, threads, profiles, and account hub */
-/* ---------- 3-Tier Editorial Header ---------- */
+/* ---------- Header and global navigation ---------- */
 
 .header-masthead {
   background: var(--bg-surface);
@@ -43,7 +43,7 @@
 .admin-form input { width: 100%; min-height: 42px; padding: 9px 11px; color: var(--text); background: var(--bg-surface); border: 1px solid var(--border); border-radius: 4px; font: inherit; }
 .admin-form input:focus { outline: 2px solid color-mix(in srgb, var(--steel) 35%, transparent); border-color: var(--steel); }
 .admin-language-select { width: 100%; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: var(--bg-surface); font: inherit; }
-.admin-form .btn-mr-primary { justify-self: start; margin-top: 12px; cursor: pointer; }
+.admin-form .btn-nf-primary { justify-self: start; margin-top: 12px; cursor: pointer; }
 .admin-back-link { display: inline-block; margin-top: 22px; font-size: .88rem; }
 .admin-page-head { align-items: center; }
 .admin-page-head .admin-intro { margin-bottom: 0; }
@@ -106,7 +106,7 @@ html[data-theme="dark"] .masthead-wordmark {
 
 
 
-/* Tier 2: Deep Navy Primary Bar */
+/* Primary navigation bar */
 .header-primary {
   background: var(--navy);
   color: #ffffff;
@@ -243,7 +243,7 @@ html[data-theme="dark"] .masthead-wordmark {
   background: rgba(255, 255, 255, 0.1);
 }
 
-/* Tier 3: Ice-Grey Sub-Navigation + Search */
+/* Secondary navigation and search */
 .header-secondary {
   background: var(--bg-subnav);
   border-bottom: 1px solid var(--border);
@@ -438,7 +438,7 @@ html[data-theme="dark"] .page-head h1 {
   color: #edf2f8;
 }
 
-.btn-mr-primary {
+.btn-nf-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -457,22 +457,22 @@ html[data-theme="dark"] .page-head h1 {
   white-space: nowrap;
 }
 
-.btn-mr-primary:hover {
+.btn-nf-primary:hover {
   background: var(--steel-hover);
   color: #ffffff;
   text-decoration: none;
 }
 
-/* ---------- Attached Tab Strip & Ice-Blue Filter Bar ---------- */
+/* ---------- Page tabs and list filters ---------- */
 
-.mr-tabs {
+.nf-tabs {
   display: flex;
   align-items: flex-end;
   gap: 2px;
   overflow-x: auto;
 }
 
-.mr-tab {
+.nf-tab {
   padding: 9px 16px;
   font-size: 0.88rem;
   font-weight: 500;
@@ -482,25 +482,25 @@ html[data-theme="dark"] .page-head h1 {
   white-space: nowrap;
 }
 
-.mr-tab:hover {
+.nf-tab:hover {
   color: var(--text);
   background: var(--bg-zebra);
   text-decoration: none;
 }
 
-.mr-tab.is-active {
+.nf-tab.is-active {
   background: var(--steel);
   color: #ffffff;
   font-weight: 600;
 }
 
-.mr-board {
+.nf-board {
   border-top: 3px solid var(--steel);
   border-bottom: 1px solid var(--border);
   background: var(--bg-surface);
 }
 
-.mr-filter-bar {
+.nf-filter-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -511,7 +511,7 @@ html[data-theme="dark"] .page-head h1 {
   border-bottom: 3px solid var(--steel);
 }
 
-.mr-filter-note {
+.nf-filter-note {
   font-size: 0.82rem;
   color: var(--text-secondary);
 }
@@ -520,7 +520,7 @@ html[data-theme="dark"] .page-head h1 {
   position: relative;
 }
 
-.mr-filter-trigger {
+.nf-filter-trigger {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -534,7 +534,7 @@ html[data-theme="dark"] .page-head h1 {
   cursor: pointer;
 }
 
-.mr-filter-trigger:hover {
+.nf-filter-trigger:hover {
   color: var(--link-hover);
 }
 
@@ -583,7 +583,7 @@ html[data-theme="dark"] .page-head h1 {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Alternating Ice-Blue / White Thread List ---------- */
+/* ---------- Thread list rows ---------- */
 
 .thread-row {
   display: grid;
@@ -644,8 +644,8 @@ html[data-theme="dark"] .page-head h1 {
   margin-right: 4px;
 }
 
-/* Solid Steel-Blue Prefix Pill */
-.mr-prefix {
+/* Thread prefix label */
+.nf-prefix {
   display: inline-block;
   font-size: 0.72rem;
   font-weight: 600;
@@ -659,7 +659,7 @@ html[data-theme="dark"] .page-head h1 {
   margin-right: 6px;
 }
 
-.mr-prefix-lg {
+.nf-prefix-lg {
   font-size: 0.78rem;
   padding: 2px 8px;
   vertical-align: 2px;
@@ -718,16 +718,16 @@ html[data-theme="dark"] .page-head h1 {
   border-color: var(--steel-top);
 }
 
-.meta-pill-wiki {
+.nf-guide-badge {
   display: inline-block;
   font-size: 0.7rem;
   font-weight: 600;
   padding: 0 6px;
   line-height: 1.55;
   border-radius: 2px;
-  background: var(--wiki-bg);
-  border: 1px solid var(--wiki-border);
-  color: var(--wiki-text);
+  background: var(--guide-bg);
+  border: 1px solid var(--guide-border);
+  color: var(--guide-text);
 }
 
 .meta-pill-unanswered {
@@ -1168,7 +1168,7 @@ html[data-theme="dark"] .thread-header h1 {
   gap: 16px;
 }
 
-/* Classic Editorial Post Card */
+/* Two-column post card with author details */
 .post-card {
   display: grid;
   grid-template-columns: 174px minmax(0, 1fr);
@@ -1309,7 +1309,7 @@ html[data-theme="dark"] .thread-header h1 {
   fill: currentColor;
 }
 
-/* Signature Shaded #2 Post Number Block */
+/* Post number label */
 .post-number-badge {
   display: inline-flex;
   align-items: center;
@@ -1369,7 +1369,7 @@ html[data-theme="dark"] .thread-header h1 {
 }
 
 /* Attribution Quote Block with Separate Header Strip */
-.prose .mr-quote {
+.prose .nf-quote {
   margin: 0 0 14px;
   padding: 0;
   border: 1px solid var(--border);
@@ -1380,7 +1380,7 @@ html[data-theme="dark"] .thread-header h1 {
   position: relative;
 }
 
-.mr-quote-head {
+.nf-quote-head {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1392,7 +1392,7 @@ html[data-theme="dark"] .thread-header h1 {
   color: var(--text-secondary);
 }
 
-.mr-quote-up {
+.nf-quote-up {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1405,20 +1405,20 @@ html[data-theme="dark"] .thread-header h1 {
   line-height: 1;
 }
 
-.mr-quote-body {
+.nf-quote-body {
   padding: 10px 12px;
   font-size: 0.9rem;
   line-height: 1.56;
   color: var(--text);
 }
 
-.mr-quote-body.is-collapsed {
+.nf-quote-body.is-collapsed {
   max-height: 138px;
   overflow: hidden;
   padding-bottom: 30px;
 }
 
-.mr-quote-expand {
+.nf-quote-expand {
   position: absolute;
   z-index: 2;
   right: 0;
@@ -1440,7 +1440,7 @@ html[data-theme="dark"] .thread-header h1 {
   text-align: center;
 }
 
-.mr-quote-expand:hover {
+.nf-quote-expand:hover {
   text-decoration: underline;
 }
 
@@ -1561,7 +1561,7 @@ html[data-theme="dark"] .thread-header h1 {
   gap: 8px;
 }
 
-.mr-post-btn {
+.nf-post-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1579,7 +1579,7 @@ html[data-theme="dark"] .thread-header h1 {
   transition: background 0.1s ease, border-color 0.1s ease;
 }
 
-.mr-post-btn:hover {
+.nf-post-btn:hover {
   background: var(--bg-zebra);
   border-color: var(--steel-top);
   color: var(--link);
@@ -1587,10 +1587,10 @@ html[data-theme="dark"] .thread-header h1 {
 }
 .post-quote-button.is-quoted { border-color: var(--steel); background: var(--bg-ice); color: var(--link); }
 .post-quote-button.is-quoted .plus-glyph { color: var(--link); }
-.mr-post-btn.is-reported { border-color: color-mix(in srgb, #16834a 45%, var(--border-btn)); background: color-mix(in srgb, #16834a 8%, var(--bg-surface)); color: #16834a; }
-.mr-post-btn.is-reported:hover { border-color: #16834a; background: color-mix(in srgb, #16834a 13%, var(--bg-surface)); color: #126b3d; }
+.nf-post-btn.is-reported { border-color: color-mix(in srgb, #16834a 45%, var(--border-btn)); background: color-mix(in srgb, #16834a 8%, var(--bg-surface)); color: #16834a; }
+.nf-post-btn.is-reported:hover { border-color: #16834a; background: color-mix(in srgb, #16834a 13%, var(--bg-surface)); color: #126b3d; }
 
-.mr-post-btn:disabled {
+.nf-post-btn:disabled {
   opacity: 0.65;
   cursor: default;
 }
@@ -2322,7 +2322,7 @@ html[data-theme="dark"] .quick-reply-head {
 
 /* ---------- Pagination & Moderation Controls ---------- */
 
-.mr-pagination {
+.nf-pagination {
   margin: 16px 0;
   display: flex;
   align-items: center;
@@ -2640,7 +2640,7 @@ html[data-theme="dark"] .meta-pill-locked {
   .thread-share-links { width: 100%; }
   .thread-share-link { width: 38px; height: 38px; }
   .post-footer, .post-footer-right, .post-footer-left { flex-wrap: wrap; }
-  .account-panel, .mr-board { max-width: 100%; }
+  .account-panel, .nf-board { max-width: 100%; }
   .adm-table-wrap { overflow-x: auto; }
   .notification-item a { line-height: 1.5; }
 }
@@ -2759,33 +2759,33 @@ html[data-theme="dark"] .site-announcement.is-warning {
 
 
 /* Public /forums Category Blocks & Sub-forums */
-.xf-forum-blocks {
+.nf-forum-blocks {
   display: grid;
   gap: 18px;
 }
-.xf-subforums-block {
+.nf-subforums-block {
   margin-bottom: 16px;
 }
-.xf-cat-header {
+.nf-cat-header {
   background: var(--navy);
   color: #ffffff;
   padding: 12px 18px;
   border-bottom: 2px solid var(--steel);
 }
-.xf-cat-header h2 {
+.nf-cat-header h2 {
   margin: 0;
   font-size: 0.98rem;
   font-weight: 700;
   letter-spacing: 0.01em;
 }
-.xf-cat-header h2 a {
+.nf-cat-header h2 a {
   color: #ffffff;
   text-decoration: none;
 }
-.xf-cat-header h2 a:hover {
+.nf-cat-header h2 a:hover {
   text-decoration: underline;
 }
-.xf-cat-header p {
+.nf-cat-header p {
   margin: 3px 0 0;
   font-size: 0.8rem;
   color: #bdd0e8;

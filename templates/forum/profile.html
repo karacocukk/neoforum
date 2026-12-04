@@ -9,7 +9,7 @@
   <span>{{ profile.username }}</span>
 </nav>
 
-<section class="mr-board profile-hub-hero">
+<section class="nf-board profile-hub-hero">
   <div class="profile-hero-top">
     {% if profile.avatar_url != "" %}
     <img class="profile-avatar profile-avatar-img" src="{{ profile.avatar_url }}" alt="{{ profile.username }}" />
@@ -97,7 +97,7 @@
 
 {% match profile.signature %}
 {% when Some with (sig) %}
-<section class="mr-board profile-sig-preview-card">
+<section class="nf-board profile-sig-preview-card">
   <span class="profile-sig-label">{{ ui.profile_signature_label }}</span>
   <p class="profile-sig-text">{{ sig }}</p>
 </section>
@@ -105,8 +105,8 @@
 {% endmatch %}
 
 <div class="profile-grid">
-  <section class="mr-board profile-section">
-    <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.profile_recent_threads }}</span></div>
+  <section class="nf-board profile-section">
+    <div class="nf-filter-bar"><span class="nf-filter-note">{{ ui.profile_recent_threads }}</span></div>
     {% if threads.is_empty() %}
     <p class="admin-empty-note profile-empty">{{ ui.empty_discussions }}</p>
     {% else %}
@@ -121,8 +121,8 @@
     {% endif %}
   </section>
 
-  <section class="mr-board profile-section">
-    <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.profile_recent_posts }}</span></div>
+  <section class="nf-board profile-section">
+    <div class="nf-filter-bar"><span class="nf-filter-note">{{ ui.profile_recent_posts }}</span></div>
     {% if recent_posts.is_empty() %}
     <p class="admin-empty-note profile-empty">{{ ui.no_posts }}</p>
     {% else %}

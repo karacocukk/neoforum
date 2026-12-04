@@ -11,7 +11,7 @@
   <span>{{ ui.bookmarks_title }}</span>
 </nav>
 
-<section class="mr-board account-nav-card">
+<section class="nf-board account-nav-card">
   <nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
     <div class="profile-hub-links">
       <a href="{{ base_path }}/u/{{ account_name }}" class="profile-hub-link">{{ ui.account_tab_overview }}</a>
@@ -29,8 +29,8 @@
   </nav>
 </section>
 
-<section class="mr-board">
-  <div class="mr-filter-bar"><span class="mr-filter-note">{{ ui.bookmarks_subtitle }}</span></div>
+<section class="nf-board">
+  <div class="nf-filter-bar"><span class="nf-filter-note">{{ ui.bookmarks_subtitle }}</span></div>
   {% if bookmarks.is_empty() %}
   <div class="empty-state">
     <p>{{ ui.bookmarks_empty }}</p>

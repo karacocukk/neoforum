@@ -29,7 +29,9 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
     };
     r.route("/new-posts", get(forum::new_posts_page))
         .route("/unanswered", get(forum::unanswered_page))
-        .route("/wikipost", get(forum::wikipost_page))
+        .route("/guides", get(forum::guides_page))
+        .route("/wikipost", get(forum::legacy_guides_redirect))
+        .route("/wikipost/", get(forum::legacy_guides_redirect))
         .route("/forums", get(forum::forum_list_page))
         .route("/forums/", get(forum::forum_list_page))
         .route("/forums/{slug_id}", get(forum::category_page_noslash))

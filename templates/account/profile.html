@@ -11,7 +11,7 @@
   <span>{{ ui.account_tab_profile }}</span>
 </nav>
 
-<section class="mr-board account-nav-card">
+<section class="nf-board account-nav-card">
   <nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
     <div class="profile-hub-links">
       <a href="{{ base_path }}/u/{{ account_name }}" class="profile-hub-link">{{ ui.account_tab_overview }}</a>
@@ -37,7 +37,7 @@
 <div class="account-banner is-err" role="alert">{{ error_text }}</div>
 {% endif %}
 
-<section class="mr-board account-panel">
+<section class="nf-board account-panel">
   <div class="account-panel-head">
     <h1>{{ ui.account_profile_heading }}</h1>
     <p>{{ ui.account_profile_hint }}</p>
@@ -102,7 +102,7 @@
     </div>
 
     <div class="account-actions">
-      <button type="submit" class="btn-mr-primary">{{ ui.save }}</button>
+      <button type="submit" class="btn-nf-primary">{{ ui.save }}</button>
       <a class="toolbar-btn" href="{{ base_path }}/account/export">{{ ui.account_export_data }}</a>
     </div>
   </form>

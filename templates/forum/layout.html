@@ -35,7 +35,7 @@
 </head>
 <body data-reported-label="{{ ui.reported_status }}" data-quote-attribution="{{ ui.quote_attribution }}" data-quote-selected-label="{{ ui.quote_selected }}" data-quote-expand-label="{{ ui.quote_expand }}">
   <header class="site-header" id="top">
-    <!-- Tier 1: White Editorial Masthead -->
+    <!-- Brand and utility controls -->
     <div class="header-masthead">
       <div class="container masthead-inner">
         <a href="{{ base_path }}/" class="masthead-brand" aria-label="{{ site_name }} Home">
@@ -79,7 +79,7 @@
       </div>
     </div>
 
-    <!-- Tier 2: Deep Navy Primary Navigation Bar -->
+    <!-- Primary navigation -->
     <div class="header-primary">
       <div class="container header-primary-inner">
         <nav class="primary-nav" aria-label="{{ ui.aria_primary_navigation }}">
@@ -88,7 +88,7 @@
           <a href="{{ base_path }}/new-posts" class="{% if active_tab == "new_posts" %}is-active{% endif %}">{{ ui.nav_new_posts }}</a>
           <a href="{{ base_path }}/unanswered" class="{% if active_tab == "unanswered" %}is-active{% endif %}">{{ ui.nav_unanswered }}</a>
           <a href="{{ base_path }}/popular" class="{% if active_tab == "popular" %}is-active{% endif %}">{{ ui.nav_popular }}</a>
-          <a href="{{ base_path }}/wikipost" class="{% if active_tab == "wikipost" %}is-active{% endif %}">{{ ui.nav_wiki }}</a>
+          <a href="{{ base_path }}/guides" class="{% if active_tab == "guides" %}is-active{% endif %}">{{ ui.nav_guides }}</a>
         </nav>
 
         <div class="header-account">
@@ -116,7 +116,7 @@
       </div>
     </div>
 
-    <!-- Tier 3: Ice-Grey Sub-Navigation + Search -->
+    <!-- Secondary navigation and search -->
     <div class="header-secondary">
       <div class="container sub-nav-inner">
         <nav class="sub-nav" aria-label="{{ ui.aria_forum_navigation }}">
@@ -170,7 +170,7 @@
       <div class="footer-right">
         <a href="{{ base_path }}/forums">{{ ui.footer_forums }}</a>
         <span class="sep">&middot;</span>
-        <a href="{{ base_path }}/wikipost">WikiPost</a>
+        <a href="{{ base_path }}/guides">{{ ui.nav_guides }}</a>
         <span class="sep">&middot;</span>
         <span class="footer-timing">{{ render_us }} &micro;s</span>
         <span class="sep">&middot;</span>
@@ -267,14 +267,14 @@
 
       // Collapsible long quotes
       function initCollapsibleQuotes(scope) {
-        (scope || document).querySelectorAll('.mr-quote-body').forEach(function (body) {
+        (scope || document).querySelectorAll('.nf-quote-body').forEach(function (body) {
           if (body.dataset.expandBound) return;
           body.dataset.expandBound = '1';
           if (body.scrollHeight > 165) {
             body.classList.add('is-collapsed');
             var btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'mr-quote-expand';
+            btn.className = 'nf-quote-expand';
             btn.textContent = document.body.dataset.quoteExpandLabel || 'Show more';
             btn.setAttribute('aria-expanded', 'false');
             btn.addEventListener('click', function () {
@@ -351,7 +351,7 @@
         var body = post && post.querySelector('.post-body');
         if (!body) return fallback || '';
         var copy = body.cloneNode(true);
-        copy.querySelectorAll('.mr-quote-expand').forEach(function (button) { button.remove(); });
+        copy.querySelectorAll('.nf-quote-expand').forEach(function (button) { button.remove(); });
         var blockTags = /^(ADDRESS|ARTICLE|BLOCKQUOTE|DIV|H[1-6]|LI|OL|P|PRE|TABLE|TR|UL)$/;
         var extractText = function (node) {
           if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;

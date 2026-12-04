@@ -5,7 +5,7 @@
 {% block content %}
 <div class="page-head">
   <h1>{{ ui.nav_forum_list }}</h1>
-  <a href="{{ base_path }}/new" class="btn-mr-primary">
+  <a href="{{ base_path }}/new" class="btn-nf-primary">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -14,18 +14,18 @@
   </a>
 </div>
 
-<div class="mr-tabs" role="tablist">
-  <a href="{{ base_path }}/forums" class="mr-tab is-active">{{ ui.nav_forum_list }}</a>
-  <a href="{{ base_path }}/" class="mr-tab">{{ ui.nav_latest }}</a>
-  <a href="{{ base_path }}/new-posts" class="mr-tab">{{ ui.nav_new_posts }}</a>
-  <a href="{{ base_path }}/unanswered" class="mr-tab">{{ ui.nav_unanswered }}</a>
-  <a href="{{ base_path }}/wikipost" class="mr-tab">{{ ui.nav_wiki }}</a>
+<div class="nf-tabs" role="tablist">
+  <a href="{{ base_path }}/forums" class="nf-tab is-active">{{ ui.nav_forum_list }}</a>
+  <a href="{{ base_path }}/" class="nf-tab">{{ ui.nav_latest }}</a>
+  <a href="{{ base_path }}/new-posts" class="nf-tab">{{ ui.nav_new_posts }}</a>
+  <a href="{{ base_path }}/unanswered" class="nf-tab">{{ ui.nav_unanswered }}</a>
+  <a href="{{ base_path }}/guides" class="nf-tab">{{ ui.nav_guides }}</a>
 </div>
 
 {% if groups.is_empty() %}
-<div class="mr-board">
-  <div class="mr-filter-bar">
-    <span class="mr-filter-note">{{ ui.browse_forums_hint }}</span>
+<div class="nf-board">
+  <div class="nf-filter-bar">
+    <span class="nf-filter-note">{{ ui.browse_forums_hint }}</span>
   </div>
   <div class="empty-state">
     <p>{{ ui.empty_forums }}</p>
@@ -33,18 +33,18 @@
   </div>
 </div>
 {% else %}
-<div class="xf-forum-blocks">
+<div class="nf-forum-blocks">
   {% for group in groups %}
-  <section class="mr-board xf-cat-block">
+  <section class="nf-board nf-cat-block">
     {% match group.category %}
     {% when Some with (cat) %}
-    <header class="xf-cat-header">
+    <header class="nf-cat-header">
       <h2><a href="{{ cat.href(base_path) }}">{{ cat.name }}</a></h2>
       {% if cat.description != "" %}<p>{{ cat.description }}</p>{% endif %}
     </header>
     {% when None %}
-    <div class="mr-filter-bar">
-      <span class="mr-filter-note">{{ ui.browse_forums_hint }}</span>
+    <div class="nf-filter-bar">
+      <span class="nf-filter-note">{{ ui.browse_forums_hint }}</span>
     </div>
     {% endmatch %}
 

@@ -13,9 +13,9 @@
   <h1>{{ ui.nav_post_thread }}</h1>
 </div>
 
-<div class="mr-board form-panel">
+<div class="nf-board form-panel">
   {% if categories.is_empty() %}
-  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="{{ base_path }}/admin/forums" class="btn-mr-primary">{{ ui.create_forum }}</a>{% else %}<a href="{{ base_path }}/login">{{ ui.sign_in }}</a>{% endif %}</div>
+  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="{{ base_path }}/admin/forums" class="btn-nf-primary">{{ ui.create_forum }}</a>{% else %}<a href="{{ base_path }}/login">{{ ui.sign_in }}</a>{% endif %}</div>
   {% else %}
   <form method="post" action="{{ base_path }}/new" class="thread-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -47,11 +47,11 @@
 
     <label class="checkbox-row">
       <input type="checkbox" name="is_wiki" />
-      <span>{{ ui.first_post_wiki }}</span>
+      <span>{{ ui.first_post_guide }}</span>
     </label>
 
     <div class="form-actions">
-      <button type="submit" class="btn-mr-primary">{{ ui.nav_post_thread }}</button>
+      <button type="submit" class="btn-nf-primary">{{ ui.nav_post_thread }}</button>
       <a href="{{ base_path }}/" class="toolbar-btn">{{ ui.cancel }}</a>
     </div>
   </form>

@@ -20,7 +20,7 @@
   {% match active_category %}
   {% when Some with (cat) %}
     {% if can_post_in_category %}
-    <a href="{{ base_path }}/new?cat={{ cat.id }}" class="btn-mr-primary">
+    <a href="{{ base_path }}/new?cat={{ cat.id }}" class="btn-nf-primary">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -29,7 +29,7 @@
     </a>
     {% endif %}
   {% when None %}
-  <a href="{{ base_path }}/new" class="btn-mr-primary">
+  <a href="{{ base_path }}/new" class="btn-nf-primary">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
@@ -39,18 +39,18 @@
   {% endmatch %}
 </div>
 
-<!-- Attached Tab Strip -->
-<div class="mr-tabs" role="tablist">
-  <a href="{{ base_path }}/forums" class="mr-tab{% if active_tab == "forums" %} is-active{% endif %}">{{ ui.nav_forum_list }}</a>
-  <a href="{{ base_path }}/" class="mr-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>
-  <a href="{{ base_path }}/new-posts" class="mr-tab{% if active_tab == "new_posts" %} is-active{% endif %}">{{ ui.nav_new_posts }}</a>
-  <a href="{{ base_path }}/unanswered" class="mr-tab{% if active_tab == "unanswered" %} is-active{% endif %}">{{ ui.nav_unanswered }}</a>
-  <a href="{{ base_path }}/wikipost" class="mr-tab{% if active_tab == "wikipost" %} is-active{% endif %}">{{ ui.nav_wiki }}</a>
+<!-- Page navigation tabs -->
+<div class="nf-tabs" role="tablist">
+  <a href="{{ base_path }}/forums" class="nf-tab{% if active_tab == "forums" %} is-active{% endif %}">{{ ui.nav_forum_list }}</a>
+  <a href="{{ base_path }}/" class="nf-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>
+  <a href="{{ base_path }}/new-posts" class="nf-tab{% if active_tab == "new_posts" %} is-active{% endif %}">{{ ui.nav_new_posts }}</a>
+  <a href="{{ base_path }}/unanswered" class="nf-tab{% if active_tab == "unanswered" %} is-active{% endif %}">{{ ui.nav_unanswered }}</a>
+  <a href="{{ base_path }}/guides" class="nf-tab{% if active_tab == "guides" %} is-active{% endif %}">{{ ui.nav_guides }}</a>
 </div>
 
 {% if !child_nodes.is_empty() %}
-<section class="mr-board xf-cat-block xf-subforums-block">
-  <header class="xf-cat-header">
+<section class="nf-board nf-cat-block nf-subforums-block">
+  <header class="nf-cat-header">
     <h2>{{ ui.subforums_label }}</h2>
   </header>
   <div class="node-list">
@@ -109,20 +109,20 @@
 {% endif %}
 
 {% if self.show_thread_board() %}
-<!-- Ice-Blue Filter Bar + 3px Steel-Blue Rule -->
-<div class="mr-board">
-  <div class="mr-filter-bar">
-    <div class="mr-filter-left">
+<!-- Thread list filters -->
+<div class="nf-board">
+  <div class="nf-filter-bar">
+    <div class="nf-filter-left">
       {% match active_category %}
       {% when Some with (cat) %}
-      <span class="mr-filter-note">{{ cat.description }}</span>
+      <span class="nf-filter-note">{{ cat.description }}</span>
       {% when None %}
-      <span class="mr-filter-note">{{ page_subtitle }}</span>
+      <span class="nf-filter-note">{{ page_subtitle }}</span>
       {% endmatch %}
     </div>
 
     <div class="filter-menu-wrap">
-      <button type="button" class="mr-filter-trigger" onclick="toggleFilterMenu()">
+      <button type="button" class="nf-filter-trigger" onclick="toggleFilterMenu()">
         <span>{{ ui.filters }}</span>
         <span class="caret" aria-hidden="true">&#9662;</span>
       </button>
@@ -144,7 +144,7 @@
   {% if threads.is_empty() %}
   <div class="empty-state">
     <p>{{ ui.empty_discussions }}</p>
-    <a href="{{ base_path }}/new" class="btn-mr-primary">{{ ui.post_thread }}</a>
+    <a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>
   </div>
   {% else %}
   <div class="thread-list">
@@ -169,7 +169,7 @@
 
           {% match t.prefix %}
           {% when Some with (pfx) %}
-          <span class="mr-prefix">{{ pfx }}</span>
+          <span class="nf-prefix">{{ pfx }}</span>
           {% when None %}
           {% endmatch %}
 
@@ -187,7 +187,7 @@
           <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
           {% endif %}
           {% if t.is_wiki %}
-          <span class="meta-pill-wiki">WikiPost</span>
+          <span class="nf-guide-badge">{{ ui.nav_guides }}</span>
           {% endif %}
           {% if t.needs_reply_slot %}
           <span class="meta-pill-unanswered">{{ ui.nav_unanswered }}</span>
@@ -224,7 +224,7 @@
 </div>
 {% include "partials/pagination.html" %}
 {% else if child_nodes.is_empty() %}
-<div class="mr-board">
+<div class="nf-board">
   <div class="empty-state">
     <p>{{ ui.empty_forums }}</p>
   </div>
