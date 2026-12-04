@@ -1018,6 +1018,9 @@ html[data-theme="dark"] .thread-header h1 {
 }
 
 .thread-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   list-style: none;
 }
 
@@ -1025,10 +1028,19 @@ html[data-theme="dark"] .thread-header h1 {
   display: none;
 }
 
-.thread-menu > summary::after {
-  content: "⌄";
-  margin-left: 2px;
-  color: var(--text-secondary);
+.thread-menu-chevron {
+  display: block;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  margin: 0 2px 0 5px;
+  border-right: 1.7px solid currentColor;
+  border-bottom: 1.7px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.thread-menu[open] > summary .thread-menu-chevron {
+  transform: rotate(225deg);
 }
 
 .toolbar-btn-current {

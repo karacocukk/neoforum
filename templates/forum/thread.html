@@ -47,8 +47,9 @@
   <div class="toolbar-left">
     <details class="thread-menu sort-menu">
       <summary class="toolbar-btn">
-        {{ ui.sort_menu }}
+        <span>{{ ui.sort_menu }}</span>
         <span class="toolbar-btn-current">{% if sort_by_reactions %}{{ ui.sort_reactions }}{% else %}{{ ui.sort_date }}{% endif %}</span>
+        <span class="thread-menu-chevron" aria-hidden="true"></span>
       </summary>
       <div class="thread-menu-panel">
         <a href="{{ thread.href(base_path) }}" class="thread-menu-item" {% if !sort_by_reactions %}aria-current="page"{% endif %}>{{ ui.sort_date }}</a>
@@ -69,7 +70,10 @@
     {% endif %}
     {% if can_moderate %}
     <details class="thread-menu moderation-menu">
-      <summary class="toolbar-btn">{{ ui.moderation_menu }}</summary>
+      <summary class="toolbar-btn">
+        <span>{{ ui.moderation_menu }}</span>
+        <span class="thread-menu-chevron" aria-hidden="true"></span>
+      </summary>
       <div class="thread-menu-panel moderation-menu-panel">
         <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="thread-menu-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
