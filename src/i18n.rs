@@ -195,6 +195,7 @@ pub struct UiText {
     pub footer_powered_suffix: String,
     pub reply_count: String,
     pub view_count: String,
+    pub latest_document_title: String,
     pub latest_page_title: String,
     pub latest_page_subtitle: String,
     pub new_posts_page_title: String,

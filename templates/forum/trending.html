@@ -1,6 +1,6 @@
 {% extends "forum/layout.html" %}
 
-{% block title %}{{ page_title }} | {{ site_name }}{% endblock %}
+{% block title %}{% if active_tab == "trending" %}{{ ui.latest_document_title }}{% else %}{{ page_title }} | {{ site_name }}{% endif %}{% endblock %}
 
 {% block content %}
 {% match active_category %}
