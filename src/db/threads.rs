@@ -589,12 +589,6 @@ impl Db {
 
         conn.execute(
             "INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at)
-             SELECT DISTINCT p.author_id, ?1, ?2, ?3, 'reply', ?4 FROM posts p
-             WHERE p.thread_id=?3 AND p.id<>?2 AND p.author_id<>?1",
-            params![user_id, post_id, thread_id, now],
-        )?;
-        conn.execute(
-            "INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at)
              SELECT f.user_id, ?1, ?2, ?3, 'reply', ?4 FROM thread_follows f
              WHERE f.thread_id=?3 AND f.user_id<>?1",
             params![user_id, post_id, thread_id, now],
@@ -615,8 +609,8 @@ impl Db {
                 conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'mention',?5)", params![target_id,user_id,post_id,thread_id,now])?;
             }
             if body_lower.contains(&format!("{username_lower} said:")) {
-                // A direct quote is the more useful notification for this post.
-                // Replace the broad reply alert so the same event is not shown twice.
+                // A direct quote is more specific than the thread-follow reply alert.
+                // Replace it so the same post does not create duplicate notifications.
                 conn.execute(
                     "DELETE FROM user_notifications
                      WHERE user_id=?1 AND actor_id=?2 AND post_id=?3 AND kind='reply'",
