@@ -89,6 +89,7 @@
           <a href="{{ base_path }}/unanswered" class="{% if active_tab == "unanswered" %}is-active{% endif %}">{{ ui.nav_unanswered }}</a>
           <a href="{{ base_path }}/popular" class="{% if active_tab == "popular" %}is-active{% endif %}">{{ ui.nav_popular }}</a>
           <a href="{{ base_path }}/guides" class="{% if active_tab == "guides" %}is-active{% endif %}">{{ ui.nav_guides }}</a>
+          <a href="{{ base_path }}/members" class="{% if active_tab == "members" %}is-active{% endif %}">{{ ui.nav_members }}</a>
         </nav>
 
         <div class="header-account">
@@ -176,6 +177,8 @@
         <a href="{{ base_path }}/forums">{{ ui.footer_forums }}</a>
         <span class="sep">&middot;</span>
         <a href="{{ base_path }}/guides">{{ ui.nav_guides }}</a>
+        <span class="sep">&middot;</span>
+        <a href="{{ base_path }}/members">{{ ui.nav_members }}</a>
         <span class="sep">&middot;</span>
         <span class="footer-timing">{{ render_us }} &micro;s</span>
         <span class="sep">&middot;</span>

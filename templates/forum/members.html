@@ -1,0 +1,42 @@
+{% extends "forum/layout.html" %}
+
+{% block title %}{{ ui.nav_members }} | {{ site_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ ui.nav_members }}</span>
+</nav>
+
+<header class="page-head">
+  <div>
+    <h1>{{ ui.nav_members }}</h1>
+    <p class="page-subtitle">{{ ui.members_page_subtitle }}</p>
+  </div>
+</header>
+
+{% if members.is_empty() %}
+<section class="nf-board">
+  <p class="admin-empty-note profile-empty">{{ ui.members_page_empty }}</p>
+</section>
+{% else %}
+<section class="nf-members-grid" aria-label="{{ ui.nav_members }}">
+  {% for member in members %}
+  <a class="nf-member-card" href="{{ base_path }}/u/{{ member.username }}">
+    {% if member.avatar_url != "" %}
+    <img class="nf-member-avatar" src="{{ member.avatar_url }}" alt="" width="52" height="52" loading="lazy" />
+    {% else %}
+    <span class="nf-member-avatar nf-member-avatar-initials" style="background: {{ member.avatar_color }};">{{ member.initials }}</span>
+    {% endif %}
+    <span class="nf-member-details">
+      <strong>{{ member.username }}</strong>
+      <span class="nf-member-role">{{ member.role_label }}</span>
+      <span class="nf-member-stats">{{ ui.joined }} {{ member.joined_display }} &middot; {{ member.thread_count }} {{ ui.threads }} &middot; {{ member.post_count }} {{ ui.messages }}</span>
+    </span>
+  </a>
+  {% endfor %}
+</section>
+{% include "partials/pagination.html" %}
+{% endif %}
+{% endblock %}

@@ -434,6 +434,12 @@ html[data-theme="dark"] .sub-nav a.is-active {
   color: var(--navy);
 }
 
+.page-head .page-subtitle {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
 html[data-theme="dark"] .page-head h1 {
   color: #edf2f8;
 }
@@ -2592,6 +2598,64 @@ html[data-theme="dark"] .meta-pill-locked {
   font-size: 0.82rem;
 }
 
+.nf-members-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.nf-member-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-top: 3px solid var(--steel);
+  background: var(--bg-surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.nf-member-card:hover {
+  background: var(--bg-hover);
+  text-decoration: none;
+}
+
+.nf-member-avatar {
+  display: grid;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+  color: #fff;
+  font-weight: 700;
+}
+
+.nf-member-details {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.nf-member-details strong {
+  overflow: hidden;
+  color: var(--link);
+  text-overflow: ellipsis;
+}
+
+.nf-member-role,
+.nf-member-stats {
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.nf-member-stats {
+  overflow-wrap: anywhere;
+}
+
 .profile-empty {
   padding: 16px;
   margin: 0;
@@ -2644,6 +2708,10 @@ html[data-theme="dark"] .meta-pill-locked {
 
 @media (max-width: 720px) {
   .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .nf-members-grid {
     grid-template-columns: 1fr;
   }
 

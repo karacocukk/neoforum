@@ -13,6 +13,7 @@ use std::time::Instant;
 
 pub(crate) const THREADS_PER_PAGE: usize = 25;
 pub(crate) const POSTS_PER_PAGE: usize = 20;
+const MEMBERS_PER_PAGE: usize = 25;
 
 fn apply_unread_flags(
     state: &AppState,
@@ -1442,6 +1443,54 @@ pub(crate) async fn user_profile_page(
         recent_posts,
         is_own_profile,
         can_ban_profile,
+        stats,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn members_page(
+    State(state): State<AppState>,
+    Query(query): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let total_members = match state.db.public_member_count() {
+        Ok(count) => count,
+        Err(err) => return db_error_response(&state, err, "public_member_count"),
+    };
+    let pagination = Pagination::build(
+        query.page,
+        total_members,
+        MEMBERS_PER_PAGE,
+        state.url("/members"),
+        "",
+    );
+    let mut members = match state
+        .db
+        .list_public_members(pagination.offset(MEMBERS_PER_PAGE), MEMBERS_PER_PAGE)
+    {
+        Ok(members) => members,
+        Err(err) => return db_error_response(&state, err, "list_public_members"),
+    };
+    for member in &mut members {
+        if member.avatar_url.starts_with('/') {
+            member.avatar_url = state.url(&member.avatar_url);
+        }
+    }
+    let stats = default_stats(&state.db);
+    render_html(MembersTemplate {
+        ui: chrome.ui,
+        base_path: chrome.base_path,
+        active_tab: "members".into(),
+        members,
+        pagination,
         stats,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,

@@ -11,7 +11,7 @@ pub use forum::{
     NotificationItem, PostView, ReactForm, ReactionCount, SearchHit, SubforumLink, ThreadDetail,
     ThreadPreview, ThreadSummary,
 };
-pub use user::{ProfilePostSummary, UserProfile};
+pub use user::{ProfilePostSummary, PublicMember, UserProfile};
 
 use serde::Serialize;
 
