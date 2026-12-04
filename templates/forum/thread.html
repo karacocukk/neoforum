@@ -253,23 +253,12 @@
   if (!form) return;
   const editor = form.querySelector('textarea');
   const editorHighlight = document.getElementById('reply-editor-highlight');
-  const measureQuoteHeight = (text) => {
-    const measure = editor.cloneNode();
-    measure.removeAttribute('id');
-    measure.removeAttribute('name');
-    measure.rows = 1;
-    measure.setAttribute('aria-hidden', 'true');
-    Object.assign(measure.style, {
-      position: 'absolute', visibility: 'hidden', zIndex: '-1',
-      inset: 'auto auto auto -10000px', width: `${editor.clientWidth}px`,
-      height: 'auto', minHeight: '0', maxHeight: 'none', overflow: 'hidden',
-      resize: 'none'
-    });
-    measure.value = text;
-    editor.parentElement.append(measure);
-    const height = measure.scrollHeight;
-    measure.remove();
-    return height;
+  const autoGrowEditor = () => {
+    editor.style.height = 'auto';
+    const style = getComputedStyle(editor);
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.55;
+    const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    editor.style.height = `${editor.scrollHeight + (lineHeight * 2) + borders}px`;
   };
   const renderEditorHighlight = () => {
     editorHighlight.replaceChildren();
@@ -288,16 +277,13 @@
         continue;
       }
       const quoteLines = [];
-      const rawQuoteLines = [lines[i]];
       i += 1;
       while (i < lines.length && lines[i].startsWith('>')) {
-        rawQuoteLines.push(lines[i]);
         quoteLines.push(lines[i].replace(/^> ?/, ''));
         i += 1;
       }
       const quote = document.createElement('div');
       quote.className = 'reply-editor-quote';
-      quote.style.minHeight = `${measureQuoteHeight(rawQuoteLines.join('\n'))}px`;
       const quoteHeader = document.createElement('div');
       quoteHeader.className = 'reply-editor-quote-header';
       quoteHeader.textContent = header[1];
@@ -312,6 +298,7 @@
     editorHighlight.scrollTop = editor.scrollTop;
     editorHighlight.scrollLeft = editor.scrollLeft;
   };
+  autoGrowEditor();
   renderEditorHighlight();
   editor.addEventListener('scroll', syncEditorHighlightScroll);
   const draftStatus = document.getElementById('draft-status');
@@ -321,11 +308,13 @@
   fetch(draftUrl).then((r) => r.ok ? r.json() : null).then((draft) => {
     if (draft && draft.body && !editor.value && !replySubmitted) {
       editor.value = draft.body;
+      autoGrowEditor();
       renderEditorHighlight();
     }
   }).catch(() => {});
   let draftTimer;
   editor.addEventListener('input', () => {
+    autoGrowEditor();
     renderEditorHighlight();
     syncEditorHighlightScroll();
     if (editor.value.trim()) replySubmitted = false;

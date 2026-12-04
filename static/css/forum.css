@@ -1972,12 +1972,14 @@ html[data-theme="dark"] .quick-reply-head {
   position: relative;
   z-index: 1;
   display: block;
+  box-sizing: border-box;
   background: transparent !important;
   color: transparent !important;
   -webkit-text-fill-color: transparent;
   caret-color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  overflow-y: hidden;
 }
 .reply-editor-shell textarea::placeholder { color: var(--text-muted); -webkit-text-fill-color: var(--text-muted); }
 .reply-editor-shell textarea::selection { background: rgb(79 112 158 / 22%); color: transparent; -webkit-text-fill-color: transparent; }
