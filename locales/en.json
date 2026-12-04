@@ -691,5 +691,8 @@
   "email_unverified_callout": "Your email address is not verified yet.",
   "email_resend_verify_btn": "Resend verification email",
   "account_notice_verification_sent": "Verification email sent. Please check your inbox.",
-  "account_notice_email_verified": "Your email address has been verified."
+  "account_notice_email_verified": "Your email address has been verified.",
+  "account_notice_registration_created": "Your account has been created. You can now browse and participate in the community.",
+  "account_notice_registration_verification_sent": "Your account has been created and a verification email was sent. Check your inbox (and spam folder), then follow the link to verify your email address.",
+  "account_err_registration_verification_failed": "Your account has been created, but we could not send the verification email. Use the button below to try again, or contact a forum administrator."
 }

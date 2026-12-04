@@ -201,79 +201,103 @@ pub(crate) async fn register_action(
                 let _ = state.db.logout_user(&old_token);
             }
             let mail_cfg = state.db.mail_settings();
-            if mail_cfg.is_enabled() {
+            let registration_notice = if mail_cfg.is_enabled() {
                 let base_url =
                     resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
                 let (forum_name, _) = branded(&state);
-                let db_clone = state.db.clone();
-                let uname = username.to_string();
-                let target_email = email.to_string();
-                let verify_tok = state
-                    .db
-                    .create_auth_token(new_user_id, "email_verify", 1440)
-                    .ok();
-                tokio::spawn(async move {
-                    if let Some(raw_tok) = verify_tok {
-                        let action_url = format!("{base_url}/verify-email/{raw_tok}");
-                        if let Ok(tpl) = db_clone.get_email_template("email_verification") {
-                            let rendered = render_template(
-                                &tpl,
-                                &TemplateVars {
-                                    forum_name: &forum_name,
-                                    site_url: &base_url,
-                                    username: &uname,
-                                    email: &target_email,
-                                    action_url: &action_url,
-                                    expires_minutes: 1440,
-                                },
-                            );
-                            match send_email(&mail_cfg, &target_email, &rendered).await {
-                                Ok(()) => db_clone.record_mail_log(
-                                    "email_verification",
-                                    &target_email,
-                                    &mail_cfg.provider,
-                                    "sent",
-                                    "",
-                                ),
-                                Err(err) => db_clone.record_mail_log(
-                                    "email_verification",
-                                    &target_email,
-                                    &mail_cfg.provider,
-                                    "failed",
-                                    &err,
-                                ),
+                let verify_result =
+                    match state
+                        .db
+                        .create_auth_token(new_user_id, "email_verify", 1440)
+                    {
+                        Ok(raw_tok) => {
+                            let action_url = format!("{base_url}/verify-email/{raw_tok}");
+                            match state.db.get_email_template("email_verification") {
+                                Ok(tpl) => {
+                                    let rendered = render_template(
+                                        &tpl,
+                                        &TemplateVars {
+                                            forum_name: &forum_name,
+                                            site_url: &base_url,
+                                            username,
+                                            email,
+                                            action_url: &action_url,
+                                            expires_minutes: 1440,
+                                        },
+                                    );
+                                    send_email(&mail_cfg, email, &rendered).await
+                                }
+                                Err(err) => Err(format!(
+                                    "Could not load verification email template: {err}"
+                                )),
                             }
                         }
+                        Err(err) => {
+                            Err(format!("Could not create email verification token: {err}"))
+                        }
+                    };
+                match verify_result {
+                    Ok(()) => {
+                        state.db.record_mail_log(
+                            "email_verification",
+                            email,
+                            &mail_cfg.provider,
+                            "sent",
+                            "",
+                        );
+                        "registration_verification_sent"
                     }
-                    if mail_cfg.send_welcome_email {
-                        if let Ok(tpl) = db_clone.get_email_template("welcome") {
-                            let rendered = render_template(
-                                &tpl,
-                                &TemplateVars {
-                                    forum_name: &forum_name,
-                                    site_url: &base_url,
-                                    username: &uname,
-                                    email: &target_email,
-                                    action_url: &base_url,
-                                    expires_minutes: 0,
-                                },
-                            );
-                            match send_email(&mail_cfg, &target_email, &rendered).await {
-                                Ok(()) => db_clone.record_mail_log(
-                                    "welcome",
-                                    &target_email,
-                                    &mail_cfg.provider,
-                                    "sent",
-                                    "",
-                                ),
-                                Err(err) => db_clone.record_mail_log(
-                                    "welcome",
-                                    &target_email,
-                                    &mail_cfg.provider,
-                                    "failed",
-                                    &err,
-                                ),
-                            }
+                    Err(err) => {
+                        tracing::error!(%err, "failed to send registration verification email");
+                        state.db.record_mail_log(
+                            "email_verification",
+                            email,
+                            &mail_cfg.provider,
+                            "failed",
+                            &err,
+                        );
+                        "registration_verification_failed"
+                    }
+                }
+            } else {
+                "registration_created"
+            };
+
+            if mail_cfg.is_enabled() && mail_cfg.send_welcome_email {
+                let db_clone = state.db.clone();
+                let base_url =
+                    resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
+                let (forum_name, _) = branded(&state);
+                let uname = username.to_string();
+                let target_email = email.to_string();
+                tokio::spawn(async move {
+                    if let Ok(tpl) = db_clone.get_email_template("welcome") {
+                        let rendered = render_template(
+                            &tpl,
+                            &TemplateVars {
+                                forum_name: &forum_name,
+                                site_url: &base_url,
+                                username: &uname,
+                                email: &target_email,
+                                action_url: &base_url,
+                                expires_minutes: 0,
+                            },
+                        );
+                        match send_email(&mail_cfg, &target_email, &rendered).await {
+                            Ok(()) => db_clone.record_mail_log(
+                                "welcome",
+                                &target_email,
+                                &mail_cfg.provider,
+                                "sent",
+                                "",
+                            ),
+                            Err(err) => db_clone.record_mail_log(
+                                "welcome",
+                                &target_email,
+                                &mail_cfg.provider,
+                                "failed",
+                                &err,
+                            ),
                         }
                     }
                 });
@@ -281,7 +305,10 @@ pub(crate) async fn register_action(
             match state.db.login_user(username, &form.password) {
                 Ok(Some(token)) => {
                     let res = clear_pre_auth_csrf_cookie(
-                        Redirect::to(&state.url("/")).into_response(),
+                        Redirect::to(
+                            &state.url(&format!("/account/security?notice={registration_notice}")),
+                        )
+                        .into_response(),
                         state.cookie_path(),
                     );
                     session_cookie_response(res, &token, state.cookie_path())

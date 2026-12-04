@@ -691,5 +691,8 @@
   "email_unverified_callout": "E-posta adresiniz henüz doğrulanmamış.",
   "email_resend_verify_btn": "Doğrulama e-postasını tekrar gönder",
   "account_notice_verification_sent": "Doğrulama e-postası gönderildi. Lütfen gelen kutunuzu kontrol edin.",
-  "account_notice_email_verified": "E-posta adresiniz doğrulandı."
+  "account_notice_email_verified": "E-posta adresiniz doğrulandı.",
+  "account_notice_registration_created": "Hesabınız oluşturuldu. Topluluğu gezebilir ve katılabilirsiniz.",
+  "account_notice_registration_verification_sent": "Hesabınız oluşturuldu ve doğrulama e-postası gönderildi. Gelen kutunuzu (ve gereksiz klasörünü) kontrol edip e-posta adresinizi doğrulamak için bağlantıyı açın.",
+  "account_err_registration_verification_failed": "Hesabınız oluşturuldu ancak doğrulama e-postasını gönderemedik. Aşağıdaki düğmeyle tekrar deneyin veya forum yöneticisiyle iletişime geçin."
 }

@@ -684,6 +684,9 @@ pub struct UiText {
     pub email_resend_verify_btn: String,
     pub account_notice_verification_sent: String,
     pub account_notice_email_verified: String,
+    pub account_notice_registration_created: String,
+    pub account_notice_registration_verification_sent: String,
+    pub account_err_registration_verification_failed: String,
 }
 
 impl UiText {

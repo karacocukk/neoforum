@@ -209,6 +209,10 @@ fn account_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("other_sessions_revoked") => ui.account_notice_sessions_revoked.clone(),
         Some("verification_sent") => ui.account_notice_verification_sent.clone(),
         Some("email_verified") => ui.account_notice_email_verified.clone(),
+        Some("registration_created") => ui.account_notice_registration_created.clone(),
+        Some("registration_verification_sent") => {
+            ui.account_notice_registration_verification_sent.clone()
+        }
         _ => String::new(),
     }
 }
@@ -225,6 +229,9 @@ fn account_error_text(ui: &UiText, code: Option<&str>) -> String {
         Some("password_invalid") => ui.error_password_invalid.clone(),
         Some("mail_disabled") => ui.mail_err_disabled.clone(),
         Some("mail_failed") => ui.mail_err_send_failed.clone(),
+        Some("registration_verification_failed") => {
+            ui.account_err_registration_verification_failed.clone()
+        }
         _ => String::new(),
     }
 }
