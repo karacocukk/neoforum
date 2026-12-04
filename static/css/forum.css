@@ -963,10 +963,23 @@ html[data-theme="dark"] .thread-header h1 {
   margin-bottom: 14px;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .toolbar-left,
 .toolbar-right {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -1830,6 +1843,18 @@ html[data-theme="dark"] .quick-reply-head {
 .mod-inline-form {
   display: inline-flex;
   margin: 0;
+}
+
+.move-thread-form {
+  align-items: center;
+  gap: 6px;
+}
+
+.move-thread-form input {
+  box-sizing: border-box;
+  width: 120px;
+  height: 30px;
+  font: inherit;
 }
 
 .toolbar-btn-danger {

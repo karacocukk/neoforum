@@ -84,7 +84,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="toolbar-btn">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
     </form>
-    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="mod-inline-form">
+    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="mod-inline-form move-thread-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <label class="sr-only" for="move-thread-category">{{ ui.move_thread_category }}</label>
       <input id="move-thread-category" name="category_id" type="number" min="1" required placeholder="{{ ui.move_forum_id }}" />
