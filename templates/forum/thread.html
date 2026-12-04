@@ -253,6 +253,24 @@
   if (!form) return;
   const editor = form.querySelector('textarea');
   const editorHighlight = document.getElementById('reply-editor-highlight');
+  const measureQuoteHeight = (text) => {
+    const measure = editor.cloneNode();
+    measure.removeAttribute('id');
+    measure.removeAttribute('name');
+    measure.rows = 1;
+    measure.setAttribute('aria-hidden', 'true');
+    Object.assign(measure.style, {
+      position: 'absolute', visibility: 'hidden', zIndex: '-1',
+      inset: 'auto auto auto -10000px', width: `${editor.clientWidth}px`,
+      height: 'auto', minHeight: '0', maxHeight: 'none', overflow: 'hidden',
+      resize: 'none'
+    });
+    measure.value = text;
+    editor.parentElement.append(measure);
+    const height = measure.scrollHeight;
+    measure.remove();
+    return height;
+  };
   const renderEditorHighlight = () => {
     editorHighlight.replaceChildren();
     const lines = editor.value.split('\n');
@@ -270,13 +288,16 @@
         continue;
       }
       const quoteLines = [];
+      const rawQuoteLines = [lines[i]];
       i += 1;
       while (i < lines.length && lines[i].startsWith('>')) {
+        rawQuoteLines.push(lines[i]);
         quoteLines.push(lines[i].replace(/^> ?/, ''));
         i += 1;
       }
       const quote = document.createElement('div');
       quote.className = 'reply-editor-quote';
+      quote.style.minHeight = `${measureQuoteHeight(rawQuoteLines.join('\n'))}px`;
       const quoteHeader = document.createElement('div');
       quoteHeader.className = 'reply-editor-quote-header';
       quoteHeader.textContent = header[1];
