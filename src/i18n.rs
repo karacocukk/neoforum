@@ -187,6 +187,7 @@ pub struct UiText {
     pub insert_quotes: String,
     pub clear_quotes: String,
     pub quote_attribution: String,
+    pub quote_expand: String,
     pub started_by: String,
     pub no_search_results: String,
     pub footer_forums: String,

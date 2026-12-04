@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=24" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=25" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -33,7 +33,7 @@
     })();
   </script>
 </head>
-<body data-reported-label="{{ ui.reported_status }}" data-quote-attribution="{{ ui.quote_attribution }}" data-quote-selected-label="{{ ui.quote_selected }}">
+<body data-reported-label="{{ ui.reported_status }}" data-quote-attribution="{{ ui.quote_attribution }}" data-quote-selected-label="{{ ui.quote_selected }}" data-quote-expand-label="{{ ui.quote_expand }}">
   <header class="site-header" id="top">
     <!-- Tier 1: White Editorial Masthead -->
     <div class="header-masthead">
@@ -265,7 +265,7 @@
         btn.textContent = row && row.classList.contains('is-read') ? 'Read' : 'Mark Read';
       };
 
-      // Collapsible long quotes ("Click to expand...")
+      // Collapsible long quotes
       function initCollapsibleQuotes(scope) {
         (scope || document).querySelectorAll('.mr-quote-body').forEach(function (body) {
           if (body.dataset.expandBound) return;
@@ -275,7 +275,8 @@
             var btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'mr-quote-expand';
-            btn.textContent = 'Click to expand...';
+            btn.textContent = document.body.dataset.quoteExpandLabel || 'Show more';
+            btn.setAttribute('aria-expanded', 'false');
             btn.addEventListener('click', function () {
               body.classList.remove('is-collapsed');
               btn.remove();
@@ -345,6 +346,24 @@
           window.selectedPostQuotes = new Map(stored.map(function (entry) { return [entry.id, entry]; }));
         } catch (_) { window.selectedPostQuotes = new Map(); }
       };
+      var getPostQuoteText = function (postId, fallback) {
+        var post = document.getElementById('post-' + postId);
+        var body = post && post.querySelector('.post-body');
+        if (!body) return fallback || '';
+        var copy = body.cloneNode(true);
+        copy.querySelectorAll('.mr-quote-expand').forEach(function (button) { button.remove(); });
+        var blockTags = /^(ADDRESS|ARTICLE|BLOCKQUOTE|DIV|H[1-6]|LI|OL|P|PRE|TABLE|TR|UL)$/;
+        var extractText = function (node) {
+          if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;
+          if (node.nodeType !== Node.ELEMENT_NODE) return '';
+          if (node.tagName === 'BR') return '\n';
+          if (node.tagName === 'IMG') return node.getAttribute('alt') || '';
+          var text = Array.from(node.childNodes).map(extractText).join('');
+          return blockTags.test(node.tagName) ? '\n' + text + '\n' : text;
+        };
+        var text = extractText(copy).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        return text || fallback || '';
+      };
       var syncQuoteButtons = function () {
         document.querySelectorAll('.post-quote-button').forEach(function (btn) {
           var selected = window.selectedPostQuotes.has(btn.dataset.postId);
@@ -376,7 +395,7 @@
         var entry = {
           id: postId,
           author: btn.getAttribute('data-author') || 'Member',
-          text: btn.getAttribute('data-quote') || ''
+          text: getPostQuoteText(postId, btn.getAttribute('data-quote'))
         };
         if (window.selectedPostQuotes.has(postId)) {
           window.selectedPostQuotes.delete(postId);
@@ -400,7 +419,9 @@
         window.insertReplyQuoteEntries(entries, attribution);
       };
       window.insertSelectedQuotes = function () {
-        var entries = Array.from(window.selectedPostQuotes.values());
+        var entries = Array.from(window.selectedPostQuotes.values()).map(function (entry) {
+          return Object.assign({}, entry, { text: getPostQuoteText(entry.id, entry.text) });
+        });
         if (!entries.length) return;
         window.appendQuoteEntries(entries);
         window.clearSelectedPostQuotes();
@@ -423,10 +444,11 @@
         syncQuoteButtons();
       });
       window.quotePost = function (btn) {
+        var postId = btn.getAttribute('data-post-id');
         window.appendQuoteEntries([{
-          id: btn.getAttribute('data-post-id'),
+          id: postId,
           author: btn.getAttribute('data-author') || 'Member',
-          text: btn.getAttribute('data-quote') || ''
+          text: getPostQuoteText(postId, btn.getAttribute('data-quote'))
         }]);
       };
 

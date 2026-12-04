@@ -182,6 +182,7 @@
   "insert_quotes": "Insert quotes",
   "clear_quotes": "Clear selection",
   "quote_attribution": "{author} said:",
+  "quote_expand": "Show more",
   "started_by": "Started by",
   "no_search_results": "No matching discussions for",
   "footer_forums": "Forum list",

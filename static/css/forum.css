@@ -1415,26 +1415,33 @@ html[data-theme="dark"] .thread-header h1 {
 .mr-quote-body.is-collapsed {
   max-height: 138px;
   overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+  padding-bottom: 30px;
 }
 
 .mr-quote-expand {
-  display: block;
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  padding: 5px 12px 7px;
+  min-height: 36px;
+  padding: 8px 12px;
   border: none;
-  background: var(--bg-quote-body);
-  color: var(--text-secondary);
+  background: linear-gradient(to bottom, transparent, var(--bg-quote-body) 38%);
+  color: var(--link);
   font-size: 0.79rem;
-  font-weight: 500;
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   text-align: center;
 }
 
 .mr-quote-expand:hover {
-  color: var(--link);
+  text-decoration: underline;
 }
 
 .prose code {
