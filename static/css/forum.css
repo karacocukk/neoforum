@@ -1765,8 +1765,13 @@ html[data-theme="dark"] .quick-reply-head {
   .thread-form .thread-form-select-wrap select::picker(select) {
     appearance: base-select;
     top: calc(anchor(bottom) + 6px);
-    left: calc(anchor(left) + 8px);
+    left: anchor(left);
     margin: 0;
+    border: 1px solid var(--border-btn);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--bg-surface) 90%, var(--text) 10%);
+    color: var(--text);
+    box-shadow: 0 8px 20px rgb(0 0 0 / 14%);
   }
 
   .thread-form .thread-form-select-wrap select::picker-icon {
