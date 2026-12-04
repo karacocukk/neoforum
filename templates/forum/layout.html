@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=16" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=17" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -33,7 +33,7 @@
     })();
   </script>
 </head>
-<body data-reported-label="{{ ui.reported_status }}" data-quote-attribution="{{ ui.quote_attribution }}">
+<body data-reported-label="{{ ui.reported_status }}" data-quote-attribution="{{ ui.quote_attribution }}" data-quote-selected-label="{{ ui.quote_selected }}">
   <header class="site-header" id="top">
     <!-- Tier 1: White Editorial Masthead -->
     <div class="header-masthead">
@@ -335,15 +335,51 @@
       }
 
       // Quote post helper for thread Quick Reply
+      window.selectedPostQuotes = new Map();
+      window.togglePostQuote = function (btn) {
+        var postId = btn.getAttribute('data-post-id');
+        var entry = {
+          id: postId,
+          author: btn.getAttribute('data-author') || 'Member',
+          text: btn.getAttribute('data-quote') || ''
+        };
+        if (window.selectedPostQuotes.has(postId)) {
+          window.selectedPostQuotes.delete(postId);
+          btn.classList.remove('is-quoted');
+          btn.setAttribute('aria-pressed', 'false');
+          btn.querySelector('.post-quote-label').textContent = btn.dataset.quoteLabel;
+          btn.querySelector('.plus-glyph').textContent = '+';
+        } else {
+          window.selectedPostQuotes.set(postId, entry);
+          btn.classList.add('is-quoted');
+          btn.setAttribute('aria-pressed', 'true');
+          btn.querySelector('.post-quote-label').textContent = document.body.dataset.quoteSelectedLabel;
+          btn.querySelector('.plus-glyph').textContent = '✓';
+        }
+      };
       window.quotePost = function (btn) {
         var author = btn.getAttribute('data-author') || 'Member';
         var raw = btn.getAttribute('data-quote') || '';
         var textarea = document.getElementById('reply-body');
         if (!textarea) return;
         var attribution = document.body.dataset.quoteAttribution || '{author} said:';
-        attribution = attribution.replace('{author}', author);
-        var quoted = '> **' + attribution + '**\n> ' + raw.replace(/\n/g, '\n> ') + '\n\n';
+        var entries = Array.from(window.selectedPostQuotes.values());
+        var targetId = btn.getAttribute('data-post-id');
+        if (!entries.some(function (entry) { return entry.id === targetId; })) {
+          entries.push({ id: targetId, author: author, text: raw });
+        }
+        var quoted = entries.map(function (entry) {
+          var label = attribution.replace('{author}', entry.author);
+          return '> **' + label + '**\n> ' + entry.text.replace(/\n/g, '\n> ');
+        }).join('\n\n') + '\n\n';
         textarea.value = textarea.value ? (textarea.value.trimEnd() + '\n\n' + quoted) : quoted;
+        window.selectedPostQuotes.clear();
+        document.querySelectorAll('.post-quote-button.is-quoted').forEach(function (quoteBtn) {
+          quoteBtn.classList.remove('is-quoted');
+          quoteBtn.setAttribute('aria-pressed', 'false');
+          quoteBtn.querySelector('.post-quote-label').textContent = quoteBtn.dataset.quoteLabel;
+          quoteBtn.querySelector('.plus-glyph').textContent = '+';
+        });
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
         textarea.dispatchEvent(new Event('input', { bubbles: true }));
         textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });

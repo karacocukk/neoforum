@@ -186,18 +186,22 @@
 
         <button
           type="button"
-          class="mr-post-btn"
+          class="mr-post-btn post-quote-button"
+          data-post-id="{{ post.id }}"
           data-author="{{ post.author_name }}"
           data-quote="{{ post.quote_text }}"
-          onclick="quotePost(this)"
+          data-quote-label="{{ ui.quote }}"
+          aria-pressed="false"
+          onclick="togglePostQuote(this)"
         >
           <span class="plus-glyph" aria-hidden="true">+</span>
-          <span>{{ ui.quote }}</span>
+          <span class="post-quote-label">{{ ui.quote }}</span>
         </button>
 
         <button
           type="button"
           class="mr-post-btn"
+          data-post-id="{{ post.id }}"
           data-author="{{ post.author_name }}"
           data-quote="{{ post.quote_text }}"
           onclick="quotePost(this)"
