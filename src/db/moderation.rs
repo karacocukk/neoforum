@@ -391,7 +391,11 @@ impl Db {
         }
     }
 
-    pub fn list_user_reported_post_ids(&self, reporter_id: i64, thread_id: i64) -> Result<HashSet<i64>> {
+    pub fn list_user_reported_post_ids(
+        &self,
+        reporter_id: i64,
+        thread_id: i64,
+    ) -> Result<HashSet<i64>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT r.post_id FROM post_reports r

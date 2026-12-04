@@ -729,7 +729,9 @@ pub(crate) async fn thread_page(
         ThreadShareLink {
             kind: "x".into(),
             label: chrome.ui.share_x.clone(),
-            href: format!("https://twitter.com/intent/tweet?url={encoded_url}&text={encoded_title}"),
+            href: format!(
+                "https://twitter.com/intent/tweet?url={encoded_url}&text={encoded_title}"
+            ),
         },
         ThreadShareLink {
             kind: "bluesky".into(),
