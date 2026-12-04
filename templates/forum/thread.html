@@ -492,7 +492,7 @@
         <span class="sr-only">{{ share.label }}</span>
       </a>
       {% endfor %}
-      <button type="button" class="thread-share-link share-copy" onclick="copyPageLink(this)" aria-label="{{ ui.copy_link }}" title="{{ ui.copy_link }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15 15 9"></path><path d="M8 8H6a4 4 0 0 0 0 8h2m8-8h2a4 4 0 0 1 0 8h-2"></path></svg><span class="sr-only">{{ ui.copy_link }}</span></button>
+      <button type="button" class="thread-share-link share-copy" onclick="copyPageLink(this)" aria-label="{{ ui.copy_link }}" data-tooltip="{{ ui.copy_link }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15 15 9"></path><path d="M8 8H6a4 4 0 0 0 0 8h2m8-8h2a4 4 0 0 1 0 8h-2"></path></svg><span class="sr-only">{{ ui.copy_link }}</span></button>
     </div>
   </div>
 </div>
