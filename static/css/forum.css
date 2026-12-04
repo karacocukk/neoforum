@@ -1946,9 +1946,27 @@ html[data-theme="dark"] .quick-reply-head {
   pointer-events: none;
 }
 .reply-editor-highlight-line { display: block; min-height: 1.55em; }
-.reply-editor-highlight-line.is-quote {
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--steel) 11%, var(--bg-surface));
+.reply-editor-quote {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--border-btn);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bg-surface) 94%, var(--steel));
+  color: var(--text);
+}
+.reply-editor-quote-header {
+  padding: .1em .75em;
+  border-bottom: 1px solid var(--border-btn);
+  background: color-mix(in srgb, var(--bg-ice) 76%, var(--steel));
+  font-weight: 600;
+  line-height: 1.55;
+}
+.reply-editor-quote-body {
+  min-height: 1.55em;
+  padding: .1em .9em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  line-height: 1.55;
 }
 .reply-editor-shell textarea {
   position: relative;
