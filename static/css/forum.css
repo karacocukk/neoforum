@@ -2776,6 +2776,12 @@ html[data-theme="dark"] .meta-pill-locked {
   border: 1px solid #f5d491;
   color: #7c4a03;
 }
+.email-verification-banner a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 html[data-theme="dark"] .site-announcement.is-info {
   background: rgba(59, 130, 246, 0.14);
   border-color: rgba(96, 165, 250, 0.35);

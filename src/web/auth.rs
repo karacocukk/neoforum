@@ -26,7 +26,8 @@ pub(crate) async fn admin_login_page(
         return Redirect::to(&state.url("/install")).into_response();
     }
     let (site_name, logo_url) = branded(&state);
-    let ui = ui_text(&state);
+    let mut ui = ui_text(&state);
+    set_session_email_verification_banner(&state, &headers, &mut ui);
     let notice_text = match query.notice.as_deref() {
         Some("password_reset") => ui.reset_pw_notice_done.clone(),
         Some("email_verified") => ui.account_notice_email_verified.clone(),
@@ -121,7 +122,8 @@ pub(crate) async fn register_page(State(state): State<AppState>, headers: Header
             .into_response();
     }
     let (site_name, logo_url) = branded(&state);
-    let ui = ui_text(&state);
+    let mut ui = ui_text(&state);
+    set_session_email_verification_banner(&state, &headers, &mut ui);
     let mail_enabled = state.db.mail_settings().is_enabled();
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(AdminAccessTemplate {
@@ -367,7 +369,8 @@ pub(crate) async fn forgot_password_page(
     headers: HeaderMap,
 ) -> Response {
     let (site_name, logo_url) = branded(&state);
-    let ui = ui_text(&state);
+    let mut ui = ui_text(&state);
+    set_session_email_verification_banner(&state, &headers, &mut ui);
     let mail_enabled = state.db.mail_settings().is_enabled();
     let sent = query.notice.as_deref() == Some("sent");
     let error_text = match query.err.as_deref() {
@@ -474,7 +477,8 @@ pub(crate) async fn reset_password_page(
     headers: HeaderMap,
 ) -> Response {
     let (site_name, logo_url) = branded(&state);
-    let ui = ui_text(&state);
+    let mut ui = ui_text(&state);
+    set_session_email_verification_banner(&state, &headers, &mut ui);
     let peek = state
         .db
         .peek_valid_auth_token(&token, "password_reset")

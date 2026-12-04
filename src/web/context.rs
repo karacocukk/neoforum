@@ -92,8 +92,47 @@ pub(crate) fn session_token(headers: &HeaderMap) -> Option<String> {
     cookie_value(headers, SESSION_COOKIE)
 }
 
+pub(crate) fn email_verification_banner_visible(
+    state: &AppState,
+    user_id: Option<i64>,
+    is_admin: bool,
+    is_moderator: bool,
+) -> bool {
+    user_id.is_some_and(|user_id| {
+        let mail_settings = state.db.mail_settings();
+        mail_settings.is_enabled()
+            && mail_settings.require_email_verification
+            && !is_admin
+            && !is_moderator
+            && !state.db.is_user_email_verified(user_id).unwrap_or(false)
+    })
+}
+
+pub(crate) fn set_session_email_verification_banner(
+    state: &AppState,
+    headers: &HeaderMap,
+    ui: &mut UiText,
+) {
+    let session = session_token(headers).and_then(|token| {
+        state
+            .db
+            .session_context(&token)
+            .map_err(|err| tracing::error!(?err, "failed to load session for verification notice"))
+            .ok()
+            .flatten()
+    });
+    ui.show_email_verification_banner = session.is_some_and(|session| {
+        email_verification_banner_visible(
+            state,
+            Some(session.user_id),
+            session.is_admin,
+            session.is_moderator,
+        )
+    });
+}
+
 pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChrome {
-    let ui = ui_text(state);
+    let mut ui = ui_text(state);
     let (site_name, logo_url) = branded(state);
     let session = match session_token(headers).and_then(|token| {
         state
@@ -127,6 +166,12 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
             csrf_token: String::new(),
         },
     };
+    ui.show_email_verification_banner = email_verification_banner_visible(
+        state,
+        session.user_id,
+        session.is_admin,
+        session.is_moderator,
+    );
     PageChrome {
         ui,
         base_path: state.base_path.clone(),
