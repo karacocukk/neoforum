@@ -255,7 +255,15 @@ pub(crate) async fn account_profile_page(
     if profile.avatar_url.starts_with('/') {
         profile.avatar_url = state.url(&profile.avatar_url);
     }
-    let notice_text = account_notice_text(&chrome.ui, query.notice.as_deref());
+    let verification_notice = matches!(
+        query.notice.as_deref(),
+        Some("verification_sent" | "registration_verification_sent")
+    );
+    let notice_text = if profile.email_verified && verification_notice {
+        String::new()
+    } else {
+        account_notice_text(&chrome.ui, query.notice.as_deref())
+    };
     let error_text = account_error_text(&chrome.ui, query.err.as_deref());
     render_html(AccountProfileTemplate {
         ui: chrome.ui,
@@ -365,7 +373,15 @@ pub(crate) async fn account_security_page(
     if profile.avatar_url.starts_with('/') {
         profile.avatar_url = state.url(&profile.avatar_url);
     }
-    let notice_text = account_notice_text(&chrome.ui, query.notice.as_deref());
+    let verification_notice = matches!(
+        query.notice.as_deref(),
+        Some("verification_sent" | "registration_verification_sent")
+    );
+    let notice_text = if profile.email_verified && verification_notice {
+        String::new()
+    } else {
+        account_notice_text(&chrome.ui, query.notice.as_deref())
+    };
     let error_text = account_error_text(&chrome.ui, query.err.as_deref());
     let mail_enabled = state.db.mail_settings().is_enabled();
     render_html(AccountSecurityTemplate {
