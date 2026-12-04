@@ -195,13 +195,19 @@
           <span>{{ ui.quote }}</span>
         </button>
 
-        <a href="#quick-reply" class="mr-post-btn">
+        <button
+          type="button"
+          class="mr-post-btn"
+          data-author="{{ post.author_name }}"
+          data-quote="{{ post.quote_text }}"
+          onclick="quotePost(this)"
+        >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 17 4 12 9 7"></polyline>
             <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
           </svg>
           <span>{{ ui.reply }}</span>
-        </a>
+        </button>
       </div>
     </footer>
     {% endif %}

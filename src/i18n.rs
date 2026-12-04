@@ -182,6 +182,7 @@ pub struct UiText {
     pub love: String,
     pub helpful: String,
     pub quote: String,
+    pub quote_attribution: String,
     pub started_by: String,
     pub no_search_results: String,
     pub footer_forums: String,

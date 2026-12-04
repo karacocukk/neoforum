@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=15" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=16" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -33,7 +33,7 @@
     })();
   </script>
 </head>
-<body data-reported-label="{{ ui.reported_status }}">
+<body data-reported-label="{{ ui.reported_status }}" data-quote-attribution="{{ ui.quote_attribution }}">
   <header class="site-header" id="top">
     <!-- Tier 1: White Editorial Masthead -->
     <div class="header-masthead">
@@ -340,8 +340,12 @@
         var raw = btn.getAttribute('data-quote') || '';
         var textarea = document.getElementById('reply-body');
         if (!textarea) return;
-        var quoted = '> **' + author + ' said:**\n> ' + raw.replace(/\n/g, '\n> ') + '\n\n';
+        var attribution = document.body.dataset.quoteAttribution || '{author} said:';
+        attribution = attribution.replace('{author}', author);
+        var quoted = '> **' + attribution + '**\n> ' + raw.replace(/\n/g, '\n> ') + '\n\n';
         textarea.value = textarea.value ? (textarea.value.trimEnd() + '\n\n' + quoted) : quoted;
+        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
         textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
         textarea.focus();
       };
