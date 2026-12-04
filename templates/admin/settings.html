@@ -29,6 +29,24 @@
         </select>
       </div>
 
+      <div class="adm-field">
+        <label for="homepage_content">{{ ui.admin_homepage_content_label }}</label>
+        <select id="homepage_content" name="homepage_content">
+          <option value="latest" {% if settings.homepage_content == "latest" %}selected{% endif %}>{{ ui.admin_homepage_latest }}</option>
+          <option value="forums" {% if settings.homepage_content == "forums" %}selected{% endif %}>{{ ui.admin_homepage_forums }}</option>
+        </select>
+      </div>
+
+      <div class="adm-field adm-field-full">
+        <label for="homepage_title">{{ ui.admin_homepage_title_label }}</label>
+        <input id="homepage_title" name="homepage_title" value="{{ settings.homepage_title }}" maxlength="100" />
+        <p class="field-help">{{ ui.admin_homepage_title_help }}</p>
+        <p class="field-help"><strong>{{ ui.admin_homepage_title_preview }}:</strong>
+          {% if settings.homepage_title != "" %}{{ settings.homepage_title }}{% else if settings.homepage_content == "forums" %}{{ ui.admin_homepage_forums }}{% else %}{{ ui.admin_homepage_latest }}{% endif %}
+          | {{ settings.forum_name }}
+        </p>
+      </div>
+
       <div class="adm-field adm-field-full">
         <label for="tagline">{{ ui.admin_tagline_label }} <span class="field-optional">{{ ui.optional }}</span></label>
         <input id="tagline" name="tagline" value="{{ settings.tagline }}" placeholder="{{ ui.admin_tagline_placeholder }}" maxlength="160" />

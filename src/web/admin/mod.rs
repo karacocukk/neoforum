@@ -445,6 +445,22 @@ pub(crate) async fn admin_settings_action(
         .as_deref()
         .map(|s| s.trim().chars().take(160).collect::<String>())
         .unwrap_or(existing.tagline);
+    let homepage_title = form
+        .homepage_title
+        .as_deref()
+        .map(|s| {
+            s.trim()
+                .chars()
+                .filter(|character| !character.is_control())
+                .take(100)
+                .collect::<String>()
+        })
+        .unwrap_or(existing.homepage_title);
+    let homepage_content = match form.homepage_content.as_deref() {
+        Some("latest") => "latest".to_string(),
+        Some("forums") => "forums".to_string(),
+        _ => existing.homepage_content,
+    };
     let registration_open = match form.registration_open.as_deref() {
         Some("1") | Some("on") | Some("true") => true,
         Some("0") | Some("off") | Some("false") => false,
@@ -473,6 +489,8 @@ pub(crate) async fn admin_settings_action(
         forum_name: name.to_string(),
         logo_url: resolved_logo,
         tagline,
+        homepage_title,
+        homepage_content,
         language: form.language,
         registration_open,
         announcement_text,

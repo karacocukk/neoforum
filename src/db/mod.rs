@@ -230,6 +230,12 @@ impl Db {
         let forum_name = get_str("forum_name", "NeoForum");
         let logo_url = get_str("forum_logo_url", "");
         let tagline = get_str("forum_tagline", "");
+        let homepage_title = get_str("homepage_title", "Yeni nesil forum");
+        let homepage_content = if get_str("homepage_content", "latest") == "forums" {
+            "forums".into()
+        } else {
+            "latest".into()
+        };
         let language = get_str("forum_language", "en");
         let registration_open = get_str("registration_open", "1") != "0";
         let announcement_text = get_str("announcement_text", "");
@@ -247,6 +253,8 @@ impl Db {
             forum_name,
             logo_url,
             tagline,
+            homepage_title,
+            homepage_content,
             language,
             registration_open,
             announcement_text,
@@ -272,6 +280,15 @@ impl Db {
         upsert("forum_name", settings.forum_name.trim())?;
         upsert("forum_logo_url", settings.logo_url.trim())?;
         upsert("forum_tagline", settings.tagline.trim())?;
+        upsert("homepage_title", settings.homepage_title.trim())?;
+        upsert(
+            "homepage_content",
+            if settings.homepage_content == "forums" {
+                "forums"
+            } else {
+                "latest"
+            },
+        )?;
         upsert("forum_language", settings.language.trim())?;
         upsert(
             "registration_open",

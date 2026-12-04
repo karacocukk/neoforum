@@ -56,10 +56,54 @@ fn encode_query_component(value: &str) -> String {
     encoded
 }
 
+fn compose_document_title(title: &str, site_name: &str) -> String {
+    format!("{} | {}", title.trim(), site_name.trim())
+}
+
+pub(crate) async fn home_page(
+    State(state): State<AppState>,
+    Query(q): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let settings = state.db.forum_extended_settings();
+    let ui = ui_text(&state);
+    let fallback_title = if settings.homepage_content == "forums" {
+        ui.nav_forum_list
+    } else {
+        ui.latest_page_title
+    };
+    let title_prefix = if settings.homepage_title.trim().is_empty() {
+        fallback_title
+    } else {
+        settings.homepage_title
+    };
+    let (site_name, _) = branded(&state);
+    let document_title = compose_document_title(&title_prefix, &site_name);
+
+    if settings.homepage_content == "forums" {
+        forum_list_page_with_title(state, headers, document_title).await
+    } else {
+        let pagination_base_url = state.url("/");
+        index_trending_with_title(state, q, headers, Some(document_title), pagination_base_url)
+            .await
+    }
+}
+
 pub(crate) async fn index_trending(
     State(state): State<AppState>,
     Query(q): Query<PageQuery>,
     headers: HeaderMap,
+) -> Response {
+    let pagination_base_url = state.url("/trending");
+    index_trending_with_title(state, q, headers, None, pagination_base_url).await
+}
+
+async fn index_trending_with_title(
+    state: AppState,
+    q: PageQuery,
+    headers: HeaderMap,
+    title_override: Option<String>,
+    pagination_base_url: String,
 ) -> Response {
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
@@ -69,20 +113,28 @@ pub(crate) async fn index_trending(
         Err(err) => return db_error_response(&state, err, "list_trending"),
     };
     apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
-    let (threads, pagination) =
-        paginate_vec(all_threads, q.page, THREADS_PER_PAGE, state.url("/"), "");
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        pagination_base_url,
+        "",
+    );
     let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
     let page_title = chrome.ui.latest_page_title.clone();
+    let document_title =
+        title_override.unwrap_or_else(|| compose_document_title(&page_title, &chrome.site_name));
     let page_subtitle = chrome.ui.latest_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "trending".into(),
         page_title,
+        document_title,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -127,12 +179,14 @@ pub(crate) async fn new_posts_page(
     };
     let stats = default_stats(&state.db);
     let page_title = chrome.ui.new_posts_page_title.clone();
+    let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.new_posts_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "new_posts".into(),
         page_title,
+        document_title,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -177,12 +231,14 @@ pub(crate) async fn unanswered_page(
     };
     let stats = default_stats(&state.db);
     let page_title = chrome.ui.unanswered_page_title.clone();
+    let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.unanswered_page_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "unanswered".into(),
         page_title,
+        document_title,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -229,12 +285,14 @@ pub(crate) async fn followed_threads_page(
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let page_title = chrome.ui.followed_title.clone();
+    let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.followed_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "followed".into(),
         page_title,
+        document_title,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -278,12 +336,14 @@ pub(crate) async fn popular_threads_page(
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let page_title = chrome.ui.popular_title.clone();
+    let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.popular_subtitle.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "popular".into(),
         page_title,
+        document_title,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -347,11 +407,13 @@ pub(crate) async fn guides_page(
     let stats = default_stats(&state.db);
     let page_subtitle = chrome.ui.guides_page_subtitle.clone();
     let page_title = chrome.ui.nav_guides.clone();
+    let document_title = compose_document_title(&page_title, &chrome.site_name);
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "guides".into(),
         page_title,
+        document_title,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -371,6 +433,14 @@ pub(crate) async fn guides_page(
 }
 
 pub(crate) async fn forum_list_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    forum_list_page_with_title(state, headers, String::new()).await
+}
+
+async fn forum_list_page_with_title(
+    state: AppState,
+    headers: HeaderMap,
+    title_override: String,
+) -> Response {
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
@@ -379,10 +449,16 @@ pub(crate) async fn forum_list_page(State(state): State<AppState>, headers: Head
         Err(err) => return db_error_response(&state, err, "list_forum_groups"),
     };
     let stats = default_stats(&state.db);
+    let document_title = if title_override.is_empty() {
+        compose_document_title(&chrome.ui.nav_forum_list, &chrome.site_name)
+    } else {
+        title_override
+    };
     render_html(ForumsTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "forums".into(),
+        document_title,
         groups,
         stats,
         site_name: chrome.site_name,
@@ -538,12 +614,14 @@ pub(crate) async fn category_page(
     };
     let stats = default_stats(&state.db);
     let title = cat.name.clone();
+    let document_title = compose_document_title(&title, &chrome.site_name);
     let subtitle = cat.description.clone();
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "forums".into(),
         page_title: title,
+        document_title,
         page_subtitle: subtitle,
         active_category: Some(cat),
         can_post_in_category,

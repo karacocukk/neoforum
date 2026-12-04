@@ -34,6 +34,8 @@ pub struct ForumExtendedSettings {
     pub forum_name: String,
     pub logo_url: String,
     pub tagline: String,
+    pub homepage_title: String,
+    pub homepage_content: String,
     pub language: String,
     pub registration_open: bool,
     pub announcement_text: String,

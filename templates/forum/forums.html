@@ -1,6 +1,6 @@
 {% extends "forum/layout.html" %}
 
-{% block title %}{{ ui.nav_forum_list }} | {{ site_name }}{% endblock %}
+{% block title %}{{ document_title }}{% endblock %}
 
 {% block content %}
 <div class="page-head">
@@ -16,7 +16,7 @@
 
 <div class="nf-tabs" role="tablist">
   <a href="{{ base_path }}/forums" class="nf-tab is-active">{{ ui.nav_forum_list }}</a>
-  <a href="{{ base_path }}/" class="nf-tab">{{ ui.nav_latest }}</a>
+  <a href="{{ base_path }}/trending" class="nf-tab">{{ ui.nav_latest }}</a>
   <a href="{{ base_path }}/new-posts" class="nf-tab">{{ ui.nav_new_posts }}</a>
   <a href="{{ base_path }}/unanswered" class="nf-tab">{{ ui.nav_unanswered }}</a>
   <a href="{{ base_path }}/guides" class="nf-tab">{{ ui.nav_guides }}</a>

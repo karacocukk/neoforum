@@ -165,6 +165,8 @@ pub(crate) struct AdminSettingsForm {
     pub(crate) forum_logo_url: String,
     pub(crate) logo_upload_data: Option<String>,
     pub(crate) tagline: Option<String>,
+    pub(crate) homepage_title: Option<String>,
+    pub(crate) homepage_content: Option<String>,
     pub(crate) language: String,
     pub(crate) registration_open: Option<String>,
     pub(crate) announcement_text: Option<String>,

@@ -1,6 +1,6 @@
 {% extends "forum/layout.html" %}
 
-{% block title %}{% if active_tab == "trending" %}{{ ui.latest_document_title }}{% else %}{{ page_title }} | {{ site_name }}{% endif %}{% endblock %}
+{% block title %}{{ document_title }}{% endblock %}
 
 {% block content %}
 {% match active_category %}
@@ -42,7 +42,7 @@
 <!-- Page navigation tabs -->
 <div class="nf-tabs" role="tablist">
   <a href="{{ base_path }}/forums" class="nf-tab{% if active_tab == "forums" %} is-active{% endif %}">{{ ui.nav_forum_list }}</a>
-  <a href="{{ base_path }}/" class="nf-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>
+  <a href="{{ base_path }}/trending" class="nf-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>
   <a href="{{ base_path }}/new-posts" class="nf-tab{% if active_tab == "new_posts" %} is-active{% endif %}">{{ ui.nav_new_posts }}</a>
   <a href="{{ base_path }}/unanswered" class="nf-tab{% if active_tab == "unanswered" %} is-active{% endif %}">{{ ui.nav_unanswered }}</a>
   <a href="{{ base_path }}/guides" class="nf-tab{% if active_tab == "guides" %} is-active{% endif %}">{{ ui.nav_guides }}</a>

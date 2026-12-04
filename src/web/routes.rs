@@ -23,7 +23,7 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/sitemap.xml", get(forum::sitemap_xml))
         .route("/trending", get(forum::index_trending));
     let r = if include_root {
-        r.route("/", get(forum::index_trending))
+        r.route("/", get(forum::home_page))
     } else {
         r
     };
@@ -246,8 +246,8 @@ pub fn build_router(state: AppState) -> Router {
     } else {
         let bp = &state.base_path;
         Router::new()
-            .route(bp, get(forum::index_trending))
-            .route(&format!("{bp}/"), get(forum::index_trending))
+            .route(bp, get(forum::home_page))
+            .route(&format!("{bp}/"), get(forum::home_page))
             .nest(bp, subroutes(false))
     };
 

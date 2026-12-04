@@ -230,7 +230,8 @@ impl Db {
             CREATE INDEX IF NOT EXISTS idx_mail_logs_created ON mail_logs(created_at DESC);
 
             INSERT OR IGNORE INTO forum_settings (key, value) VALUES
-                ('forum_name', 'NeoForum'), ('forum_logo_url', ''), ('forum_language', 'en');
+                ('forum_name', 'NeoForum'), ('forum_logo_url', ''), ('forum_language', 'en'),
+                ('homepage_title', 'Yeni nesil forum'), ('homepage_content', 'latest');
             ",
         )?;
         let _ = conn.execute(
@@ -372,6 +373,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (10, "temporary_user_mutes"),
         (11, "per_thread_reply_drafts"),
         (12, "deduplicated_thread_views"),
+        (13, "homepage_content_and_title_settings"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
