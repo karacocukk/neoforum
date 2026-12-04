@@ -1,6 +1,6 @@
 use super::{db_language, parse_age_hours, record_audit_log, Db};
 use chrono::Utc;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Connection, OptionalExtension, Result, TransactionBehavior};
 use std::collections::HashSet;
 
 use crate::i18n::{
@@ -222,6 +222,51 @@ impl Db {
             .collect())
     }
 
+    pub fn record_thread_view_at(
+        &self,
+        thread_id: i64,
+        viewer_hash: &str,
+        now: i64,
+    ) -> Result<bool> {
+        const VIEW_WINDOW_SECONDS: i64 = 24 * 60 * 60;
+        let cutoff = now - VIEW_WINDOW_SECONDS;
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+
+        // Only keep visitor keys for the active deduplication window.
+        tx.execute(
+            "DELETE FROM thread_views WHERE last_viewed_at <= ?1",
+            params![cutoff],
+        )?;
+        let previous_view = tx
+            .query_row(
+                "SELECT last_viewed_at FROM thread_views
+                 WHERE thread_id = ?1 AND viewer_hash = ?2",
+                params![thread_id, viewer_hash],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?;
+        let should_count = previous_view.map_or(true, |last_viewed_at| last_viewed_at <= cutoff);
+        tx.execute(
+            "INSERT INTO thread_views (thread_id, viewer_hash, last_viewed_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(thread_id, viewer_hash) DO UPDATE
+             SET last_viewed_at = excluded.last_viewed_at",
+            params![thread_id, viewer_hash, now],
+        )?;
+
+        let counted = if should_count {
+            tx.execute(
+                "UPDATE threads SET view_count = view_count + 1 WHERE id = ?1",
+                params![thread_id],
+            )? > 0
+        } else {
+            false
+        };
+        tx.commit()?;
+        Ok(counted)
+    }
+
     pub fn get_thread_and_posts(
         &self,
         thread_id: i64,
@@ -229,11 +274,6 @@ impl Db {
     ) -> Result<Option<(ThreadDetail, Vec<PostView>)>> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
-        let _ = conn.execute(
-            "UPDATE threads SET view_count = view_count + 1 WHERE id = ?1",
-            params![thread_id],
-        );
-
         let mut t_stmt = conn.prepare(
             "
             SELECT
@@ -666,7 +706,7 @@ impl Db {
                 category_id, author_id, title, slug, prefix, prefix_color,
                 view_count, reply_count, reaction_count, is_pinned, is_wiki,
                 created_at, last_post_at, last_poster_id
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 1, 0, 0, 0, ?7, ?8, ?8, ?2)",
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, 0, 0, 0, ?7, ?8, ?8, ?2)",
             params![
                 category_id,
                 author_id,

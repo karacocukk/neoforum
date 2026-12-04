@@ -5,6 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use rand::{distr::Alphanumeric, RngExt};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
     net::SocketAddr,
@@ -13,6 +14,7 @@ use std::{
 };
 
 pub const AUTH_CSRF_COOKIE: &str = "neoforum_auth_csrf";
+pub const VISITOR_COOKIE: &str = "neoforum_visitor";
 
 const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
@@ -67,6 +69,19 @@ pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
             let (k, v) = part.trim().split_once('=')?;
             (k == name).then(|| v.to_string())
         })
+}
+
+pub fn visitor_cookie_token(headers: &HeaderMap) -> Option<String> {
+    cookie_value(headers, VISITOR_COOKIE)
+        .filter(|token| token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+}
+
+pub fn hash_viewer_key(kind: &str, value: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(kind.as_bytes());
+    hasher.update([0]);
+    hasher.update(value.as_bytes());
+    format!("{:x}", hasher.finalize())
 }
 
 pub fn pre_auth_csrf_token(headers: &HeaderMap) -> String {

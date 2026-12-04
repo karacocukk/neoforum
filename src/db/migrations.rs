@@ -41,7 +41,7 @@ impl Db {
                 slug TEXT NOT NULL,
                 prefix TEXT,
                 prefix_color TEXT NOT NULL DEFAULT '#1d5fa7',
-                view_count INTEGER NOT NULL DEFAULT 1,
+                view_count INTEGER NOT NULL DEFAULT 0,
                 reply_count INTEGER NOT NULL DEFAULT 0,
                 reaction_count INTEGER NOT NULL DEFAULT 0,
                 is_pinned INTEGER NOT NULL DEFAULT 0,
@@ -63,6 +63,16 @@ impl Db {
                 edited_at TEXT,
                 is_hidden INTEGER NOT NULL DEFAULT 0
             );
+
+            CREATE TABLE IF NOT EXISTS thread_views (
+                thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+                viewer_hash TEXT NOT NULL,
+                last_viewed_at INTEGER NOT NULL,
+                PRIMARY KEY (thread_id, viewer_hash)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_thread_views_last_viewed
+                ON thread_views(last_viewed_at);
 
             CREATE TABLE IF NOT EXISTS post_reactions (
                 post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
@@ -361,6 +371,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (9, "post_moderation_visibility"),
         (10, "temporary_user_mutes"),
         (11, "per_thread_reply_drafts"),
+        (12, "deduplicated_thread_views"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {

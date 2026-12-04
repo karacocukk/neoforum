@@ -8,6 +8,7 @@ use axum::{
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Redirect, Response},
 };
+use chrono::Utc;
 use std::time::Instant;
 
 pub(crate) const THREADS_PER_PAGE: usize = 25;
@@ -664,6 +665,25 @@ pub(crate) async fn thread_page(
     }
 
     let sort_by_reactions = q.view.as_deref() == Some("reaction_score");
+    let (viewer_hash, visitor_cookie) = if let Some(user_id) = chrome.session.user_id {
+        (
+            crate::security::hash_viewer_key("user", &user_id.to_string()),
+            None,
+        )
+    } else {
+        let token = crate::security::visitor_cookie_token(&headers)
+            .unwrap_or_else(crate::security::generate_token);
+        (
+            crate::security::hash_viewer_key("guest", &token),
+            Some(token),
+        )
+    };
+    if let Err(err) = state
+        .db
+        .record_thread_view_at(id, &viewer_hash, Utc::now().timestamp())
+    {
+        return db_error_response(&state, err, "record_thread_view");
+    }
     let (thread, all_posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
         Ok(Some(v)) => v,
         Ok(None) => {
@@ -793,7 +813,7 @@ pub(crate) async fn thread_page(
     })
     .to_string()
     .replace('<', "\\u003c");
-    render_html(ThreadTemplate {
+    let response = render_html(ThreadTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         canonical_url,
@@ -816,7 +836,12 @@ pub(crate) async fn thread_page(
         account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         render_us: start.elapsed().as_micros(),
-    })
+    });
+    if let Some(token) = visitor_cookie {
+        visitor_cookie_response(response, &token, state.cookie_path())
+    } else {
+        response
+    }
 }
 
 pub(crate) async fn post_permalink_redirect(

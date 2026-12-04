@@ -5,7 +5,7 @@ use crate::{
     normalize_base_path,
     permissions::Actor,
     prefix_url,
-    security::{cookie_secure_flag, cookie_value, RateLimiter},
+    security::{cookie_secure_flag, cookie_value, RateLimiter, VISITOR_COOKIE},
 };
 use askama::Template;
 use axum::{
@@ -168,6 +168,21 @@ pub(crate) fn clear_session_cookie(mut response: Response, cookie_path: &str) ->
     let secure = cookie_secure_flag();
     let value = format!(
         "{SESSION_COOKIE}=; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
+    );
+    if let Ok(value) = HeaderValue::from_str(&value) {
+        response.headers_mut().append(header::SET_COOKIE, value);
+    }
+    response
+}
+
+pub(crate) fn visitor_cookie_response(
+    mut response: Response,
+    token: &str,
+    cookie_path: &str,
+) -> Response {
+    let secure = cookie_secure_flag();
+    let value = format!(
+        "{VISITOR_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Lax; Max-Age=86400{secure}"
     );
     if let Ok(value) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, value);
