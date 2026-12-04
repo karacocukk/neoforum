@@ -90,12 +90,17 @@
         <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="thread-menu-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <label for="move-thread-category">{{ ui.move_thread_category }}</label>
-          <select id="move-thread-category" name="category_id" required>
-            <option value="" selected disabled>{{ ui.choose_destination_forum }}</option>
-            {% for forum in move_forums %}
-            <option value="{{ forum.id }}">{{ forum.label }}</option>
-            {% endfor %}
-          </select>
+          <div class="thread-select-wrap">
+            <select id="move-thread-category" name="category_id" required>
+              <option value="" selected disabled>{{ ui.choose_destination_forum }}</option>
+              {% for forum in move_forums %}
+              <option value="{{ forum.id }}">{{ forum.label }}</option>
+              {% endfor %}
+            </select>
+            <svg class="thread-select-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" />
+            </svg>
+          </div>
           <button type="submit" class="thread-menu-item">{{ ui.move_thread }}</button>
         </form>
         <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="thread-menu-form thread-menu-danger" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">

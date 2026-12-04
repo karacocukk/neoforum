@@ -1114,16 +1114,44 @@ html[data-theme="dark"] .thread-header h1 {
   font-size: 0.78rem;
 }
 
+.thread-select-wrap {
+  position: relative;
+  width: 100%;
+}
+
 .thread-menu-form select {
+  box-sizing: border-box;
   width: 100%;
   min-height: 34px;
-  padding: 5px 8px;
+  padding: 5px 36px 5px 8px;
   border: 1px solid var(--border-btn);
   border-radius: 4px;
   background: var(--bg-surface);
   color: var(--text);
   font: inherit;
   font-size: 0.86rem;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.thread-select-chevron {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 12px;
+  height: 12px;
+  color: var(--text-secondary);
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: transform 120ms ease;
+}
+
+.thread-select-wrap:focus-within .thread-select-chevron {
+  transform: translateY(-50%) rotate(180deg);
 }
 
 .thread-menu-danger {
