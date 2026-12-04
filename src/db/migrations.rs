@@ -374,9 +374,29 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (11, "per_thread_reply_drafts"),
         (12, "deduplicated_thread_views"),
         (13, "homepage_content_and_title_settings"),
+        (14, "collapse_duplicate_reply_quote_notifications"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
+        let already_applied: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version=?1)",
+            params![version],
+            |row| row.get(0),
+        )?;
+        if version == 14 && !already_applied {
+            conn.execute(
+                "DELETE FROM user_notifications
+                 WHERE kind='reply'
+                   AND EXISTS (
+                       SELECT 1 FROM user_notifications AS quoted
+                       WHERE quoted.user_id=user_notifications.user_id
+                         AND quoted.actor_id=user_notifications.actor_id
+                         AND quoted.post_id=user_notifications.post_id
+                         AND quoted.kind='quote'
+                   )",
+                [],
+            )?;
+        }
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
             params![version, name, now],
