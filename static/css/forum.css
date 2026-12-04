@@ -1928,6 +1928,41 @@ html[data-theme="dark"] .quick-reply-head {
 }
 .quote-queue-controls .quote-queue-insert { border-color: var(--steel); background: var(--steel); color: #fff; }
 .quote-queue-controls button:hover { filter: brightness(.97); }
+.reply-editor-shell { position: relative; width: 100%; }
+.reply-editor-highlight {
+  position: absolute;
+  z-index: 0;
+  inset: 1px;
+  overflow: hidden;
+  padding: 10px 12px;
+  border-radius: 0 0 7px 7px;
+  color: var(--text);
+  font: inherit;
+  font-size: .92rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  pointer-events: none;
+}
+.reply-editor-highlight-line { display: block; min-height: 1.55em; }
+.reply-editor-highlight-line.is-quote {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--steel) 11%, var(--bg-surface));
+}
+.reply-editor-shell textarea {
+  position: relative;
+  z-index: 1;
+  display: block;
+  background: transparent !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.reply-editor-shell textarea::placeholder { color: var(--text-muted); -webkit-text-fill-color: var(--text-muted); }
+.reply-editor-shell textarea::selection { background: rgb(79 112 158 / 22%); color: transparent; -webkit-text-fill-color: transparent; }
 
 .reply-attachment-dropzone {
   display: flex;
@@ -2560,7 +2595,7 @@ html[data-theme="dark"] .meta-pill-locked {
   .thread-toolbar, .thread-header-meta, .thread-bottom-bar { align-items: flex-start; flex-direction: column; }
   .thread-toolbar .toolbar-left, .thread-toolbar .toolbar-right { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
   .quick-reply-panel { padding: 12px; }
-  .quick-reply-form textarea { min-height: 140px; font-size: 16px; }
+  .quick-reply-form textarea, .reply-editor-highlight { min-height: 140px; font-size: 16px; }
   .reply-format-toolbar { flex-wrap: wrap; gap: 4px; padding: 6px; }
   .reply-format-group { padding-right: 3px; }
   .reply-preview-toggle { margin-left: 0; }

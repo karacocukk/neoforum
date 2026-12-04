@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=18" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=20" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -400,7 +400,7 @@
         var attribution = document.body.dataset.quoteAttribution || '{author} said:';
         var quoted = entries.map(function (entry) {
           var label = attribution.replace('{author}', entry.author);
-          return '> **' + label + '**\n> ' + entry.text.replace(/\n/g, '\n> ');
+          return '> **' + label + '**\n> ' + entry.text.trim().replace(/\n/g, '\n> ');
         }).join('\n\n') + '\n\n';
         textarea.value = textarea.value ? (textarea.value.trimEnd() + '\n\n' + quoted) : quoted;
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
