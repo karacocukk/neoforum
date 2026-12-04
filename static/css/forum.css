@@ -1771,9 +1771,10 @@ html[data-theme="dark"] .quick-reply-head {
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text);
   font: inherit;
-  font-size: .82rem;
+  font-size: .9rem;
+  font-weight: 600;
   cursor: pointer;
   text-decoration: none;
   list-style: none;
@@ -1785,6 +1786,16 @@ html[data-theme="dark"] .quick-reply-head {
   background: var(--bg-surface);
   color: var(--text);
 }
+.reply-format-toolbar button strong { font-weight: 850; }
+.reply-format-toolbar button em { font-weight: 700; }
+.reply-format-toolbar button s { text-decoration-thickness: 2px; }
+.reply-format-toolbar button[data-format-line="## "] { font-weight: 800; }
+.reply-format-toolbar button[data-format-line="- "] span { font-size: 1.35rem; font-weight: 800; line-height: 1; }
+.reply-format-toolbar button[data-format-line="1. "] span { font-size: .9rem; font-weight: 800; }
+.reply-format-toolbar button[data-format-line="&gt; "] { font-size: 1.22rem; font-weight: 800; }
+.reply-format-toolbar button svg,
+.reply-tool-more svg { width: 20px; height: 20px; stroke-width: 2.5; }
+.reply-tool-more svg { fill: currentColor; stroke: none; }
 
 .reply-more-tools { position: relative; }
 .reply-tool-more::-webkit-details-marker { display: none; }
@@ -1800,7 +1811,7 @@ html[data-theme="dark"] .quick-reply-head {
   cursor: pointer;
 }
 .reply-toolbar-attach:hover { border-color: var(--border-btn); background: var(--bg-surface); color: var(--link); }
-.reply-toolbar-attach svg { width: 18px; height: 18px; }
+.reply-toolbar-attach svg { width: 20px; height: 20px; stroke-width: 2.5; }
 .reply-emoji-toggle { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif !important; font-size: 1.2rem !important; }
 
 .reply-more-tools-panel {
