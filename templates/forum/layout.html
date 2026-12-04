@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=22" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=23" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -395,18 +395,9 @@
         window.updateQuoteQueueUI();
       };
       window.appendQuoteEntries = function (entries) {
-        var textarea = document.getElementById('reply-body');
-        if (!textarea || !entries.length) return;
+        if (!document.getElementById('reply-editor') || !entries.length || !window.insertReplyQuoteEntries) return;
         var attribution = document.body.dataset.quoteAttribution || '{author} said:';
-        var quoted = entries.map(function (entry) {
-          var label = attribution.replace('{author}', entry.author);
-          return '> **' + label + '**\n> ' + entry.text.trim().replace(/\n/g, '\n> ');
-        }).join('\n\n') + '\n\n';
-        textarea.value = textarea.value ? (textarea.value.trimEnd() + '\n\n' + quoted) : quoted;
-        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-        textarea.dispatchEvent(new Event('input', { bubbles: true }));
-        textarea.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        textarea.focus();
+        window.insertReplyQuoteEntries(entries, attribution);
       };
       window.insertSelectedQuotes = function () {
         var entries = Array.from(window.selectedPostQuotes.values());

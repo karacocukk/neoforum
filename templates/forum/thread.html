@@ -216,14 +216,14 @@
       </div>
     </div>
     <div class="reply-editor-shell">
-      <div id="reply-editor-highlight" class="reply-editor-highlight" aria-hidden="true"></div>
       <textarea
         id="reply-body"
         name="body"
-        rows="5"
-        placeholder="{{ ui.write_reply_placeholder }}"
-        required
+        class="reply-body-field"
+        tabindex="-1"
+        aria-hidden="true"
       ></textarea>
+      <div id="reply-editor" class="reply-editor-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="{{ ui.write_reply }}" data-placeholder="{{ ui.write_reply_placeholder }}"></div>
     </div>
     <small id="draft-status" class="reply-hint" aria-live="polite"></small>
     <div class="reply-attachment-dropzone" id="reply-attachment-dropzone">
@@ -252,71 +252,201 @@
   const form = document.querySelector('.quick-reply-form');
   if (!form) return;
   const editor = form.querySelector('textarea');
-  const editorHighlight = document.getElementById('reply-editor-highlight');
-  const autoGrowEditor = () => {
-    editor.style.height = 'auto';
-    const style = getComputedStyle(editor);
-    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.55;
-    const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
-    editor.style.height = `${editor.scrollHeight + (lineHeight * 2) + borders}px`;
+  const richEditor = document.getElementById('reply-editor');
+  let savedRange = null;
+  const serializeNode = (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue;
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    if (node.classList.contains('reply-editor-quote')) return node.dataset.markdown;
+    if (node.tagName === 'BR') return '\n';
+    return Array.from(node.childNodes).map(serializeNode).join('');
   };
-  const renderEditorHighlight = () => {
-    editorHighlight.replaceChildren();
-    const lines = editor.value.split('\n');
-    const addLine = (text) => {
-      const line = document.createElement('div');
-      line.className = 'reply-editor-highlight-line';
-      line.textContent = text || '\u00a0';
-      editorHighlight.append(line);
-    };
+  const editorValue = () => Array.from(richEditor.childNodes).map(serializeNode).join('');
+  const nodeIsQuote = (node) => {
+    const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+    return Boolean(element?.closest('.reply-editor-quote'));
+  };
+  const makeQuoteCard = (author, body, markdown) => {
+    const quote = document.createElement('div');
+    quote.className = 'reply-editor-quote';
+    quote.contentEditable = 'false';
+    quote.dataset.markdown = markdown;
+    const quoteHeader = document.createElement('div');
+    quoteHeader.className = 'reply-editor-quote-header';
+    quoteHeader.textContent = author;
+    const quoteBody = document.createElement('div');
+    quoteBody.className = 'reply-editor-quote-body';
+    quoteBody.textContent = body;
+    quote.append(quoteHeader, quoteBody);
+    return quote;
+  };
+  const renderEditorValue = (value) => {
+    richEditor.replaceChildren();
+    const lines = value.split('\n');
     for (let i = 0; i < lines.length;) {
       const header = lines[i].match(/^> \*\*(.+)\*\*$/);
-      if (!header) {
-        addLine(lines[i]);
+      if (header) {
+        const quoteLines = [lines[i++]];
+        const bodyLines = [];
+        while (i < lines.length && lines[i].startsWith('>')) {
+          quoteLines.push(lines[i]);
+          bodyLines.push(lines[i].replace(/^> ?/, ''));
+          i += 1;
+        }
+        richEditor.append(makeQuoteCard(header[1], bodyLines.join('\n'), quoteLines.join('\n')));
+      } else {
+        if (lines[i]) richEditor.append(document.createTextNode(lines[i]));
         i += 1;
-        continue;
       }
-      const quoteLines = [];
-      i += 1;
-      while (i < lines.length && lines[i].startsWith('>')) {
-        quoteLines.push(lines[i].replace(/^> ?/, ''));
-        i += 1;
-      }
-      const quote = document.createElement('div');
-      quote.className = 'reply-editor-quote';
-      const quoteHeader = document.createElement('div');
-      quoteHeader.className = 'reply-editor-quote-header';
-      quoteHeader.textContent = header[1];
-      const quoteBody = document.createElement('div');
-      quoteBody.className = 'reply-editor-quote-body';
-      quoteBody.textContent = quoteLines.join('\n');
-      quote.append(quoteHeader, quoteBody);
-      editorHighlight.append(quote);
+      if (i < lines.length) richEditor.append(document.createElement('br'));
+    }
+    editor.value = value;
+    autoGrowEditor();
+  };
+  const autoGrowEditor = () => {
+    const style = getComputedStyle(richEditor);
+    const minimumHeight = parseFloat(style.minHeight) || 0;
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.55;
+    const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    richEditor.style.minHeight = '0px';
+    richEditor.style.height = 'auto';
+    const contentHeight = richEditor.scrollHeight;
+    richEditor.style.minHeight = '';
+    richEditor.style.height = `${Math.max(minimumHeight, contentHeight + (lineHeight * 2) + borders)}px`;
+  };
+  const syncEditorField = () => {
+    editor.value = editorValue();
+    autoGrowEditor();
+  };
+  const selectionInsideEditor = () => {
+    const selection = window.getSelection();
+    return selection && selection.rangeCount && !nodeIsQuote(selection.anchorNode) && !nodeIsQuote(selection.focusNode) &&
+      (selection.anchorNode === richEditor || richEditor.contains(selection.anchorNode));
+  };
+  const rememberSelection = () => {
+    if (!selectionInsideEditor()) {
+      if (nodeIsQuote(window.getSelection()?.anchorNode)) savedRange = null;
+      return;
+    }
+    savedRange = window.getSelection().getRangeAt(0).cloneRange();
+  };
+  const restoreSelection = () => {
+    richEditor.focus();
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    if (savedRange && !nodeIsQuote(savedRange.startContainer) && (savedRange.startContainer === richEditor || richEditor.contains(savedRange.startContainer))) selection.addRange(savedRange);
+    else {
+      const range = document.createRange();
+      range.selectNodeContents(richEditor);
+      range.collapse(false);
+      selection.addRange(range);
+      savedRange = range.cloneRange();
     }
   };
-  const syncEditorHighlightScroll = () => {
-    editorHighlight.scrollTop = editor.scrollTop;
-    editorHighlight.scrollLeft = editor.scrollLeft;
+  const selectedText = () => {
+    const range = selectionInsideEditor() ? window.getSelection().getRangeAt(0) : savedRange;
+    if (!range || (range.startContainer !== richEditor && !richEditor.contains(range.startContainer))) return '';
+    const contents = range.cloneContents();
+    if (contents.querySelector?.('.reply-editor-quote')) return '';
+    return Array.from(contents.childNodes).map(serializeNode).join('');
   };
-  autoGrowEditor();
-  renderEditorHighlight();
-  editor.addEventListener('scroll', syncEditorHighlightScroll);
+  const insertAtCursor = (text, selectPlaceholder = false, placeholderLength = 0) => {
+    restoreSelection();
+    const selection = window.getSelection();
+    const range = selection.getRangeAt(0);
+    if (range.cloneContents().querySelector?.('.reply-editor-quote')) return;
+    range.deleteContents();
+    const textNode = document.createTextNode(text);
+    range.insertNode(textNode);
+    const cursor = document.createRange();
+    cursor.setStart(textNode, text.length);
+    cursor.collapse(true);
+    if (selectPlaceholder && placeholderLength > 0) {
+      cursor.setStart(textNode, Math.max(0, text.length - placeholderLength));
+      cursor.setEnd(textNode, text.length);
+    }
+    selection.removeAllRanges();
+    selection.addRange(cursor);
+    savedRange = cursor.cloneRange();
+    syncEditorField();
+    richEditor.dispatchEvent(new Event('input', { bubbles: true }));
+  };
   const draftStatus = document.getElementById('draft-status');
   const draftUrl = '{{ base_path }}/threads/{{ thread.id }}/draft';
   const csrfValue = form.querySelector('[name=csrf_token]').value;
   let replySubmitted = false;
-  fetch(draftUrl).then((r) => r.ok ? r.json() : null).then((draft) => {
-    if (draft && draft.body && !editor.value && !replySubmitted) {
-      editor.value = draft.body;
-      autoGrowEditor();
-      renderEditorHighlight();
-    }
-  }).catch(() => {});
   let draftTimer;
-  editor.addEventListener('input', () => {
-    autoGrowEditor();
-    renderEditorHighlight();
-    syncEditorHighlightScroll();
+  window.insertReplyQuoteEntries = (entries, attribution) => {
+    const quotes = entries.map((entry) => {
+      const label = attribution.replace('{author}', entry.author);
+      const body = entry.text.trim().replace(/\n/g, '\n> ');
+      return `> **${label}**\n> ${body}`;
+    }).join('\n\n');
+    const current = editorValue().trimEnd();
+    renderEditorValue(current ? `${current}\n\n${quotes}\n\n` : `${quotes}\n\n`);
+    const range = document.createRange();
+    range.selectNodeContents(richEditor);
+    range.collapse(false);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    savedRange = range.cloneRange();
+    richEditor.focus();
+    richEditor.dispatchEvent(new Event('input', { bubbles: true }));
+    richEditor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  form.addEventListener('submit', (event) => {
+    syncEditorField();
+    if (!editor.value.trim()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      richEditor.focus();
+    }
+  });
+  richEditor.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      insertAtCursor('\n');
+    }
+  });
+  richEditor.addEventListener('pointerdown', (event) => {
+    const quote = event.target.closest('.reply-editor-quote');
+    if (!quote) return;
+    event.preventDefault();
+    richEditor.focus();
+    const range = document.createRange();
+    let afterQuote = quote;
+    while (afterQuote.nextSibling?.nodeName === 'BR') afterQuote = afterQuote.nextSibling;
+    if (afterQuote.nextSibling?.nodeType === Node.TEXT_NODE && afterQuote.nextSibling.nodeValue.startsWith('\n')) {
+      range.setStart(afterQuote.nextSibling, 1);
+    } else {
+      range.setStartAfter(afterQuote);
+    }
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    savedRange = range.cloneRange();
+  });
+  richEditor.addEventListener('beforeinput', (event) => {
+    if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
+      event.preventDefault();
+      insertAtCursor('\n');
+    }
+  });
+  richEditor.addEventListener('paste', (event) => {
+    event.preventDefault();
+    insertAtCursor(event.clipboardData.getData('text/plain'));
+  });
+  document.addEventListener('selectionchange', rememberSelection);
+  window.addEventListener('resize', autoGrowEditor);
+  richEditor.addEventListener('keyup', rememberSelection);
+  richEditor.addEventListener('mouseup', rememberSelection);
+  form.querySelectorAll('[data-format-wrap], [data-format-line], [data-format-code-block], [data-format-insert], #reply-emoji-toggle, #reply-preview-toggle, .reply-tool-more').forEach((control) => {
+    control.addEventListener('mousedown', (event) => event.preventDefault());
+  });
+  richEditor.addEventListener('input', () => {
+    syncEditorField();
     if (editor.value.trim()) replySubmitted = false;
     clearTimeout(draftTimer);
     draftStatus.textContent = '{{ ui.draft_saving }}';
@@ -326,18 +456,16 @@
       draftStatus.textContent = response.ok ? '{{ ui.draft_saved }}' : '{{ ui.draft_save_failed }}';
     }, 700);
   });
+  fetch(draftUrl).then((r) => r.ok ? r.json() : null).then((draft) => {
+    if (draft && draft.body && !editor.value && !replySubmitted) {
+      renderEditorValue(draft.body);
+    }
+  }).catch(() => {});
   const attachmentInput = document.getElementById('reply-image-input');
   const attachmentStatus = document.getElementById('attachment-status');
   const setAttachmentStatus = (message, state = '') => {
     attachmentStatus.textContent = message;
     attachmentStatus.dataset.state = state;
-  };
-  const insertAtCursor = (text, selectPlaceholder = false, placeholderLength = 0) => {
-    const start = editor.selectionStart, end = editor.selectionEnd;
-    editor.setRangeText(text, start, end, 'end');
-    if (selectPlaceholder) editor.setSelectionRange(start, start + placeholderLength);
-    editor.focus();
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
   };
   const emojiPicker = document.getElementById('reply-emoji-picker');
   const emojiToggle = document.getElementById('reply-emoji-toggle');
@@ -472,28 +600,25 @@
     uploadImages(files);
   });
   form.querySelectorAll('[data-format-wrap]').forEach((button) => button.addEventListener('click', () => {
-    const start = editor.selectionStart, end = editor.selectionEnd;
+    const selected = selectedText();
     const prefix = button.dataset.formatWrap;
     const suffix = button.dataset.formatSuffix ?? prefix;
-    const selected = editor.value.slice(start, end) || button.dataset.formatPlaceholder || 'text';
-    const shouldSelect = start === end;
-    insertAtCursor(prefix + selected + suffix, shouldSelect, prefix.length + selected.length);
+    const placeholder = selected || button.dataset.formatPlaceholder || 'text';
+    insertAtCursor(prefix + placeholder + suffix, !selected, prefix.length + placeholder.length);
     const menu = button.closest('.reply-more-tools');
     if (menu) menu.open = false;
   }));
   form.querySelectorAll('[data-format-line]').forEach((button) => button.addEventListener('click', () => {
-    const start = editor.selectionStart, end = editor.selectionEnd;
-    const selected = editor.value.slice(start, end) || button.dataset.formatPlaceholder || 'text';
+    const selected = selectedText() || button.dataset.formatPlaceholder || 'text';
     const formatted = selected.split('\n').map((line) => button.dataset.formatLine + line).join('\n');
-    insertAtCursor(formatted, start === end, button.dataset.formatLine.length + selected.length);
+    insertAtCursor(formatted, !selectedText(), button.dataset.formatLine.length + selected.length);
     const menu = button.closest('.reply-more-tools');
     if (menu) menu.open = false;
   }));
   form.querySelectorAll('[data-format-code-block]').forEach((button) => button.addEventListener('click', () => {
-    const start = editor.selectionStart, end = editor.selectionEnd;
-    const selected = editor.value.slice(start, end) || '{{ ui.format_placeholder_text }}';
+    const selected = selectedText() || '{{ ui.format_placeholder_text }}';
     const block = `\n\`\`\`\n${selected}\n\`\`\`\n`;
-    insertAtCursor(block, start === end, 5 + selected.length);
+    insertAtCursor(block, !selectedText(), 5 + selected.length);
     button.closest('.reply-more-tools').open = false;
   }));
   form.querySelectorAll('[data-format-insert="table"]').forEach((button) => button.addEventListener('click', () => {
@@ -523,8 +648,9 @@
     if (!event.detail.successful) return;
     replySubmitted = true;
     clearTimeout(draftTimer);
-    editor.value = '';
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    renderEditorValue('');
+    savedRange = null;
+    richEditor.dispatchEvent(new Event('input', { bubbles: true }));
     window.clearSelectedPostQuotes();
     requestAnimationFrame(() => {
       const last = document.querySelector('#posts-list article:last-child');

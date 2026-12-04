@@ -1929,26 +1929,50 @@ html[data-theme="dark"] .quick-reply-head {
 .quote-queue-controls .quote-queue-insert { border-color: var(--steel); background: var(--steel); color: #fff; }
 .quote-queue-controls button:hover { filter: brightness(.97); }
 .reply-editor-shell { position: relative; width: 100%; }
-.reply-editor-highlight {
+.reply-body-field {
   position: absolute;
-  z-index: 0;
-  inset: 1px;
-  overflow: hidden;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+.reply-editor-content {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 8em;
+  overflow-wrap: break-word;
+  overflow-y: hidden;
   padding: 10px 12px;
+  border: 1px solid var(--border);
   border-radius: 0 0 7px 7px;
+  outline: none;
+  background: var(--bg-surface);
   color: var(--text);
-  font: inherit;
+  font-family: inherit;
   font-size: .92rem;
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;
+  resize: vertical;
+  cursor: text;
+}
+.reply-editor-content:focus { border-color: var(--steel); }
+.reply-editor-content:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-muted);
   pointer-events: none;
 }
-.reply-editor-highlight-line { display: block; min-height: 1.55em; }
 .reply-editor-quote {
   display: block;
+  margin: .15em 0;
   overflow: hidden;
+  user-select: text;
   border: 1px solid var(--border-btn);
   border-radius: 4px;
   background: color-mix(in srgb, var(--bg-surface) 94%, var(--steel));
@@ -1968,22 +1992,6 @@ html[data-theme="dark"] .quick-reply-head {
   overflow-wrap: break-word;
   line-height: 1.55;
 }
-.reply-editor-shell textarea {
-  position: relative;
-  z-index: 1;
-  display: block;
-  box-sizing: border-box;
-  background: transparent !important;
-  color: transparent !important;
-  -webkit-text-fill-color: transparent;
-  caret-color: var(--text);
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-  overflow-y: hidden;
-}
-.reply-editor-shell textarea::placeholder { color: var(--text-muted); -webkit-text-fill-color: var(--text-muted); }
-.reply-editor-shell textarea::selection { background: rgb(79 112 158 / 22%); color: transparent; -webkit-text-fill-color: transparent; }
-
 .reply-attachment-dropzone {
   display: flex;
   align-items: center;
@@ -2615,7 +2623,7 @@ html[data-theme="dark"] .meta-pill-locked {
   .thread-toolbar, .thread-header-meta, .thread-bottom-bar { align-items: flex-start; flex-direction: column; }
   .thread-toolbar .toolbar-left, .thread-toolbar .toolbar-right { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
   .quick-reply-panel { padding: 12px; }
-  .quick-reply-form textarea, .reply-editor-highlight { min-height: 140px; font-size: 16px; }
+  .quick-reply-form textarea, .reply-editor-content { min-height: 140px; font-size: 16px; }
   .reply-format-toolbar { flex-wrap: wrap; gap: 4px; padding: 6px; }
   .reply-format-group { padding-right: 3px; }
   .reply-preview-toggle { margin-left: 0; }
