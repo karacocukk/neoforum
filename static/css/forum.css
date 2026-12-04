@@ -1018,9 +1018,11 @@ html[data-theme="dark"] .thread-header h1 {
 }
 
 .thread-menu > summary {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  padding-right: 34px;
   list-style: none;
 }
 
@@ -1030,17 +1032,21 @@ html[data-theme="dark"] .thread-header h1 {
 
 .thread-menu-chevron {
   display: block;
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  margin: 0 2px 0 5px;
-  border-right: 1.7px solid currentColor;
-  border-bottom: 1.7px solid currentColor;
-  transform: rotate(45deg);
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 12px;
+  height: 12px;
+  color: var(--text-secondary);
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: translateY(-50%);
 }
 
 .thread-menu[open] > summary .thread-menu-chevron {
-  transform: rotate(225deg);
+  transform: translateY(-50%) rotate(180deg);
 }
 
 .toolbar-btn-current {

@@ -49,7 +49,9 @@
       <summary class="toolbar-btn">
         <span>{{ ui.sort_menu }}</span>
         <span class="toolbar-btn-current">{% if sort_by_reactions %}{{ ui.sort_reactions }}{% else %}{{ ui.sort_date }}{% endif %}</span>
-        <span class="thread-menu-chevron" aria-hidden="true"></span>
+        <svg class="thread-menu-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
       </summary>
       <div class="thread-menu-panel">
         <a href="{{ thread.href(base_path) }}" class="thread-menu-item" {% if !sort_by_reactions %}aria-current="page"{% endif %}>{{ ui.sort_date }}</a>
@@ -72,7 +74,9 @@
     <details class="thread-menu moderation-menu">
       <summary class="toolbar-btn">
         <span>{{ ui.moderation_menu }}</span>
-        <span class="thread-menu-chevron" aria-hidden="true"></span>
+        <svg class="thread-menu-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
       </summary>
       <div class="thread-menu-panel moderation-menu-panel">
         <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="thread-menu-form">
@@ -103,6 +107,23 @@
     {% endif %}
   </div>
 </div>
+
+<script>
+(() => {
+  const menus = Array.from(document.querySelectorAll('.thread-menu'));
+  document.addEventListener('click', (event) => {
+    menus.forEach((menu) => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const openMenus = menus.filter((menu) => menu.open);
+    openMenus.forEach((menu) => { menu.open = false; });
+    if (openMenus.length) openMenus[openMenus.length - 1].querySelector('summary').focus();
+  });
+})();
+</script>
 
 <div id="posts-list" class="posts-stream">
   {% for post in posts %}
