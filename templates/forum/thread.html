@@ -156,6 +156,57 @@
       <span>{{ ui.reply_as }} <strong>{{ account_name }}</strong></span>
       <span class="reply-hint">{{ ui.reply_hint }}</span>
     </div>
+    <div class="reply-format-toolbar" role="toolbar" aria-label="{{ ui.reply_formatting }}">
+      <div class="reply-format-group">
+        <button type="button" data-format-wrap="**" title="{{ ui.format_bold }}" aria-label="{{ ui.format_bold }}"><strong>B</strong></button>
+        <button type="button" data-format-wrap="_" title="{{ ui.format_italic }}" aria-label="{{ ui.format_italic }}"><em>I</em></button>
+        <button type="button" data-format-wrap="~~" title="{{ ui.format_strikethrough }}" aria-label="{{ ui.format_strikethrough }}"><s>S</s></button>
+      </div>
+      <div class="reply-format-group">
+        <button type="button" data-format-line="## " data-format-placeholder="{{ ui.format_placeholder_heading }}" title="{{ ui.format_heading }}" aria-label="{{ ui.format_heading }}">H₂</button>
+        <button type="button" data-format-line="- " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_bulleted_list }}" aria-label="{{ ui.format_bulleted_list }}"><span aria-hidden="true">•</span></button>
+        <button type="button" data-format-line="1. " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_numbered_list }}" aria-label="{{ ui.format_numbered_list }}"><span aria-hidden="true">1.</span></button>
+        <button type="button" data-format-line="&gt; " data-format-placeholder="{{ ui.format_placeholder_quote }}" title="{{ ui.format_quote }}" aria-label="{{ ui.format_quote }}">❝</button>
+      </div>
+      <div class="reply-format-group">
+        <button type="button" data-format-wrap="[" data-format-suffix="](https://)" data-format-placeholder="{{ ui.format_placeholder_link }}" title="{{ ui.format_link }}" aria-label="{{ ui.format_link }}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+        </button>
+        <label class="reply-toolbar-attach" for="reply-image-input" title="{{ ui.attach_images }}" aria-label="{{ ui.attach_images }}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>
+        </label>
+        <button type="button" id="reply-emoji-toggle" class="reply-emoji-toggle" aria-controls="reply-emoji-picker" aria-expanded="false" title="{{ ui.format_emoji }}" aria-label="{{ ui.format_emoji }}">😀</button>
+      </div>
+      <details class="reply-more-tools">
+        <summary class="reply-tool-more" aria-label="{{ ui.format_more }}" title="{{ ui.format_more }}">•••</summary>
+        <div class="reply-more-tools-panel">
+          <button type="button" data-format-line="- [ ] " data-format-placeholder="{{ ui.format_placeholder_task }}" title="{{ ui.format_task_list }}">{{ ui.format_task_list }}</button>
+          <button type="button" data-format-wrap="`" title="{{ ui.format_inline_code }}">{{ ui.format_inline_code }}</button>
+          <button type="button" data-format-code-block title="{{ ui.format_code_block }}">{{ ui.format_code_block }}</button>
+          <button type="button" data-format-insert="table" title="{{ ui.format_table }}">{{ ui.format_table }}</button>
+        </div>
+      </details>
+      <button type="button" id="reply-preview-toggle" class="reply-preview-toggle" aria-expanded="false">{{ ui.reply_preview }}</button>
+      <div id="reply-emoji-picker" class="reply-emoji-picker" role="dialog" aria-label="{{ ui.format_emoji }}" hidden>
+        <div class="emoji-picker-top">
+          <input id="reply-emoji-search" type="search" placeholder="{{ ui.emoji_search }}" aria-label="{{ ui.emoji_search }}" autocomplete="off" />
+          <button type="button" id="reply-emoji-close" class="emoji-picker-close" aria-label="{{ ui.close }}" title="{{ ui.close }}">×</button>
+        </div>
+        <div class="emoji-picker-categories" role="group" aria-label="{{ ui.format_emoji }}">
+          <button type="button" data-emoji-category="all" aria-pressed="true">{{ ui.emoji_all }}</button>
+          <button type="button" data-emoji-category="faces" aria-pressed="false">{{ ui.emoji_faces }}</button>
+          <button type="button" data-emoji-category="people" aria-pressed="false">{{ ui.emoji_people }}</button>
+          <button type="button" data-emoji-category="animals" aria-pressed="false">{{ ui.emoji_animals }}</button>
+          <button type="button" data-emoji-category="food" aria-pressed="false">{{ ui.emoji_food }}</button>
+          <button type="button" data-emoji-category="activities" aria-pressed="false">{{ ui.emoji_activities }}</button>
+          <button type="button" data-emoji-category="travel" aria-pressed="false">{{ ui.emoji_travel }}</button>
+          <button type="button" data-emoji-category="objects" aria-pressed="false">{{ ui.emoji_objects }}</button>
+          <button type="button" data-emoji-category="symbols" aria-pressed="false">{{ ui.emoji_symbols }}</button>
+        </div>
+        <div id="reply-emoji-grid" class="reply-emoji-grid" role="list"></div>
+        <p id="reply-emoji-empty" class="reply-emoji-empty" hidden>{{ ui.emoji_no_results }}</p>
+      </div>
+    </div>
     <textarea
       id="reply-body"
       name="body"
@@ -164,38 +215,6 @@
       required
     ></textarea>
     <small id="draft-status" class="reply-hint" aria-live="polite"></small>
-    <div class="reply-format-toolbar" role="toolbar" aria-label="{{ ui.reply_formatting }}">
-      <div class="reply-format-group">
-        <button type="button" data-format-wrap="**" title="{{ ui.format_bold }}" aria-label="{{ ui.format_bold }}"><strong>B</strong></button>
-        <button type="button" data-format-wrap="_" title="{{ ui.format_italic }}" aria-label="{{ ui.format_italic }}"><em>I</em></button>
-        <button type="button" data-format-wrap="~~" title="{{ ui.format_strikethrough }}" aria-label="{{ ui.format_strikethrough }}"><s>S</s></button>
-        <button type="button" data-format-wrap="[" data-format-suffix="](https://)" data-format-placeholder="{{ ui.format_placeholder_link }}" title="{{ ui.format_link }}" aria-label="{{ ui.format_link }}">↗</button>
-      </div>
-      <div class="reply-format-group">
-        <button type="button" data-format-line="- " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_bulleted_list }}" aria-label="{{ ui.format_bulleted_list }}"><span aria-hidden="true">•</span></button>
-        <button type="button" data-format-line="1. " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_numbered_list }}" aria-label="{{ ui.format_numbered_list }}"><span aria-hidden="true">1.</span></button>
-        <button type="button" data-format-line="&gt; " data-format-placeholder="{{ ui.format_placeholder_quote }}" title="{{ ui.format_quote }}" aria-label="{{ ui.format_quote }}">❝</button>
-      </div>
-      <details class="reply-more-tools">
-        <summary class="reply-tool-more" aria-label="{{ ui.format_more }}" title="{{ ui.format_more }}">•••</summary>
-        <div class="reply-more-tools-panel">
-          <button type="button" data-format-line="## " data-format-placeholder="{{ ui.format_placeholder_heading }}" title="{{ ui.format_heading }}">{{ ui.format_heading }}</button>
-          <button type="button" data-format-line="- [ ] " data-format-placeholder="{{ ui.format_placeholder_task }}" title="{{ ui.format_task_list }}">{{ ui.format_task_list }}</button>
-          <button type="button" data-format-wrap="`" title="{{ ui.format_inline_code }}">{{ ui.format_inline_code }}</button>
-          <button type="button" data-format-code-block title="{{ ui.format_code_block }}">{{ ui.format_code_block }}</button>
-          <button type="button" data-format-insert="table" title="{{ ui.format_table }}">{{ ui.format_table }}</button>
-          <div class="reply-emoji-row" aria-label="{{ ui.format_emoji }}">
-            <button type="button" data-format-emoji="😀" aria-label="😀">😀</button>
-            <button type="button" data-format-emoji="❤️" aria-label="❤️">❤️</button>
-            <button type="button" data-format-emoji="😂" aria-label="😂">😂</button>
-            <button type="button" data-format-emoji="👍" aria-label="👍">👍</button>
-            <button type="button" data-format-emoji="🎉" aria-label="🎉">🎉</button>
-            <button type="button" data-format-emoji="🤔" aria-label="🤔">🤔</button>
-          </div>
-        </div>
-      </details>
-      <button type="button" id="reply-preview-toggle" class="reply-preview-toggle" aria-expanded="false">{{ ui.reply_preview }}</button>
-    </div>
     <div class="reply-attachment-dropzone" id="reply-attachment-dropzone">
       <label class="reply-attach-btn" for="reply-image-input">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -251,6 +270,74 @@
     editor.focus();
     editor.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  const emojiPicker = document.getElementById('reply-emoji-picker');
+  const emojiToggle = document.getElementById('reply-emoji-toggle');
+  const emojiSearch = document.getElementById('reply-emoji-search');
+  const emojiGrid = document.getElementById('reply-emoji-grid');
+  const emojiEmpty = document.getElementById('reply-emoji-empty');
+  const emojiData = [
+    ['😀','grinning face','faces','happy smile sırıtma gülümseme'],['😃','big smile','faces','happy gülümseme'],['😄','smiling eyes','faces','happy gülümseme'],['😁','beaming','faces','happy sırıtma'],['😆','laughing','faces','laugh gülme'],['😅','sweat smile','faces','nervous terli gülümseme'],['😂','tears of joy','faces','laugh funny gülme kahkaha'],['🤣','rofl','faces','laugh funny yerde gülme'],['🙂','slight smile','faces','smile gülümseme'],['🙃','upside down','faces','silly ters'],['😉','wink','faces','göz kırpma'],['😊','blush','faces','smile utangaç'],['😇','halo','faces','angel melek'],['🥰','hearts','faces','love aşk sevgi'],['😍','heart eyes','faces','love aşk'],['🤩','star struck','faces','wow yıldız'],['😘','kiss','faces','love öpücük'],['😋','savoring','faces','yum lezzet'],['😎','sunglasses','faces','cool güneş gözlüğü'],['🤔','thinking','faces','think düşünme'],['🤨','raised eyebrow','faces','skeptical kaş'],['😐','neutral','faces','meh düz'],['🙄','rolling eyes','faces','eyes göz devirmek'],['😏','smirk','faces','smug sırıtma'],['😴','sleeping','faces','sleep uyku'],['😮','open mouth','faces','surprised şaşkın'],['😲','astonished','faces','wow şaşkın'],['🥺','pleading','faces','please yalvaran'],['😢','crying','faces','sad üzgün ağlama'],['😭','loud crying','faces','sad ağlama'],['😤','triumph','faces','angry kızgın'],['😡','angry','faces','mad kızgın'],['🤯','mind blown','faces','shocked şok'],['🥳','partying','faces','party kutlama'],['🫠','melting','faces','hot erime'],
+    ['👋','waving hand','people','hello bye el sallama'],['👏','clapping hands','people','clap alkış'],['🙌','raising hands','people','celebrate kutlama'],['🫶','heart hands','people','love kalp'],['🙏','folded hands','people','thanks pray teşekkür dua'],['💪','flexed biceps','people','strong güç'],['🤝','handshake','people','deal anlaşma'],['👍','thumbs up','people','yes good evet beğen'],['👎','thumbs down','people','no kötü hayır'],['✌️','victory hand','people','peace zafer'],['🤞','crossed fingers','people','luck şans'],['🤟','love you gesture','people','love sevgi'],['🤘','sign of horns','people','rock'],['👀','eyes','people','look bakış'],['🧠','brain','people','think beyin'],['🦾','mechanical arm','people','robot kol'],['🧑‍💻','technologist','people','developer yazılımcı'],['🧑‍🔧','mechanic','people','repair tamir'],['🧑‍🚀','astronaut','people','space uzay'],['💃','dancer','people','dance dans'],
+    ['🐶','dog face','animals','dog köpek'],['🐱','cat face','animals','cat kedi'],['🐭','mouse face','animals','mouse fare'],['🐹','hamster','animals','pet'],['🐰','rabbit','animals','bunny tavşan'],['🦊','fox','animals','tilki'],['🐻','bear','animals','ayı'],['🐼','panda','animals','panda'],['🐨','koala','animals','koala'],['🐸','frog','animals','kurbağa'],['🦋','butterfly','animals','kelebek'],['🐢','turtle','animals','kaplumbağa'],['🐬','dolphin','animals','yunus'],['🦉','owl','animals','baykuş'],['🐝','bee','animals','arı'],['🦄','unicorn','animals','tek boynuz'],['🌱','seedling','animals','plant filiz'],['🌷','tulip','animals','flower çiçek'],['🌞','sun face','animals','sun güneş'],['🌈','rainbow','animals','gökkuşağı'],['🔥','fire','animals','ateş'],['🌊','wave','animals','deniz dalga'],
+    ['🍎','red apple','food','elma fruit meyve'],['🍓','strawberry','food','çilek'],['🍉','watermelon','food','karpuz'],['🍋','lemon','food','limon'],['🥑','avocado','food','avokado'],['🍕','pizza','food','pizza'],['🍔','burger','food','hamburger'],['🍟','fries','food','patates'],['🌮','taco','food','taco'],['🍣','sushi','food','suşi'],['🍰','cake','food','pasta'],['🍩','doughnut','food','donut'],['☕','coffee','food','kahve'],['🧋','bubble tea','food','çay tea'],['🍺','beer','food','bira'],['🥤','drink','food','içecek'],
+    ['⚽','soccer ball','activities','football futbol'],['🏀','basketball','activities','basketbol'],['🏆','trophy','activities','award kupa'],['🎯','bullseye','activities','target hedef'],['🎮','video game','activities','gaming oyun'],['🎸','guitar','activities','music gitar müzik'],['🎧','headphones','activities','music kulaklık'],['🎤','microphone','activities','mic mikrofon'],['🎨','artist palette','activities','art sanat'],['🎉','party popper','activities','celebrate kutlama'],['🎊','confetti ball','activities','party konfeti'],['🎬','clapper board','activities','film movie'],['🎹','musical keyboard','activities','piano müzik'],['🎲','game die','activities','dice zar'],
+    ['🚀','rocket','travel','space uzay'],['🚗','car','travel','auto araba'],['🚲','bicycle','travel','bike bisiklet'],['✈️','airplane','travel','uçak travel'],['🚂','locomotive','travel','train tren'],['🚇','metro','travel','subway'],['⛵','sailboat','travel','boat yelken'],['🏠','house','travel','home ev'],['🏕️','camping','travel','kamp'],['🗺️','world map','travel','map harita'],['🌍','globe europe africa','travel','earth dünya'],['🏖️','beach','travel','sahil'],
+    ['💻','laptop','objects','computer mac bilgisayar'],['🖥️','desktop computer','objects','monitor ekran'],['📱','mobile phone','objects','phone telefon'],['⌚','watch','objects','saat'],['📷','camera','objects','fotoğraf'],['🔋','battery','objects','pil'],['💡','light bulb','objects','idea fikir'],['🔦','flashlight','objects','fener'],['📚','books','objects','kitap'],['📌','pushpin','objects','pin iğne'],['✏️','pencil','objects','kalem'],['🔒','locked','objects','lock kilit'],['🔑','key','objects','anahtar'],['🧰','toolbox','objects','alet'],
+    ['❤️','red heart','symbols','love kalp aşk'],['🧡','orange heart','symbols','kalp'],['💛','yellow heart','symbols','kalp'],['💚','green heart','symbols','kalp'],['💙','blue heart','symbols','kalp'],['💜','purple heart','symbols','kalp'],['🖤','black heart','symbols','kalp'],['🤍','white heart','symbols','kalp'],['💔','broken heart','symbols','heart kırık kalp'],['✨','sparkles','symbols','shine parıltı'],['⭐','star','symbols','yıldız'],['💯','hundred points','symbols','100 perfect'],['✅','check mark','symbols','done tamam'],['❌','cross mark','symbols','no hayır'],['⚠️','warning','symbols','uyarı dikkat'],['❓','question mark','symbols','soru'],['💬','speech balloon','symbols','chat mesaj'],['♻️','recycling symbol','symbols','recycle geri dönüşüm'],['🔔','bell','symbols','notification bildirim'],['🔗','link','symbols','bağlantı']
+  ];
+  let activeEmojiCategory = 'all';
+  const renderEmojis = () => {
+    const query = emojiSearch.value.trim().toLocaleLowerCase();
+    const matches = emojiData.filter(([emoji, name, category, keywords]) => {
+      const categoryMatches = activeEmojiCategory === 'all' || category === activeEmojiCategory;
+      const searchMatches = !query || `${emoji} ${name} ${keywords}`.toLocaleLowerCase().includes(query);
+      return categoryMatches && searchMatches;
+    });
+    emojiGrid.replaceChildren();
+    matches.forEach(([emoji, name]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'emoji-picker-item';
+      button.textContent = emoji;
+      button.title = name;
+      button.setAttribute('aria-label', name);
+      button.addEventListener('click', () => {
+        insertAtCursor(emoji);
+        closeEmojiPicker();
+      });
+      emojiGrid.append(button);
+    });
+    emojiEmpty.hidden = matches.length > 0;
+  };
+  const closeEmojiPicker = () => {
+    emojiPicker.hidden = true;
+    emojiToggle.setAttribute('aria-expanded', 'false');
+  };
+  emojiToggle.addEventListener('click', () => {
+    const open = emojiPicker.hidden;
+    emojiPicker.hidden = !open;
+    emojiToggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      renderEmojis();
+      emojiSearch.focus();
+    }
+  });
+  document.getElementById('reply-emoji-close').addEventListener('click', closeEmojiPicker);
+  emojiSearch.addEventListener('input', renderEmojis);
+  document.querySelectorAll('[data-emoji-category]').forEach((button) => button.addEventListener('click', () => {
+    activeEmojiCategory = button.dataset.emojiCategory;
+    document.querySelectorAll('[data-emoji-category]').forEach((tab) => tab.setAttribute('aria-pressed', String(tab === button)));
+    renderEmojis();
+  }));
+  document.addEventListener('click', (event) => {
+    if (!emojiPicker.hidden && !emojiPicker.contains(event.target) && !emojiToggle.contains(event.target)) closeEmojiPicker();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !emojiPicker.hidden) {
+      closeEmojiPicker();
+      emojiToggle.focus();
+    }
+  });
   const uploadImages = async (files) => {
     const images = Array.from(files).filter((file) => ['image/png', 'image/jpeg', 'image/webp'].includes(file.type));
     let hasErrors = images.length !== files.length;
@@ -333,10 +420,6 @@
     const menu = button.closest('.reply-more-tools');
     if (menu) menu.open = false;
   }));
-  form.querySelectorAll('[data-format-emoji]').forEach((button) => button.addEventListener('click', () => {
-    insertAtCursor(button.dataset.formatEmoji);
-    button.closest('.reply-more-tools').open = false;
-  }));
   form.querySelectorAll('[data-format-code-block]').forEach((button) => button.addEventListener('click', () => {
     const start = editor.selectionStart, end = editor.selectionEnd;
     const selected = editor.value.slice(start, end) || '{{ ui.format_placeholder_text }}';
@@ -388,11 +471,28 @@
   <div class="thread-share-bar">
     <span class="thread-share-label">{{ ui.share_thread }}</span>
     <div class="thread-share-links">
-      <button type="button" class="thread-share-link" onclick="shareThread(this)" data-share-url="{{ canonical_url }}" data-share-title="{{ thread.title }}"><span>{{ ui.share_native }}</span></button>
+      <button type="button" class="thread-share-link share-native" onclick="shareThread(this)" data-share-url="{{ canonical_url }}" data-share-title="{{ thread.title }}" aria-label="{{ ui.share_native }}" title="{{ ui.share_native }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="m8.7 10.6 6.6-4.2M8.7 13.4l6.6 4.2"></path></svg><span class="sr-only">{{ ui.share_native }}</span>
+      </button>
       {% for share in share_links %}
-      <a href="{{ share.href }}" target="_blank" rel="noopener noreferrer" class="thread-share-link">{{ share.label }}</a>
+      <a href="{{ share.href }}" target="_blank" rel="noopener noreferrer" class="thread-share-link share-{{ share.kind }}" aria-label="{{ share.label }}" title="{{ share.label }}">
+        {% if share.kind == "facebook" %}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="share-brand-fill" d="M13.5 21v-8h2.7l.4-3h-3.1V8.1c0-.9.3-1.5 1.6-1.5h1.7V3.9c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.2V10H7.3v3h2.8v8z"></path></svg>
+        {% else if share.kind == "x" %}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="share-brand-fill" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-7.4L5.5 22H2.3l7.3-8.4L1.8 2h6.4l4.4 6.9zm-1.1 18h1.7L7.3 3.9H5.5z"></path></svg>
+        {% else if share.kind == "bluesky" %}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="share-brand-fill" d="M5 3.2c2.9 2.2 6 6.6 7 8.9 1-2.3 4.1-6.7 7-8.9 2.1-1.6 5.5-2.8 5.5 1.1 0 .8-.5 6.5-.8 7.4-.9 3.2-4.1 4-7 3.4 5.1.9 6.4 3.8 3.6 6.7-5.3 5.4-7.6-1.4-8.2-3.2-.1-.3-.2-.5-.2-.5s-.1.2-.2.5c-.6 1.8-2.9 8.6-8.2 3.2-2.8-2.9-1.5-5.8 3.6-6.7-2.9.6-6.1-.2-7-3.4C0 10.8-.5 5.1-.5 4.3c0-3.9 3.4-2.7 5.5-1.1z" transform="translate(1 0) scale(.92)"></path></svg>
+        {% else if share.kind == "linkedin" %}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="share-brand-fill" d="M5.2 8.6a2 2 0 1 0 0-4 2 2 0 0 0 0 4M3.5 10h3.4v10H3.5zm5.5 0h3.3v1.4h.1a3.6 3.6 0 0 1 3.2-1.7c3.4 0 4 2.2 4 5V20h-3.4v-4.7c0-1.1 0-2.6-1.6-2.6s-1.9 1.2-1.9 2.5V20H9z"></path></svg>
+        {% else if share.kind == "reddit" %}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="share-brand-fill" d="M12 3a2 2 0 1 0 1.9 2.6l3 .6-.8 3.1a8 8 0 0 0-8.2 0l-.5-.7a2 2 0 1 0-1.1.8l.6.9A5.8 5.8 0 0 0 5 14.5C5 18 8.1 21 12 21s7-3 7-6.5a5.8 5.8 0 0 0-1.9-4.2l1-3.8a1 1 0 0 0-.8-1.2l-3.5-.7A2 2 0 0 0 12 3m-3 9a1.2 1.2 0 1 1 0 2.4A1.2 1.2 0 0 1 9 12m6 0a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4m-6.2 4.2a5.1 5.1 0 0 0 6.4 0 .7.7 0 0 1 .9 1.1 6.5 6.5 0 0 1-8.2 0 .7.7 0 0 1 .9-1.1"></path></svg>
+        {% else if share.kind == "email" %}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m4 7 8 6 8-6"></path></svg>
+        {% endif %}
+        <span class="sr-only">{{ share.label }}</span>
+      </a>
       {% endfor %}
-      <button type="button" class="thread-share-link" onclick="copyPageLink(this)"><span>{{ ui.copy_link }}</span></button>
+      <button type="button" class="thread-share-link share-copy" onclick="copyPageLink(this)" aria-label="{{ ui.copy_link }}" title="{{ ui.copy_link }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15 15 9"></path><path d="M8 8H6a4 4 0 0 0 0 8h2m8-8h2a4 4 0 0 1 0 8h-2"></path></svg><span class="sr-only">{{ ui.copy_link }}</span></button>
     </div>
   </div>
 </div>

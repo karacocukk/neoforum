@@ -87,6 +87,7 @@ pub(crate) struct ThreadTemplate {
 }
 
 pub(crate) struct ThreadShareLink {
+    pub(crate) kind: String,
     pub(crate) label: String,
     pub(crate) href: String,
 }

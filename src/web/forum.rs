@@ -716,26 +716,32 @@ pub(crate) async fn thread_page(
     let encoded_title = encode_query_component(&thread.title);
     let share_links = vec![
         ThreadShareLink {
+            kind: "facebook".into(),
             label: chrome.ui.share_facebook.clone(),
             href: format!("https://www.facebook.com/sharer/sharer.php?u={encoded_url}"),
         },
         ThreadShareLink {
+            kind: "x".into(),
             label: chrome.ui.share_x.clone(),
             href: format!("https://twitter.com/intent/tweet?url={encoded_url}&text={encoded_title}"),
         },
         ThreadShareLink {
+            kind: "bluesky".into(),
             label: chrome.ui.share_bluesky.clone(),
             href: format!("https://bsky.app/intent/compose?text={encoded_title}%20{encoded_url}"),
         },
         ThreadShareLink {
+            kind: "linkedin".into(),
             label: chrome.ui.share_linkedin.clone(),
             href: format!("https://www.linkedin.com/sharing/share-offsite/?url={encoded_url}"),
         },
         ThreadShareLink {
+            kind: "reddit".into(),
             label: chrome.ui.share_reddit.clone(),
             href: format!("https://www.reddit.com/submit?url={encoded_url}&title={encoded_title}"),
         },
         ThreadShareLink {
+            kind: "email".into(),
             label: chrome.ui.share_email.clone(),
             href: format!("mailto:?subject={encoded_title}&body={encoded_url}"),
         },
