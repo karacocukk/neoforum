@@ -72,6 +72,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) pagination: Pagination,
     pub(crate) sort_by_reactions: bool,
     pub(crate) move_forums: Vec<MoveForumOption>,
+    pub(crate) share_links: Vec<ThreadShareLink>,
     pub(crate) is_following: bool,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
@@ -83,6 +84,11 @@ pub(crate) struct ThreadTemplate {
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) render_us: u128,
+}
+
+pub(crate) struct ThreadShareLink {
+    pub(crate) label: String,
+    pub(crate) href: String,
 }
 
 pub(crate) struct MoveForumOption {

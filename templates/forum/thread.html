@@ -115,15 +115,14 @@
 
 <script>
 (() => {
-  const menus = Array.from(document.querySelectorAll('.thread-menu'));
   document.addEventListener('click', (event) => {
-    menus.forEach((menu) => {
+    document.querySelectorAll('.thread-menu[open], .reply-more-tools[open]').forEach((menu) => {
       if (!menu.contains(event.target)) menu.open = false;
     });
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    const openMenus = menus.filter((menu) => menu.open);
+    const openMenus = Array.from(document.querySelectorAll('.thread-menu[open], .reply-more-tools[open]'));
     openMenus.forEach((menu) => { menu.open = false; });
     if (openMenus.length) openMenus[openMenus.length - 1].querySelector('summary').focus();
   });
@@ -165,14 +164,49 @@
       required
     ></textarea>
     <small id="draft-status" class="reply-hint" aria-live="polite"></small>
-    <div class="reply-format-toolbar" role="toolbar" aria-label="Formatting">
-      <button type="button" data-wrap="**" aria-label="Bold"><strong>B</strong></button>
-      <button type="button" data-wrap="_" aria-label="Italic"><em>I</em></button>
-      <button type="button" data-wrap="`" aria-label="Inline code">&lt;/&gt;</button>
-      <button type="button" data-wrap="[" data-suffix="](https://)" aria-label="Link">Link</button>
-      <button type="button" id="reply-preview-toggle" aria-expanded="false">Preview</button>
+    <div class="reply-format-toolbar" role="toolbar" aria-label="{{ ui.reply_formatting }}">
+      <div class="reply-format-group">
+        <button type="button" data-format-wrap="**" title="{{ ui.format_bold }}" aria-label="{{ ui.format_bold }}"><strong>B</strong></button>
+        <button type="button" data-format-wrap="_" title="{{ ui.format_italic }}" aria-label="{{ ui.format_italic }}"><em>I</em></button>
+        <button type="button" data-format-wrap="~~" title="{{ ui.format_strikethrough }}" aria-label="{{ ui.format_strikethrough }}"><s>S</s></button>
+        <button type="button" data-format-wrap="[" data-format-suffix="](https://)" data-format-placeholder="{{ ui.format_placeholder_link }}" title="{{ ui.format_link }}" aria-label="{{ ui.format_link }}">↗</button>
+      </div>
+      <div class="reply-format-group">
+        <button type="button" data-format-line="- " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_bulleted_list }}" aria-label="{{ ui.format_bulleted_list }}"><span aria-hidden="true">•</span></button>
+        <button type="button" data-format-line="1. " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_numbered_list }}" aria-label="{{ ui.format_numbered_list }}"><span aria-hidden="true">1.</span></button>
+        <button type="button" data-format-line="&gt; " data-format-placeholder="{{ ui.format_placeholder_quote }}" title="{{ ui.format_quote }}" aria-label="{{ ui.format_quote }}">❝</button>
+      </div>
+      <details class="reply-more-tools">
+        <summary class="reply-tool-more" aria-label="{{ ui.format_more }}" title="{{ ui.format_more }}">•••</summary>
+        <div class="reply-more-tools-panel">
+          <button type="button" data-format-line="## " data-format-placeholder="{{ ui.format_placeholder_heading }}" title="{{ ui.format_heading }}">{{ ui.format_heading }}</button>
+          <button type="button" data-format-line="- [ ] " data-format-placeholder="{{ ui.format_placeholder_task }}" title="{{ ui.format_task_list }}">{{ ui.format_task_list }}</button>
+          <button type="button" data-format-wrap="`" title="{{ ui.format_inline_code }}">{{ ui.format_inline_code }}</button>
+          <button type="button" data-format-code-block title="{{ ui.format_code_block }}">{{ ui.format_code_block }}</button>
+          <button type="button" data-format-insert="table" title="{{ ui.format_table }}">{{ ui.format_table }}</button>
+          <div class="reply-emoji-row" aria-label="{{ ui.format_emoji }}">
+            <button type="button" data-format-emoji="😀" aria-label="😀">😀</button>
+            <button type="button" data-format-emoji="❤️" aria-label="❤️">❤️</button>
+            <button type="button" data-format-emoji="😂" aria-label="😂">😂</button>
+            <button type="button" data-format-emoji="👍" aria-label="👍">👍</button>
+            <button type="button" data-format-emoji="🎉" aria-label="🎉">🎉</button>
+            <button type="button" data-format-emoji="🤔" aria-label="🤔">🤔</button>
+          </div>
+        </div>
+      </details>
+      <button type="button" id="reply-preview-toggle" class="reply-preview-toggle" aria-expanded="false">{{ ui.reply_preview }}</button>
     </div>
-    <p class="reply-hint">{{ ui.attachment_drop_hint }}</p>
+    <div class="reply-attachment-dropzone" id="reply-attachment-dropzone">
+      <label class="reply-attach-btn" for="reply-image-input">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.48-8.48"></path>
+        </svg>
+        <span>{{ ui.attach_images }}</span>
+      </label>
+      <input id="reply-image-input" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="reply-attachment-hint" />
+      <span id="attachment-status" class="reply-attachment-status" aria-live="polite"></span>
+      <span id="reply-attachment-hint" class="reply-hint">{{ ui.attachment_drop_hint }}</span>
+    </div>
     <div id="reply-preview" class="markdown-preview" hidden></div>
     <div class="reply-actions">
       <button type="submit" class="btn-mr-primary">{{ ui.post_reply }}</button>
@@ -204,26 +238,115 @@
       draftStatus.textContent = response.ok ? '{{ ui.draft_saved }}' : '{{ ui.draft_save_failed }}';
     }, 700);
   });
-  editor.addEventListener('dragover', (event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
-  editor.addEventListener('drop', async (event) => {
-    const file = [...event.dataTransfer.files].find((item) => item.type.startsWith('image/'));
-    if (!file) return;
-    event.preventDefault();
-    if (file.size > 300 * 1024) { alert('{{ ui.attachment_too_large }}'); return; }
-    const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
-    const payload = new URLSearchParams({ data_url: dataUrl, csrf_token: form.querySelector('[name=csrf_token]').value });
-    const response = await fetch('{{ base_path }}/attachments', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: payload });
-    if (!response.ok) { alert('{{ ui.attachment_upload_failed }}'); return; }
-    const result = await response.json();
-    const markdown = `\n![${file.name.replace(/[\[\]\\]/g, '')}](${result.url})\n`;
-    editor.setRangeText(markdown, editor.selectionStart, editor.selectionEnd, 'end'); editor.focus();
-  });
-  form.querySelectorAll('[data-wrap]').forEach((button) => button.addEventListener('click', () => {
+  const attachmentInput = document.getElementById('reply-image-input');
+  const attachmentStatus = document.getElementById('attachment-status');
+  const setAttachmentStatus = (message, state = '') => {
+    attachmentStatus.textContent = message;
+    attachmentStatus.dataset.state = state;
+  };
+  const insertAtCursor = (text, selectPlaceholder = false, placeholderLength = 0) => {
     const start = editor.selectionStart, end = editor.selectionEnd;
-    const prefix = button.dataset.wrap;
-    const suffix = button.dataset.suffix || prefix;
-    const selected = editor.value.slice(start, end) || 'text';
-    editor.setRangeText(prefix + selected + suffix, start, end, 'select'); editor.focus();
+    editor.setRangeText(text, start, end, 'end');
+    if (selectPlaceholder) editor.setSelectionRange(start, start + placeholderLength);
+    editor.focus();
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const uploadImages = async (files) => {
+    const images = Array.from(files).filter((file) => ['image/png', 'image/jpeg', 'image/webp'].includes(file.type));
+    let hasErrors = images.length !== files.length;
+    if (!images.length) {
+      if (files.length) setAttachmentStatus('{{ ui.attachment_unsupported_type }}', 'error');
+      return;
+    }
+    if (hasErrors) setAttachmentStatus('{{ ui.attachment_unsupported_type }}', 'error');
+    attachmentInput.disabled = true;
+    const successful = [];
+    for (const file of images) {
+      if (file.size > 300 * 1024) {
+        hasErrors = true;
+        setAttachmentStatus('{{ ui.attachment_too_large }}', 'error');
+        continue;
+      }
+      setAttachmentStatus('{{ ui.attachment_uploading }}', 'uploading');
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const payload = new URLSearchParams({ data_url: dataUrl, csrf_token: csrfValue });
+        const response = await fetch('{{ base_path }}/attachments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: payload
+        });
+        if (!response.ok) throw new Error('upload failed');
+        const result = await response.json();
+        const alt = file.name.replace(/[\r\n\[\]\\]/g, '').slice(0, 100);
+        insertAtCursor(`\n![${alt}](${result.url})\n`);
+        successful.push(file.name);
+      } catch (_) {
+        hasErrors = true;
+        setAttachmentStatus('{{ ui.attachment_upload_failed }}', 'error');
+      }
+    }
+    if (successful.length) {
+      const message = successful.length === 1 ? '{{ ui.attachment_uploaded }}' : '{{ ui.attachments_uploaded }}'.replace('{count}', successful.length);
+      setAttachmentStatus(hasErrors ? '{{ ui.attachment_upload_failed }}' : message, hasErrors ? 'error' : 'success');
+    }
+    attachmentInput.disabled = false;
+    attachmentInput.value = '';
+  };
+  attachmentInput.addEventListener('change', () => uploadImages(attachmentInput.files));
+  form.addEventListener('dragover', (event) => {
+    if (Array.from(event.dataTransfer.types).includes('Files')) {
+      event.preventDefault();
+      form.classList.add('is-dragging-files');
+    }
+  });
+  form.addEventListener('dragleave', (event) => {
+    if (!form.contains(event.relatedTarget)) form.classList.remove('is-dragging-files');
+  });
+  form.addEventListener('drop', (event) => {
+    const files = Array.from(event.dataTransfer.files);
+    if (!files.length) return;
+    event.preventDefault();
+    form.classList.remove('is-dragging-files');
+    uploadImages(files);
+  });
+  form.querySelectorAll('[data-format-wrap]').forEach((button) => button.addEventListener('click', () => {
+    const start = editor.selectionStart, end = editor.selectionEnd;
+    const prefix = button.dataset.formatWrap;
+    const suffix = button.dataset.formatSuffix ?? prefix;
+    const selected = editor.value.slice(start, end) || button.dataset.formatPlaceholder || 'text';
+    const shouldSelect = start === end;
+    insertAtCursor(prefix + selected + suffix, shouldSelect, prefix.length + selected.length);
+    const menu = button.closest('.reply-more-tools');
+    if (menu) menu.open = false;
+  }));
+  form.querySelectorAll('[data-format-line]').forEach((button) => button.addEventListener('click', () => {
+    const start = editor.selectionStart, end = editor.selectionEnd;
+    const selected = editor.value.slice(start, end) || button.dataset.formatPlaceholder || 'text';
+    const formatted = selected.split('\n').map((line) => button.dataset.formatLine + line).join('\n');
+    insertAtCursor(formatted, start === end, button.dataset.formatLine.length + selected.length);
+    const menu = button.closest('.reply-more-tools');
+    if (menu) menu.open = false;
+  }));
+  form.querySelectorAll('[data-format-emoji]').forEach((button) => button.addEventListener('click', () => {
+    insertAtCursor(button.dataset.formatEmoji);
+    button.closest('.reply-more-tools').open = false;
+  }));
+  form.querySelectorAll('[data-format-code-block]').forEach((button) => button.addEventListener('click', () => {
+    const start = editor.selectionStart, end = editor.selectionEnd;
+    const selected = editor.value.slice(start, end) || '{{ ui.format_placeholder_text }}';
+    const block = `\n\`\`\`\n${selected}\n\`\`\`\n`;
+    insertAtCursor(block, start === end, 5 + selected.length);
+    button.closest('.reply-more-tools').open = false;
+  }));
+  form.querySelectorAll('[data-format-insert="table"]').forEach((button) => button.addEventListener('click', () => {
+    insertAtCursor(`\n| {{ ui.format_table_column }} 1 | {{ ui.format_table_column }} 2 |\n| --- | --- |\n| {{ ui.format_table_cell }} | {{ ui.format_table_cell }} |\n`);
+    button.closest('.reply-more-tools').open = false;
   }));
   const toggle = document.getElementById('reply-preview-toggle'), preview = document.getElementById('reply-preview');
   toggle.addEventListener('click', async () => {
@@ -262,12 +385,25 @@
     <a href="{{ thread.category_href(base_path) }}">{{ thread.category_name }}</a>
   </nav>
 
-  <button type="button" class="toolbar-btn" onclick="copyPageLink(this)">
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-    </svg>
-    <span>{{ ui.copy_link }}</span>
-  </button>
+  <div class="thread-share-bar">
+    <span class="thread-share-label">{{ ui.share_thread }}</span>
+    <div class="thread-share-links">
+      <button type="button" class="thread-share-link" onclick="shareThread(this)" data-share-url="{{ canonical_url }}" data-share-title="{{ thread.title }}"><span>{{ ui.share_native }}</span></button>
+      {% for share in share_links %}
+      <a href="{{ share.href }}" target="_blank" rel="noopener noreferrer" class="thread-share-link">{{ share.label }}</a>
+      {% endfor %}
+      <button type="button" class="thread-share-link" onclick="copyPageLink(this)"><span>{{ ui.copy_link }}</span></button>
+    </div>
+  </div>
 </div>
+<script>
+window.shareThread = async function (button) {
+  const data = { title: button.dataset.shareTitle, url: button.dataset.shareUrl };
+  if (navigator.share) {
+    try { await navigator.share(data); } catch (_) {}
+  } else {
+    copyPageLink(button);
+  }
+};
+</script>
 {% endblock %}

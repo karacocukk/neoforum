@@ -43,6 +43,18 @@ fn paginate_vec<T>(
     (page_items, pagination)
 }
 
+fn encode_query_component(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
 pub(crate) async fn index_trending(
     State(state): State<AppState>,
     Query(q): Query<PageQuery>,
@@ -700,6 +712,34 @@ pub(crate) async fn thread_page(
         &state.base_path,
     );
     let canonical_url = format!("{}{}", public_base.trim_end_matches('/'), thread.url());
+    let encoded_url = encode_query_component(&canonical_url);
+    let encoded_title = encode_query_component(&thread.title);
+    let share_links = vec![
+        ThreadShareLink {
+            label: chrome.ui.share_facebook.clone(),
+            href: format!("https://www.facebook.com/sharer/sharer.php?u={encoded_url}"),
+        },
+        ThreadShareLink {
+            label: chrome.ui.share_x.clone(),
+            href: format!("https://twitter.com/intent/tweet?url={encoded_url}&text={encoded_title}"),
+        },
+        ThreadShareLink {
+            label: chrome.ui.share_bluesky.clone(),
+            href: format!("https://bsky.app/intent/compose?text={encoded_title}%20{encoded_url}"),
+        },
+        ThreadShareLink {
+            label: chrome.ui.share_linkedin.clone(),
+            href: format!("https://www.linkedin.com/sharing/share-offsite/?url={encoded_url}"),
+        },
+        ThreadShareLink {
+            label: chrome.ui.share_reddit.clone(),
+            href: format!("https://www.reddit.com/submit?url={encoded_url}&title={encoded_title}"),
+        },
+        ThreadShareLink {
+            label: chrome.ui.share_email.clone(),
+            href: format!("mailto:?subject={encoded_title}&body={encoded_url}"),
+        },
+    ];
     let is_following = chrome
         .session
         .user_id
@@ -730,6 +770,7 @@ pub(crate) async fn thread_page(
         pagination,
         sort_by_reactions,
         move_forums,
+        share_links,
         is_following,
         stats,
         site_name: chrome.site_name,
