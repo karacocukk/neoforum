@@ -62,7 +62,9 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Report queue (`post_reports`, `/admin` review with resolve/dismiss + audit log) and moderator hide/restore controls for posts.
 - [x] Lock, pin, edit, and delete threads/replies; add moderator hide/restore for posts.
 - [x] Move threads between forums with moderator authorization and audit logging.
-- [ ] Merge, split, and restore deleted threads/posts.
+- [ ] Add recoverable soft deletion for threads and replies: move deleted content to a staff-visible trash, preserve IDs and permalink behavior, and support restoration.
+- [ ] Keep thread deletion unavailable to regular members; make their reply deletions recoverable, and reserve permanent purge for admins with an audit trail.
+- [ ] Add forum-scoped moderator assignments and per-action moderation permissions as the community grows.
 - [x] Account bans and unbans with immediate session revocation, moderator warnings, and expiring posting mutes with audit logging.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
 - [x] Basic anti-spam controls: admin-configurable open/closed registration and new-account posting cooldown (`new_account_cooldown_mins`).
