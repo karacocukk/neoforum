@@ -76,7 +76,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Per-user toggleable post reactions (`Like`, `Love`, `Haha`, `Wow`, `Helpful`) with vector SVG icons and schema `v7` tracking (`post_user_reactions`).
 - [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts), thread following (`/followed`), per-thread reply drafts, and per-user unread tracking with per-thread and mark-all-read actions.
 - [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`; thread-reply email digests remain to be added.
-- [x] Subpath deployment (`NEOFORUM_BASE_PATH`), canonical URLs, legacy `/d/{id}` permanent redirects, and public `/sitemap.xml` discovery.
+- [x] Subpath deployment (`NEOFORUM_BASE_PATH`), canonical URLs for homepage/latest feeds, forum directories, categories, and pagination, legacy `/d/{id}` permanent redirects, and public `/sitemap.xml` discovery.
+- [x] Add a `WebSite` JSON-LD block to the homepage with the configured forum name, canonical URL, and search action.
 - [x] Personal notification center wired to the header bell icon (`@username` mentions, post quotes, replies, reactions, and an unread badge counter).
 - [ ] Optional email notification digests for followed-thread replies.
 - [x] Quick Reply formatting toolbar (bold, italic, code blocks, links, and live Markdown preview).
@@ -88,11 +89,11 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [ ] Add more forum-wide locales.
 - [x] Display timestamps in each reader's local timezone.
 - [x] Clear list views for latest, new, unanswered, popular, and followed content.
-- [ ] Generate dynamic per-thread meta descriptions from the opening post (HTML-stripped, ~155 characters) and streamline thread page titles to `Thread Title | Site Name`.
-- [ ] Add Open Graph (`og:*`) and Twitter/X Card meta tags on thread and forum pages for rich social sharing previews.
-- [ ] Expand thread JSON-LD structured data with `text`, `dateModified`, and `comment` entries on `DiscussionForumPosting`, plus `BreadcrumbList` schema.
-- [ ] Apply `rel="ugc"` only to external links (omitting it on same-origin internal links) and add `rel="nofollow"` to sort/filter query URLs (such as `?view=reaction_score`).
-- [ ] Emit explicit `width`, `height`, and `loading="lazy"` attributes on rendered post images to prevent layout shift (CLS).
+- [x] Generate dynamic per-thread meta descriptions from the opening post (HTML-stripped, ~155 characters) and streamline thread page titles to `Thread Title | Site Name`.
+- [x] Add Open Graph (`og:*`) and Twitter/X Card meta tags on thread, forum, and homepage pages for social previews.
+- [x] Expand thread JSON-LD structured data with opening-post `text`, `dateModified`, and visible `comment` entries (including reaction counts) on `DiscussionForumPosting`, plus `BreadcrumbList` schema on thread and forum pages.
+- [x] Apply `rel="ugc"` only to external links (omitting it on relative and same-origin internal links) and add `rel="nofollow"` to sort/filter query URLs (such as `?view=reaction_score`).
+- [x] Emit explicit `width`, `height`, and `loading="lazy"` attributes on rendered post images to prevent layout shift (CLS); use safe dimensions when source dimensions are unavailable.
 
 ## Phase 2 — Production readiness and migration
 

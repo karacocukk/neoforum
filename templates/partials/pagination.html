@@ -1,7 +1,7 @@
 {% if pagination.has_pages() %}
 <nav class="nf-pagination" aria-label="{{ ui.pagination_label }}">
   {% if pagination.has_prev() %}
-  <a href="{{ pagination.prev_url() }}" class="page-btn">&lsaquo; {{ ui.pagination_prev }}</a>
+  <a href="{{ pagination.prev_url() }}" class="page-btn"{% if !pagination.query_extra.is_empty() %} rel="nofollow"{% endif %}>&lsaquo; {{ ui.pagination_prev }}</a>
   {% else %}
   <span class="page-btn is-disabled" aria-disabled="true">&lsaquo; {{ ui.pagination_prev }}</span>
   {% endif %}
@@ -11,13 +11,13 @@
     {% if link.is_current %}
     <span class="page-num is-current" aria-current="page">{{ link.number }}</span>
     {% else %}
-    <a href="{{ link.url }}" class="page-num">{{ link.number }}</a>
+    <a href="{{ link.url }}" class="page-num"{% if !pagination.query_extra.is_empty() %} rel="nofollow"{% endif %}>{{ link.number }}</a>
     {% endif %}
     {% endfor %}
   </div>
 
   {% if pagination.has_next() %}
-  <a href="{{ pagination.next_url() }}" class="page-btn">{{ ui.pagination_next }} &rsaquo;</a>
+  <a href="{{ pagination.next_url() }}" class="page-btn"{% if !pagination.query_extra.is_empty() %} rel="nofollow"{% endif %}>{{ ui.pagination_next }} &rsaquo;</a>
   {% else %}
   <span class="page-btn is-disabled" aria-disabled="true">{{ ui.pagination_next }} &rsaquo;</span>
   {% endif %}

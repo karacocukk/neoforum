@@ -1154,6 +1154,14 @@ html[data-theme="dark"] .thread-header h1 {
   transform: translateY(-50%) rotate(180deg);
 }
 
+.thread-form .thread-form-select-wrap select {
+  box-sizing: border-box;
+  padding-right: 38px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
 .thread-menu-danger {
   margin-top: 3px;
 }

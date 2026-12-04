@@ -1,10 +1,23 @@
 {% extends "forum/layout.html" %}
 
-{% block title %}{{ thread.title }} | {{ thread.category_name }} | {{ site_name }}{% endblock %}
+{% block title %}{{ thread.title }} | {{ site_name }}{% endblock %}
+
+{% block meta_description %}<meta name="description" content="{{ meta_description }}" />{% endblock %}
 
 {% block head %}
 <link rel="canonical" href="{{ canonical_url }}" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="{{ thread.title }}" />
+<meta property="og:description" content="{{ meta_description }}" />
+<meta property="og:url" content="{{ canonical_url }}" />
+<meta property="og:site_name" content="{{ site_name }}" />
+<meta property="og:image" content="{{ og_image_url }}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{{ thread.title }}" />
+<meta name="twitter:description" content="{{ meta_description }}" />
+<meta name="twitter:image" content="{{ og_image_url }}" />
 <script type="application/ld+json">{{ schema_json|safe }}</script>
+<script type="application/ld+json">{{ breadcrumb_schema_json|safe }}</script>
 {% endblock %}
 
 {% block content %}
@@ -55,7 +68,7 @@
       </summary>
       <div class="thread-menu-panel">
         <a href="{{ thread.href(base_path) }}" class="thread-menu-item" {% if !sort_by_reactions %}aria-current="page"{% endif %}>{{ ui.sort_date }}</a>
-        <a href="{{ thread.href(base_path) }}?view=reaction_score" class="thread-menu-item" {% if sort_by_reactions %}aria-current="page"{% endif %}>{{ ui.sort_reactions }}</a>
+        <a href="{{ thread.href(base_path) }}?view=reaction_score" class="thread-menu-item" rel="nofollow" {% if sort_by_reactions %}aria-current="page"{% endif %}>{{ ui.sort_reactions }}</a>
       </div>
     </details>
   </div>

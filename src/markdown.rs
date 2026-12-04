@@ -26,12 +26,139 @@ pub fn render_safe_markdown(input: &str) -> String {
             "blockquote",
         ])
         .add_tag_attributes("code", &["class"])
+        .add_tag_attributes("img", &["width", "height"])
         .url_schemes(allowed_schemes)
-        .link_rel(Some("noopener noreferrer ugc"))
+        .link_rel(None)
         .clean(&raw_html)
         .to_string();
 
-    enhance_attribution_quotes(&clean)
+    let links_and_images = add_link_rel_and_image_dimensions(&clean);
+    enhance_attribution_quotes(&links_and_images)
+}
+
+/// Removes `ugc` from absolute links whose origin matches the current forum origin.
+pub fn adjust_link_rel_for_origin(html: &str, origin: &str) -> String {
+    let Some((origin_scheme, origin_authority)) = split_origin(origin) else {
+        return add_link_rel_and_image_dimensions(html);
+    };
+    let prepared = add_link_rel_and_image_dimensions(html);
+    let mut out = String::with_capacity(prepared.len());
+    let mut rest = prepared.as_str();
+
+    while let Some(start) = rest.find("<a ") {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let Some(end) = rest.find('>') else {
+            out.push_str(rest);
+            return out;
+        };
+        let mut tag = rest[..=end].to_string();
+        rest = &rest[end + 1..];
+        if let Some(href) = quoted_attribute(&tag, "href") {
+            if is_same_origin(href, origin_scheme, origin_authority) {
+                tag = tag.replace(" rel=\"noopener noreferrer ugc\"", "");
+            } else if is_external_href(href) && !tag.contains(" rel=") {
+                insert_tag_attribute(&mut tag, " rel=\"noopener noreferrer ugc\"");
+            }
+        }
+        out.push_str(&tag);
+    }
+    out.push_str(rest);
+    out
+}
+
+fn split_origin(value: &str) -> Option<(&str, &str)> {
+    let (scheme, rest) = value.trim().split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() {
+        None
+    } else {
+        Some((scheme, authority))
+    }
+}
+
+fn is_same_origin(href: &str, origin_scheme: &str, origin_authority: &str) -> bool {
+    if let Some((scheme, authority)) = split_origin(href) {
+        return scheme.eq_ignore_ascii_case(origin_scheme)
+            && authority.eq_ignore_ascii_case(origin_authority);
+    }
+    if let Some(authority_path) = href.strip_prefix("//") {
+        let authority = authority_path
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or_default();
+        return authority.eq_ignore_ascii_case(origin_authority);
+    }
+    false
+}
+
+fn is_external_href(href: &str) -> bool {
+    let href = href.trim_start().to_ascii_lowercase();
+    href.starts_with("http://") || href.starts_with("https://") || href.starts_with("//")
+}
+
+fn add_link_rel_and_image_dimensions(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() + 64);
+    let mut rest = html;
+
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+
+        let is_link = rest.starts_with("<a ");
+        let is_image = rest.starts_with("<img ");
+        if !is_link && !is_image {
+            out.push('<');
+            rest = &rest[1..];
+            continue;
+        }
+
+        let Some(end) = rest.find('>') else {
+            out.push_str(rest);
+            return out;
+        };
+        let mut tag = rest[..=end].to_string();
+        rest = &rest[end + 1..];
+
+        if is_link {
+            if let Some(href) = quoted_attribute(&tag, "href") {
+                if is_external_href(href) && !tag.contains(" rel=") {
+                    insert_tag_attribute(&mut tag, " rel=\"noopener noreferrer ugc\"");
+                }
+            }
+        } else {
+            if !tag.contains(" loading=") {
+                insert_tag_attribute(&mut tag, " loading=\"lazy\"");
+            }
+            if !tag.contains(" width=") {
+                insert_tag_attribute(&mut tag, " width=\"640\"");
+            }
+            if !tag.contains(" height=") {
+                insert_tag_attribute(&mut tag, " height=\"360\"");
+            }
+        }
+        out.push_str(&tag);
+    }
+
+    out.push_str(rest);
+    out
+}
+
+fn insert_tag_attribute(tag: &mut String, attribute: &str) {
+    let insert_at = if tag.ends_with("/>") {
+        tag.len() - 2
+    } else {
+        tag.len() - 1
+    };
+    tag.insert_str(insert_at, attribute);
+}
+
+fn quoted_attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let needle = format!("{name}=\"");
+    let start = tag.find(&needle)? + needle.len();
+    let value = &tag[start..];
+    let end = value.find('"')?;
+    Some(&value[..end])
 }
 
 /// Converts sanitized `<blockquote><p><strong>User said:</strong> ...` blocks into
@@ -87,7 +214,25 @@ fn enhance_attribution_quotes(html: &str) -> String {
 
 /// Produces a clean plain-text excerpt for HTMX hover previews and search snippets.
 pub fn plain_snippet(markdown: &str, max_chars: usize) -> String {
-    let html_str = render_safe_markdown(markdown);
+    let decoded = plain_text(markdown);
+
+    if decoded.chars().count() <= max_chars {
+        decoded
+    } else {
+        let content_limit = max_chars.saturating_sub(3);
+        let cut: String = decoded.chars().take(content_limit).collect();
+        let cut = cut
+            .rfind(char::is_whitespace)
+            .filter(|index| *index > content_limit / 2)
+            .map(|index| &cut[..index])
+            .unwrap_or(&cut);
+        format!("{}...", cut.trim_end())
+    }
+}
+
+/// Converts Markdown content to collapsed, decoded plain text without truncating it.
+pub fn plain_text(markdown: &str) -> String {
+    let html_str = image_alt_text_in_text(&render_safe_markdown(markdown));
     let mut out = String::with_capacity(html_str.len());
     let mut in_tag = false;
     for ch in html_str.chars() {
@@ -102,19 +247,33 @@ pub fn plain_snippet(markdown: &str, max_chars: usize) -> String {
         }
     }
     let collapsed = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    let decoded = collapsed
+    collapsed
         .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
-        .replace("&#39;", "'");
+        .replace("&#39;", "'")
+}
 
-    if decoded.chars().count() <= max_chars {
-        decoded
-    } else {
-        let cut: String = decoded.chars().take(max_chars).collect();
-        format!("{}...", cut.trim_end())
+fn image_alt_text_in_text(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find("<img ") {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let Some(end) = rest.find('>') else {
+            out.push_str(rest);
+            return out;
+        };
+        let tag = &rest[..=end];
+        if let Some(alt) = quoted_attribute(tag, "alt") {
+            out.push_str(alt);
+            out.push(' ');
+        }
+        rest = &rest[end + 1..];
     }
+    out.push_str(rest);
+    out
 }
 
 /// Converts a thread title into a clean ASCII URL slug.
@@ -157,16 +316,46 @@ pub fn slugify(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::render_safe_markdown;
+    use super::{adjust_link_rel_for_origin, plain_snippet, render_safe_markdown};
 
     #[test]
     fn strips_scripts_and_unsafe_links_while_hardening_external_links() {
         let html = render_safe_markdown(
-            "Hello <script>alert(1)</script> [click](javascript:alert(2)) [docs](https://example.com)",
+            "Hello <script>alert(1)</script> [click](javascript:alert(2)) [docs](https://example.com) [local](/local)",
         );
         assert!(!html.contains("<script"));
         assert!(!html.contains("javascript:"));
         assert!(html.contains("href=\"https://example.com\""));
         assert!(html.contains("rel=\"noopener noreferrer ugc\""));
+        assert!(html.contains("href=\"/local\""));
+        assert!(!html.contains("href=\"/local\" rel="));
+    }
+
+    #[test]
+    fn adds_lazy_image_dimensions_and_keeps_known_dimensions() {
+        let html = render_safe_markdown(
+            "![default](/image.png)\n\n<img src=\"/known.png\" width=\"800\" height=\"600\">",
+        );
+        assert!(html.contains("loading=\"lazy\""));
+        assert!(html.contains("width=\"640\""));
+        assert!(html.contains("height=\"360\""));
+        assert!(html.contains("src=\"/known.png\" width=\"800\" height=\"600\" loading=\"lazy\""));
+    }
+
+    #[test]
+    fn removes_user_content_rel_from_same_origin_absolute_links() {
+        let html = render_safe_markdown(
+            "[internal](https://forum.example.test/path) [external](https://elsewhere.test/path)",
+        );
+        let html = adjust_link_rel_for_origin(&html, "https://forum.example.test/social");
+        assert!(html.contains("href=\"https://forum.example.test/path\""));
+        assert!(!html.contains("href=\"https://forum.example.test/path\" rel="));
+        assert!(html.contains("rel=\"noopener noreferrer ugc\""));
+    }
+
+    #[test]
+    fn plain_text_strips_markdown_and_truncates_at_word_boundary_space() {
+        assert_eq!(plain_snippet("**Hello**  forum", 10), "Hello...");
+        assert_eq!(plain_snippet("A short title", 5), "A...");
     }
 }

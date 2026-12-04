@@ -118,6 +118,7 @@ async fn spawn_app(state: AppState) -> SocketAddr {
 #[tokio::test]
 async fn full_forum_http_lifecycle_works_end_to_end() {
     let db = Db::open(":memory:").unwrap();
+    let fixture_db = db.clone();
     let addr = spawn_app(AppState::new(db)).await;
 
     // 1. Health check + security headers
@@ -214,7 +215,7 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
 
     // 7. Create thread, post reply, edit reply, bookmark, and report
     let thread_body = format!(
-        "category_id=1&prefix=News&title=Hello+NeoForum&body=First+thread+body&csrf_token={csrf}"
+        "category_id=1&prefix=News&title=Hello+NeoForum&body=Opening+post+SEO+description+with+image+%21%5Bcover%5D%28%2Fuploads%2Fcover.png%29+%5Blocal%5D%28%2Fforums%2Frust.1%2F%29+%5Babsolute%5D%28http%3A%2F%2Fseo.example.test%2Fforums%2Frust.1%2F%29+%5Bexternal%5D%28https%3A%2F%2Fexternal.example%2Farticle%29&csrf_token={csrf}"
     );
     let t_res = send_http(
         addr,
@@ -253,6 +254,81 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     )
     .await;
     assert_eq!(e_res.status, 303);
+
+    let thread_page = send_http(
+        addr,
+        "GET",
+        &thread_url,
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(thread_page.status, 200);
+    assert!(thread_page
+        .body
+        .contains("<title>Hello NeoForum | TestForum</title>"));
+    assert!(thread_page.body.contains("name=\"description\" content=\"Opening post SEO description with image cover local absolute external\""));
+    assert!(thread_page
+        .body
+        .contains("property=\"og:type\" content=\"article\""));
+    assert!(thread_page
+        .body
+        .contains("property=\"og:image\" content=\"http://seo.example.test/uploads/cover.png\""));
+    assert!(thread_page
+        .body
+        .contains("name=\"twitter:card\" content=\"summary_large_image\""));
+    assert!(thread_page
+        .body
+        .contains("href=\"http://seo.example.test/threads/hello-neoforum.1/\""));
+    assert!(thread_page.body.contains("loading=\"lazy\""));
+    assert!(thread_page.body.contains("width=\"640\""));
+    assert!(thread_page.body.contains("height=\"360\""));
+    assert!(thread_page.body.contains("href=\"/forums/rust.1/\""));
+    assert!(!thread_page
+        .body
+        .contains("href=\"/forums/rust.1/\" rel=\"noopener noreferrer ugc\""));
+    assert!(!thread_page.body.contains(
+        "href=\"http://seo.example.test/forums/rust.1/\" rel=\"noopener noreferrer ugc\""
+    ));
+    assert!(thread_page
+        .body
+        .contains("href=\"https://external.example/article\" rel=\"noopener noreferrer ugc\""));
+    assert!(thread_page.body.contains("rel=\"nofollow\""));
+    assert!(thread_page
+        .body
+        .contains("\"@type\":\"DiscussionForumPosting\""));
+    assert!(thread_page.body.contains(
+        "\"text\":\"Opening post SEO description with image cover local absolute external\""
+    ));
+    assert!(thread_page.body.contains("\"dateModified\":"));
+    assert!(thread_page.body.contains("\"@type\":\"Comment\""));
+    assert!(thread_page
+        .body
+        .contains("\"text\":\"Edited reply content\""));
+    assert!(thread_page
+        .body
+        .contains("\"interactionType\":\"https://schema.org/LikeAction\""));
+    assert!(thread_page.body.contains("\"@type\":\"BreadcrumbList\""));
+
+    let forums_page = send_http(
+        addr,
+        "GET",
+        "/forums",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(forums_page.status, 200);
+    assert!(forums_page
+        .body
+        .contains("href=\"http://seo.example.test/forums\""));
+    assert!(forums_page
+        .body
+        .contains("property=\"og:type\" content=\"website\""));
+    assert!(forums_page.body.contains("name=\"twitter:title\""));
+    assert!(forums_page.body.contains("\"@type\":\"BreadcrumbList\""));
 
     let bm_res = send_http(
         addr,
@@ -329,6 +405,56 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
 
     let acct = send_http(addr, "GET", "/account", Some(&sess_cookie), &[], None).await;
     assert_eq!(acct.status, 200);
+
+    for n in 2..=26 {
+        fixture_db
+            .create_thread(
+                1,
+                1,
+                &format!("Pagination fixture {n}"),
+                None,
+                "Fixture content",
+                false,
+            )
+            .unwrap();
+    }
+
+    let homepage_page2 = send_http(
+        addr,
+        "GET",
+        "/?page=2",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(homepage_page2.status, 200);
+    assert!(homepage_page2
+        .body
+        .contains("href=\"http://seo.example.test/?page=2\""));
+    assert!(homepage_page2
+        .body
+        .contains("property=\"og:url\" content=\"http://seo.example.test/?page=2\""));
+    assert!(homepage_page2.body.contains("\"@type\":\"WebSite\""));
+    assert!(homepage_page2.body.contains("\"@type\":\"SearchAction\""));
+    assert!(homepage_page2
+        .body
+        .contains("http://seo.example.test/search?q={search_term_string}"));
+
+    let category_page2 = send_http(
+        addr,
+        "GET",
+        "/forums/rust.1/?page=2",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(category_page2.status, 200);
+    assert!(category_page2
+        .body
+        .contains("href=\"http://seo.example.test/forums/rust.1/?page=2\""));
+    assert!(category_page2.body.contains("\"@type\":\"BreadcrumbList\""));
 
     // 10. Admin email console: save Postmark/Resend config, verify secret is never echoed in HTML, save custom HTML template
     let mail_save = format!(
@@ -424,6 +550,7 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
 #[tokio::test]
 async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     let db = Db::open(":memory:").unwrap();
+    let fixture_db = db.clone();
     let addr = spawn_app(AppState::new(db).with_base_path("/social")).await;
 
     // Health check & static CSS under /social
@@ -534,6 +661,50 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
         thread_res.header("location"),
         Some("/social/threads/m4-macbook-pro-notes.1/")
     );
+    for n in 2..=26 {
+        fixture_db
+            .create_thread(
+                1,
+                1,
+                &format!("Subpath pagination fixture {n}"),
+                None,
+                "Fixture content",
+                false,
+            )
+            .unwrap();
+    }
+
+    let homepage_page2 = send_http(
+        addr,
+        "GET",
+        "/social/?page=2",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(homepage_page2.status, 200);
+    assert!(homepage_page2
+        .body
+        .contains("href=\"http://getneotiler.com/social/?page=2\""));
+    assert!(homepage_page2
+        .body
+        .contains("http://getneotiler.com/social/search?q={search_term_string}"));
+
+    let category_page2 = send_http(
+        addr,
+        "GET",
+        "/social/forums/apple-silicon.1/?page=2",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(category_page2.status, 200);
+    assert!(category_page2
+        .body
+        .contains("href=\"http://getneotiler.com/social/forums/apple-silicon.1/?page=2\""));
+    assert!(category_page2.body.contains("\"@type\":\"BreadcrumbList\""));
 
     // Check rendered links, canonical URL, legacy /social/d/1-... redirect, and /social/sitemap.xml
     let thread_page = send_http(
@@ -549,6 +720,7 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(thread_page
         .body
         .contains("href=\"http://getneotiler.com/social/threads/m4-macbook-pro-notes.1/\""));
+    assert!(thread_page.body.contains("property=\"og:url\" content=\"http://getneotiler.com/social/threads/m4-macbook-pro-notes.1/\""));
     assert!(thread_page.body.contains("href=\"/social/forums\""));
 
     let legacy = send_http(addr, "GET", "/social/d/1-old-title", None, &[], None).await;

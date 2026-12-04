@@ -236,6 +236,8 @@ pub struct PostView {
     pub created_ago: String,
     pub created_exact: String,
     pub created_at_raw: String,
+    pub edited_at_raw: Option<String>,
+    pub body_text: String,
     pub is_hidden: bool,
     pub edited_ago: Option<String>,
     pub is_recent: bool,

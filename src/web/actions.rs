@@ -272,8 +272,12 @@ pub(crate) async fn add_reply_htmx(
             .into_response();
     }
     match state.db.add_reply(thread_id, user_id, body) {
-        Ok(post) => {
+        Ok(mut post) => {
             let _ = state.db.delete_reply_draft(user_id, thread_id);
+            post.body_html = crate::markdown::adjust_link_rel_for_origin(
+                &post.body_html,
+                &crate::web::forum::seo_public_origin_url(&state, &headers),
+            );
             render_html(PostPartial {
                 ui: ui_text(&state),
                 base_path: state.base_path.clone(),

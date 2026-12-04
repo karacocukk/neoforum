@@ -60,6 +60,208 @@ fn compose_document_title(title: &str, site_name: &str) -> String {
     format!("{} | {}", title.trim(), site_name.trim())
 }
 
+struct PageSeo {
+    canonical_url: String,
+    meta_description: String,
+    og_image_url: String,
+    is_homepage: bool,
+    website_schema_json: String,
+    breadcrumb_schema_json: String,
+}
+
+struct PageSeoInput<'a> {
+    page_url: &'a str,
+    description: &'a str,
+    fallback_description: &'a str,
+    logo_url: &'a str,
+    category: Option<&'a crate::models::Category>,
+    homepage: bool,
+    site_name: &'a str,
+    ui: &'a crate::i18n::UiText,
+}
+
+fn seo_public_base_url(state: &AppState, headers: &HeaderMap) -> String {
+    let configured = state.db.mail_settings().site_base_url;
+    let mut base = resolve_public_base_url(&configured, headers, &state.base_path);
+    let configured = configured.trim().trim_end_matches('/');
+    if !state.base_path.is_empty()
+        && (configured.starts_with("https://") || configured.starts_with("http://"))
+        && !configured.ends_with(&state.base_path)
+    {
+        base.push_str(&state.base_path);
+    }
+    base.trim_end_matches('/').to_string()
+}
+
+pub(crate) fn seo_public_origin_url(state: &AppState, headers: &HeaderMap) -> String {
+    let public_base = seo_public_base_url(state, headers);
+    if state.base_path.is_empty() {
+        public_base
+    } else {
+        public_base
+            .strip_suffix(&state.base_path)
+            .unwrap_or(&public_base)
+            .to_string()
+    }
+}
+
+fn absolute_asset_url(public_base: &str, asset: &str, base_path: &str) -> String {
+    if asset.starts_with("https://") || asset.starts_with("http://") {
+        return asset.to_string();
+    }
+    if asset.starts_with("//") {
+        return format!("https:{asset}");
+    }
+    let origin = if base_path.is_empty() {
+        public_base
+    } else {
+        public_base.strip_suffix(base_path).unwrap_or(public_base)
+    };
+    if asset.starts_with('/') {
+        format!("{origin}{asset}")
+    } else {
+        format!("{}/{asset}", public_base.trim_end_matches('/'))
+    }
+}
+
+fn canonical_page_url(state: &AppState, headers: &HeaderMap, page_url: &str) -> String {
+    let public_base = seo_public_base_url(state, headers);
+    let path = if state.base_path.is_empty() {
+        page_url
+    } else {
+        page_url.strip_prefix(&state.base_path).unwrap_or(page_url)
+    };
+    let path = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{path}")
+    };
+    format!("{public_base}{path}")
+}
+
+fn truncate_description(value: &str, max_chars: usize) -> String {
+    let collapsed = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() <= max_chars {
+        return collapsed;
+    }
+    let content_limit = max_chars.saturating_sub(3);
+    let cut: String = collapsed.chars().take(content_limit).collect();
+    let cut = cut
+        .rfind(char::is_whitespace)
+        .filter(|index| *index > content_limit / 2)
+        .map(|index| &cut[..index])
+        .unwrap_or(&cut);
+    format!("{}...", cut.trim_end())
+}
+
+fn first_image_source(html: &str) -> Option<String> {
+    let start = html.find("<img ")?;
+    let end = html[start..].find('>')? + start;
+    let tag = &html[start..=end];
+    let value = tag.split_once("src=\"")?.1.split_once('"')?.0;
+    Some(value.replace("&amp;", "&"))
+}
+
+fn json_ld(value: serde_json::Value) -> String {
+    value.to_string().replace('<', "\\u003c")
+}
+
+fn breadcrumb_schema(items: Vec<(String, String)>) -> String {
+    json_ld(serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": items.into_iter().enumerate().map(|(index, (name, url))| {
+            serde_json::json!({
+                "@type": "ListItem",
+                "position": index + 1,
+                "name": name,
+                "item": url
+            })
+        }).collect::<Vec<_>>()
+    }))
+}
+
+fn website_schema(public_base: &str, site_name: &str) -> String {
+    let site_url = format!("{}/", public_base.trim_end_matches('/'));
+    json_ld(serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": site_name,
+        "url": site_url,
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": format!("{}/search?q={{search_term_string}}", public_base.trim_end_matches('/')),
+            "query-input": "required name=search_term_string"
+        }
+    }))
+}
+
+fn page_seo(state: &AppState, headers: &HeaderMap, input: PageSeoInput<'_>) -> PageSeo {
+    let PageSeoInput {
+        page_url,
+        description,
+        fallback_description,
+        logo_url,
+        category,
+        homepage,
+        site_name,
+        ui,
+    } = input;
+    let public_base = seo_public_base_url(state, headers);
+    let canonical_url = canonical_page_url(state, headers, page_url);
+    let description = if description.trim().is_empty() {
+        fallback_description
+    } else {
+        description
+    };
+    let description = if description.trim().is_empty() {
+        site_name
+    } else {
+        description
+    };
+    let meta_description = truncate_description(description, 155);
+    let logo = if logo_url.is_empty() {
+        state.url("/static/img/neoforum-icon.png")
+    } else {
+        logo_url.to_string()
+    };
+    let og_image_url = absolute_asset_url(&public_base, &logo, &state.base_path);
+
+    let breadcrumb_schema_json = category
+        .map(|category| {
+            breadcrumb_schema(vec![
+                (
+                    ui.nav_forums.clone(),
+                    canonical_page_url(state, headers, &state.url("/")),
+                ),
+                (
+                    ui.nav_forum_list.clone(),
+                    canonical_page_url(state, headers, &state.url("/forums")),
+                ),
+                (
+                    category.name.clone(),
+                    canonical_page_url(state, headers, &category.href(&state.base_path)),
+                ),
+            ])
+        })
+        .unwrap_or_default();
+
+    let website_schema_json = if homepage {
+        website_schema(&public_base, site_name)
+    } else {
+        String::new()
+    };
+
+    PageSeo {
+        canonical_url,
+        meta_description,
+        og_image_url,
+        is_homepage: homepage,
+        website_schema_json,
+        breadcrumb_schema_json,
+    }
+}
+
 pub(crate) async fn home_page(
     State(state): State<AppState>,
     Query(q): Query<PageQuery>,
@@ -126,15 +328,36 @@ async fn index_trending_with_title(
     };
     let stats = default_stats(&state.db);
     let page_title = chrome.ui.latest_page_title.clone();
+    let is_homepage = title_override.is_some();
     let document_title =
         title_override.unwrap_or_else(|| compose_document_title(&page_title, &chrome.site_name));
     let page_subtitle = chrome.ui.latest_page_subtitle.clone();
+    let seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: &page_subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: is_homepage,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "trending".into(),
         page_title,
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -181,12 +404,32 @@ pub(crate) async fn new_posts_page(
     let page_title = chrome.ui.new_posts_page_title.clone();
     let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.new_posts_page_subtitle.clone();
+    let seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: &page_subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "new_posts".into(),
         page_title,
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -233,12 +476,32 @@ pub(crate) async fn unanswered_page(
     let page_title = chrome.ui.unanswered_page_title.clone();
     let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.unanswered_page_subtitle.clone();
+    let seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: &page_subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "unanswered".into(),
         page_title,
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -287,12 +550,33 @@ pub(crate) async fn followed_threads_page(
     let page_title = chrome.ui.followed_title.clone();
     let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.followed_subtitle.clone();
+    let stats = default_stats(&state.db);
+    let seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: &page_subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "followed".into(),
         page_title,
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -300,7 +584,7 @@ pub(crate) async fn followed_threads_page(
         threads,
         pagination,
         categories,
-        stats: default_stats(&state.db),
+        stats,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
@@ -338,12 +622,33 @@ pub(crate) async fn popular_threads_page(
     let page_title = chrome.ui.popular_title.clone();
     let document_title = compose_document_title(&page_title, &chrome.site_name);
     let page_subtitle = chrome.ui.popular_subtitle.clone();
+    let stats = default_stats(&state.db);
+    let seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: &page_subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "popular".into(),
         page_title,
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -351,7 +656,7 @@ pub(crate) async fn popular_threads_page(
         threads,
         pagination,
         categories,
-        stats: default_stats(&state.db),
+        stats,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
@@ -408,12 +713,32 @@ pub(crate) async fn guides_page(
     let page_subtitle = chrome.ui.guides_page_subtitle.clone();
     let page_title = chrome.ui.nav_guides.clone();
     let document_title = compose_document_title(&page_title, &chrome.site_name);
+    let seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: &page_subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "guides".into(),
         page_title,
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         page_subtitle,
         active_category: None,
         can_post_in_category: true,
@@ -449,16 +774,56 @@ async fn forum_list_page_with_title(
         Err(err) => return db_error_response(&state, err, "list_forum_groups"),
     };
     let stats = default_stats(&state.db);
+    let is_homepage = !title_override.is_empty();
     let document_title = if title_override.is_empty() {
         compose_document_title(&chrome.ui.nav_forum_list, &chrome.site_name)
     } else {
         title_override
+    };
+    let local_url = if is_homepage {
+        state.url("/")
+    } else {
+        state.url("/forums")
+    };
+    let mut seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &local_url,
+            description: &stats.site_tagline,
+            fallback_description: &chrome.ui.browse_forums_hint,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: is_homepage,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
+    seo.breadcrumb_schema_json = if is_homepage {
+        breadcrumb_schema(vec![(
+            chrome.ui.nav_forum_list.clone(),
+            seo.canonical_url.clone(),
+        )])
+    } else {
+        breadcrumb_schema(vec![
+            (
+                chrome.ui.nav_forums.clone(),
+                canonical_page_url(&state, &headers, &state.url("/")),
+            ),
+            (chrome.ui.nav_forum_list.clone(), seo.canonical_url.clone()),
+        ])
     };
     render_html(ForumsTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "forums".into(),
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         groups,
         stats,
         site_name: chrome.site_name,
@@ -616,12 +981,32 @@ pub(crate) async fn category_page(
     let title = cat.name.clone();
     let document_title = compose_document_title(&title, &chrome.site_name);
     let subtitle = cat.description.clone();
+    let seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: &subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: Some(&cat),
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "forums".into(),
         page_title: title,
         document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
         page_subtitle: subtitle,
         active_category: Some(cat),
         can_post_in_category,
@@ -769,6 +1154,24 @@ pub(crate) async fn thread_page(
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
+    let opening_post = all_posts
+        .iter()
+        .find(|post| post.is_first_post && !post.is_hidden);
+    let opening_post_text = opening_post
+        .map(|post| post.body_text.clone())
+        .unwrap_or_default();
+    let mut date_modified = thread.created_at_raw.clone();
+    for post in all_posts.iter().filter(|post| !post.is_hidden) {
+        if post.created_at_raw > date_modified {
+            date_modified.clone_from(&post.created_at_raw);
+        }
+        if let Some(edited_at) = &post.edited_at_raw {
+            if edited_at > &date_modified {
+                date_modified.clone_from(edited_at);
+            }
+        }
+    }
+    let first_post_image = opening_post.and_then(|post| first_image_source(&post.body_html));
     let move_forums = if actor.can_moderate() {
         let categories = match state.db.list_categories_for(actor) {
             Ok(categories) => categories,
@@ -825,17 +1228,48 @@ pub(crate) async fn thread_page(
         .user_id
         .and_then(|uid| state.db.list_user_reported_post_ids(uid, id).ok())
         .unwrap_or_default();
+    let public_origin = seo_public_origin_url(&state, &headers);
     for post in &mut posts {
         post.is_bookmarked = bookmarked.contains(&post.id);
         post.is_reported = reported.contains(&post.id);
         post.can_edit = actor.can_edit_post(post.author_id, thread.is_locked);
+        post.body_html =
+            crate::markdown::adjust_link_rel_for_origin(&post.body_html, &public_origin);
     }
-    let public_base = resolve_public_base_url(
-        &state.db.mail_settings().site_base_url,
-        &headers,
-        &state.base_path,
-    );
+    let public_base = seo_public_base_url(&state, &headers);
     let canonical_url = format!("{}{}", public_base.trim_end_matches('/'), thread.url());
+    let meta_description = truncate_description(
+        if opening_post_text.trim().is_empty() {
+            &stats.site_tagline
+        } else {
+            &opening_post_text
+        },
+        155,
+    );
+    let fallback_logo = if chrome.logo_url.is_empty() {
+        state.url("/static/img/neoforum-icon.png")
+    } else {
+        chrome.logo_url.clone()
+    };
+    let og_image_url = first_post_image
+        .as_deref()
+        .map(|image| absolute_asset_url(&public_base, image, &state.base_path))
+        .unwrap_or_else(|| absolute_asset_url(&public_base, &fallback_logo, &state.base_path));
+    let breadcrumb_schema_json = breadcrumb_schema(vec![
+        (
+            chrome.ui.nav_forums.clone(),
+            canonical_page_url(&state, &headers, &state.url("/")),
+        ),
+        (
+            chrome.ui.nav_forum_list.clone(),
+            canonical_page_url(&state, &headers, &state.url("/forums")),
+        ),
+        (
+            thread.category_name.clone(),
+            canonical_page_url(&state, &headers, &state.url(&thread.category_url())),
+        ),
+        (thread.title.clone(), canonical_url.clone()),
+    ]);
     let encoded_url = encode_query_component(&canonical_url);
     let encoded_title = encode_query_component(&thread.title);
     let share_links = vec![
@@ -876,26 +1310,47 @@ pub(crate) async fn thread_page(
         .session
         .user_id
         .is_some_and(|uid| state.db.is_thread_followed(uid, id).unwrap_or(false));
-    let schema_json = serde_json::json!({
+    let comments = posts
+        .iter()
+        .filter(|post| !post.is_first_post && !post.is_hidden)
+        .map(|post| {
+            serde_json::json!({
+                "@type": "Comment",
+                "author": {"@type": "Person", "name": &post.author_name},
+                "datePublished": &post.created_at_raw,
+                "text": &post.body_text,
+                "interactionStatistic": {
+                    "@type": "InteractionCounter",
+                    "interactionType": "https://schema.org/LikeAction",
+                    "userInteractionCount": post.total_reactions
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+    let schema_json = json_ld(serde_json::json!({
         "@context": "https://schema.org",
         "@type": "DiscussionForumPosting",
         "headline": &thread.title,
+        "text": &opening_post_text,
         "url": &canonical_url,
         "author": {"@type": "Person", "name": &thread.author_name, "url": format!("{}/u/{}", public_base.trim_end_matches('/'), thread.author_name)},
         "datePublished": &thread.created_at_raw,
+        "dateModified": &date_modified,
+        "comment": comments,
         "interactionStatistic": [
             {"@type": "InteractionCounter", "interactionType": "https://schema.org/ReplyAction", "userInteractionCount": thread.reply_count},
             {"@type": "InteractionCounter", "interactionType": "https://schema.org/LikeAction", "userInteractionCount": thread.reaction_count},
             {"@type": "InteractionCounter", "interactionType": "https://schema.org/ViewAction", "userInteractionCount": thread.view_count}
         ]
-    })
-    .to_string()
-    .replace('<', "\\u003c");
+    }));
     let response = render_html(ThreadTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         canonical_url,
         schema_json,
+        breadcrumb_schema_json,
+        meta_description,
+        og_image_url,
         active_tab: "trending".into(),
         thread,
         posts,
@@ -1115,5 +1570,15 @@ mod tests {
             thread_redirect_url("rust-forum", 7, Some("reaction_score")),
             "/threads/rust-forum.7/?view=reaction_score"
         );
+    }
+
+    #[test]
+    fn truncates_meta_descriptions_at_word_boundaries() {
+        let description = truncate_description(
+            "A concise forum description that should end near the requested limit without cutting a word in half.",
+            40,
+        );
+        assert_eq!(description, "A concise forum description that...");
+        assert!(description.chars().count() <= 40);
     }
 }

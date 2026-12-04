@@ -2,6 +2,24 @@
 
 {% block title %}{{ document_title }}{% endblock %}
 
+{% block meta_description %}<meta name="description" content="{{ meta_description }}" />{% endblock %}
+
+{% block head %}
+<link rel="canonical" href="{{ canonical_url }}" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="{{ document_title }}" />
+<meta property="og:description" content="{{ meta_description }}" />
+<meta property="og:url" content="{{ canonical_url }}" />
+<meta property="og:site_name" content="{{ site_name }}" />
+<meta property="og:image" content="{{ og_image_url }}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{{ document_title }}" />
+<meta name="twitter:description" content="{{ meta_description }}" />
+<meta name="twitter:image" content="{{ og_image_url }}" />
+{% if is_homepage %}<script type="application/ld+json">{{ website_schema_json|safe }}</script>{% endif %}
+{% if !breadcrumb_schema_json.is_empty() %}<script type="application/ld+json">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
+{% endblock %}
+
 {% block content %}
 <div class="page-head">
   <h1>{{ ui.nav_forum_list }}</h1>

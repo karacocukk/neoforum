@@ -246,7 +246,7 @@ impl Db {
                 |row| row.get::<_, i64>(0),
             )
             .optional()?;
-        let should_count = previous_view.map_or(true, |last_viewed_at| last_viewed_at <= cutoff);
+        let should_count = previous_view.is_none_or(|last_viewed_at| last_viewed_at <= cutoff);
         tx.execute(
             "INSERT INTO thread_views (thread_id, viewer_hash, last_viewed_at)
              VALUES (?1, ?2, ?3)
@@ -415,10 +415,12 @@ impl Db {
                 is_op: uid == op_user_id,
                 is_first_post: pnum == 1,
                 body_html,
+                body_text: crate::markdown::plain_text(&body_md),
                 quote_text: plain_snippet(&body_md, 180),
                 created_ago: format_relative_time(&created_at, &language),
                 created_exact: format_exact_date(&created_at, &language),
                 created_at_raw: created_at.clone(),
+                edited_at_raw: edited_at.clone(),
                 is_hidden,
                 edited_ago: edited_at
                     .as_deref()
@@ -670,10 +672,12 @@ impl Db {
             is_op: user_id == op_user_id,
             is_first_post: next_num == 1,
             body_html,
+            body_text: crate::markdown::plain_text(body_md),
             quote_text: plain_snippet(body_md, 180),
             created_ago: format_relative_time(&now, &language),
             created_exact: format_exact_date(&now, &language),
             created_at_raw: now.clone(),
+            edited_at_raw: None,
             is_hidden: false,
             edited_ago: None,
             is_recent: true,

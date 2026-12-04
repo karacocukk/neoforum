@@ -22,11 +22,16 @@
     <div class="form-grid-2">
       <div class="form-field">
         <label for="category_id">{{ ui.nav_forums }}</label>
-        <select id="category_id" name="category_id" required>
-          {% for cat in categories %}
-          <option value="{{ cat.id }}" {% if cat.id == selected_category_id %}selected{% endif %}>{{ cat.option_label() }}</option>
-          {% endfor %}
-        </select>
+        <div class="thread-select-wrap thread-form-select-wrap">
+          <select id="category_id" name="category_id" required>
+            {% for cat in categories %}
+            <option value="{{ cat.id }}" {% if cat.id == selected_category_id %}selected{% endif %}>{{ cat.option_label() }}</option>
+            {% endfor %}
+          </select>
+          <svg class="thread-select-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="m4 6 4 4 4-4" />
+          </svg>
+        </div>
       </div>
 
       <div class="form-field">
