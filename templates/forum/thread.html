@@ -469,10 +469,24 @@
     if (!quote) return;
     event.preventDefault();
     richEditor.focus();
+    const isEmptyLine = (candidate) => candidate?.classList.contains('reply-editor-line') && serializeNode(candidate) === '';
     let line = quote.nextElementSibling?.classList.contains('reply-editor-line') ? quote.nextElementSibling : null;
-    if (!line) {
-      line = makeEditableLine('');
-      quote.after(line);
+    if (!isEmptyLine(line)) {
+      const separator = makeEditableLine('');
+      const target = makeEditableLine('');
+      if (line) line.before(separator);
+      else quote.after(separator);
+      separator.after(target);
+      line = target;
+    } else {
+      const following = line.nextElementSibling?.classList.contains('reply-editor-line') ? line.nextElementSibling : null;
+      if (isEmptyLine(following)) {
+        line = following;
+      } else {
+        const target = makeEditableLine('');
+        line.after(target);
+        line = target;
+      }
     }
     setCaretInLine(line);
   });

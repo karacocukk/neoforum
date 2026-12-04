@@ -279,6 +279,7 @@ pub(crate) async fn add_reply_htmx(
                 base_path: state.base_path.clone(),
                 post,
                 can_moderate,
+                account_name: ctx.username,
                 csrf_token,
             })
         }
@@ -772,11 +773,35 @@ pub(crate) async fn delete_post_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
-        Ok(id) => id,
-        Err(resp) => return *resp,
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
     };
-    match state.db.delete_post(post_id, actor_id) {
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let post = match state.db.get_post_for_edit(post_id) {
+        Ok(Some(post)) => post,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "get_post_for_delete"),
+    };
+    let actor = ctx.actor();
+    if !actor.can_moderate() && (!actor.can_post() || post.author_id != ctx.user_id) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.delete_post(post_id, ctx.user_id) {
         Ok(Some((thread_id, slug))) => {
             Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, thread_id))).into_response()
         }

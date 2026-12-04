@@ -363,6 +363,7 @@ pub(crate) struct PostPartial {
     pub(crate) base_path: String,
     pub(crate) post: PostView,
     pub(crate) can_moderate: bool,
+    pub(crate) account_name: String,
     pub(crate) csrf_token: String,
 }
 
