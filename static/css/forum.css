@@ -1968,6 +1968,7 @@ html[data-theme="dark"] .quick-reply-head {
   color: var(--text-muted);
   pointer-events: none;
 }
+.reply-editor-line { min-height: 1.55em; }
 .reply-editor-quote {
   display: block;
   margin: .15em 0;
