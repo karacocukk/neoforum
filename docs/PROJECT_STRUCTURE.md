@@ -13,6 +13,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
   - `src/db/nodes.rs` (category/forum tree hierarchy and access-permission queries)
   - `src/db/threads.rs` (feeds, discussions, posts, FTS5 search, reactions, bookmarks)
   - `src/db/moderation.rs` (pin/lock/delete, report queue, bans, roles, audit logs, metrics)
+  - `src/db/notifications.rs` (personal notifications, unread state, thread follows, forum read markers, reply drafts)
   - `src/db/mail.rs` (mail settings, custom templates, auth tokens, delivery logs)
   - `src/db/tests.rs` (database unit tests)
 - `src/mail/` owns outgoing email delivery:
@@ -42,7 +43,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `templates/forum/` holds public forum layouts and pages (`layout.html`, `trending.html`, `forums.html`, `thread.html`, `new_thread.html`, `edit_post.html`, `profile.html`).
 - `templates/admin/` holds the administration console (`layout.html`, `dashboard.html`, `settings.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`).
 - `templates/auth/` holds installation and authentication screens (`access.html`, `install.html`, `forgot_password.html`, `reset_password.html`, `verify_email.html`).
-- `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`).
+- `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`, `notifications.html`).
 - `templates/partials/` holds reusable HTMX fragments (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`).
 - `static/css/` separates design tokens (`tokens.css`), shared UI widgets (`components.css`), public forum styles (`forum.css`), administration console styles (`admin.css`), and auth/installer styles (`auth.css`).
 - `static/js/` holds browser scripts (`admin.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).

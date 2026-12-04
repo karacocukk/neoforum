@@ -65,11 +65,13 @@ pub(crate) struct ThreadTemplate {
     pub(crate) ui: UiText,
     pub(crate) base_path: String,
     pub(crate) canonical_url: String,
+    pub(crate) schema_json: String,
     pub(crate) active_tab: String,
     pub(crate) thread: ThreadDetail,
     pub(crate) posts: Vec<PostView>,
     pub(crate) pagination: Pagination,
     pub(crate) sort_by_reactions: bool,
+    pub(crate) is_following: bool,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
@@ -439,6 +441,23 @@ pub(crate) struct AccountProfileTemplate {
     pub(crate) profile: UserProfile,
     pub(crate) notice_text: String,
     pub(crate) error_text: String,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "account/notifications.html")]
+pub(crate) struct NotificationsTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) active_tab: String,
+    pub(crate) notifications: Vec<crate::models::NotificationItem>,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,

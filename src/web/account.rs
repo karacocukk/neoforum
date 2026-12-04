@@ -6,11 +6,196 @@ use crate::{
     web::{auth::valid_email, context::*, forms::*, templates::*},
 };
 use axum::{
-    extract::{ConnectInfo, Query, State},
+    extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form,
 };
+
+pub(crate) async fn export_account_data(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    match state.db.export_user_data(ctx.user_id) {
+        Ok(data) => {
+            let filename: String = ctx
+                .username
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                .take(40)
+                .collect();
+            let mut response = axum::Json(data).into_response();
+            response.headers_mut().insert(
+                "content-disposition",
+                format!("attachment; filename=\"neoforum-{filename}-data.json\"")
+                    .parse()
+                    .unwrap(),
+            );
+            response
+        }
+        Err(err) => db_error_response(&state, err, "export_user_data"),
+    }
+}
+
+pub(crate) async fn delete_account_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AccountDeleteForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state
+        .db
+        .delete_user_account(ctx.user_id, &form.current_password)
+    {
+        Ok(crate::db::AccountDeletionResult::Deleted) => {
+            remove_uploaded_avatar(ctx.user_id);
+            clear_session_cookie(
+                Redirect::to(&state.url("/login")).into_response(),
+                &state.base_path,
+            )
+        }
+        Ok(crate::db::AccountDeletionResult::InvalidPassword) => {
+            Redirect::to(&state.url("/account/security?err=wrong_password")).into_response()
+        }
+        Ok(crate::db::AccountDeletionResult::LastAdmin) => {
+            Redirect::to(&state.url("/account/security?err=last_admin")).into_response()
+        }
+        Err(err) => db_error_response(&state, err, "delete_user_account"),
+    }
+}
+
+pub(crate) async fn notifications_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let Some(user_id) = chrome.session.user_id else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let notifications = match state.db.list_notifications(user_id, chrome.session.actor()) {
+        Ok(rows) => rows,
+        Err(err) => return db_error_response(&state, err, "list_notifications"),
+    };
+    render_html(NotificationsTemplate {
+        ui: chrome.ui,
+        base_path: chrome.base_path,
+        active_tab: "notifications".into(),
+        notifications,
+        stats: default_stats(&state.db),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn mark_notifications_read(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.mark_notifications_read(ctx.user_id) {
+        Ok(()) => Redirect::to(&state.url("/notifications")).into_response(),
+        Err(err) => db_error_response(&state, err, "mark_notifications_read"),
+    }
+}
+
+pub(crate) async fn mark_forums_read_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.mark_forums_read(ctx.user_id) {
+        Ok(()) => Redirect::to(&state.url("/")).into_response(),
+        Err(err) => db_error_response(&state, err, "mark_forums_read"),
+    }
+}
+
+pub(crate) async fn open_notification(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    match state.db.open_notification(ctx.user_id, id) {
+        Ok(Some(post_id)) => Redirect::to(&state.url(&format!("/posts/{post_id}"))).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "open_notification"),
+    }
+}
+
+pub(crate) async fn unread_notification_count(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return axum::body::Body::empty().into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return axum::body::Body::empty().into_response();
+    };
+    match state.db.unread_notification_count(ctx.user_id, ctx.actor()) {
+        Ok(count) if count > 0 => {
+            axum::response::Html(format!("<span class=\"notification-count\">{count}</span>"))
+                .into_response()
+        }
+        Ok(_) => axum::body::Body::empty().into_response(),
+        Err(err) => db_error_response(&state, err, "unread_notification_count"),
+    }
+}
 use std::{
     net::SocketAddr,
     time::{Duration, Instant},
@@ -32,9 +217,11 @@ fn account_error_text(ui: &UiText, code: Option<&str>) -> String {
     match code {
         Some("avatar_invalid") => ui.account_err_avatar_invalid.clone(),
         Some("website_invalid") => ui.account_err_website_invalid.clone(),
+        Some("username_invalid") => ui.account_err_username_invalid.clone(),
         Some("email_invalid") => ui.error_email_invalid.clone(),
         Some("email_taken") => ui.error_user_exists.clone(),
         Some("wrong_password") => ui.account_err_wrong_password.clone(),
+        Some("last_admin") => ui.account_err_last_admin.clone(),
         Some("password_invalid") => ui.error_password_invalid.clone(),
         Some("mail_disabled") => ui.mail_err_disabled.clone(),
         Some("mail_failed") => ui.mail_err_send_failed.clone(),
@@ -106,6 +293,13 @@ pub(crate) async fn update_account_profile_action(
             || website.chars().any(char::is_control))
     {
         return Redirect::to(&state.url("/account?err=website_invalid")).into_response();
+    }
+    match state.db.update_username(ctx.user_id, &form.username) {
+        Ok(true) => {}
+        Ok(false) => {
+            return Redirect::to(&state.url("/account?err=username_invalid")).into_response()
+        }
+        Err(err) => return db_error_response(&state, err, "update_username"),
     }
     let clear_avatar = form.remove_avatar.as_deref() == Some("1");
     let uploaded_avatar = if clear_avatar {

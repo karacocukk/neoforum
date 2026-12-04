@@ -7,6 +7,132 @@ use crate::markdown::plain_snippet;
 use crate::models::{AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, ReportItem};
 
 impl Db {
+    pub fn move_thread(
+        &self,
+        thread_id: i64,
+        target_category_id: i64,
+        actor_id: i64,
+    ) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let target_exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM categories WHERE id=?1 AND node_type='forum')",
+            params![target_category_id],
+            |r| r.get(0),
+        )?;
+        if !target_exists {
+            return Ok(false);
+        }
+        let changed = conn.execute(
+            "UPDATE threads SET category_id=?1 WHERE id=?2",
+            params![target_category_id, thread_id],
+        )?;
+        if changed > 0 {
+            record_audit_log(
+                &conn,
+                actor_id,
+                "move_thread",
+                "thread",
+                thread_id,
+                &format!("Moved to forum {target_category_id}."),
+            )?;
+        }
+        Ok(changed > 0)
+    }
+
+    pub fn mute_user(
+        &self,
+        user_id: i64,
+        moderator_id: i64,
+        days: i64,
+        reason: &str,
+    ) -> Result<bool> {
+        let days = days.clamp(1, 30);
+        let now = Utc::now();
+        let expires = (now + chrono::Duration::days(days)).to_rfc3339();
+        let conn = self.conn.lock().unwrap();
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id=?1 AND is_admin=0)",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Ok(false);
+        }
+        conn.execute("INSERT INTO user_mutes(user_id,moderator_id,reason,created_at,expires_at) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(user_id) DO UPDATE SET moderator_id=excluded.moderator_id,reason=excluded.reason,created_at=excluded.created_at,expires_at=excluded.expires_at", params![user_id,moderator_id,reason.trim().chars().take(300).collect::<String>(),now.to_rfc3339(),expires])?;
+        record_audit_log(
+            &conn,
+            moderator_id,
+            "mute_user",
+            "user",
+            user_id,
+            &format!(
+                "Temporary posting mute for {days} day(s). {}",
+                reason.trim()
+            ),
+        )?;
+        Ok(true)
+    }
+
+    pub fn unmute_user(&self, user_id: i64, moderator_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let changed = conn.execute("DELETE FROM user_mutes WHERE user_id=?1", params![user_id])?;
+        if changed > 0 {
+            record_audit_log(
+                &conn,
+                moderator_id,
+                "unmute_user",
+                "user",
+                user_id,
+                "Temporary posting mute removed.",
+            )?;
+        }
+        Ok(changed > 0)
+    }
+
+    pub fn warn_user(&self, user_id: i64, moderator_id: i64, reason: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id=?1)",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            return Ok(false);
+        }
+        record_audit_log(
+            &conn,
+            moderator_id,
+            "warn_user",
+            "user",
+            user_id,
+            &reason.trim().chars().take(500).collect::<String>(),
+        )?;
+        Ok(true)
+    }
+
+    pub fn set_post_hidden(&self, post_id: i64, actor_id: i64, hidden: bool) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let changed = conn.execute(
+            "UPDATE posts SET is_hidden=?1 WHERE id=?2",
+            params![hidden as i64, post_id],
+        )?;
+        if changed > 0 {
+            record_audit_log(
+                &conn,
+                actor_id,
+                if hidden { "hide_post" } else { "restore_post" },
+                "post",
+                post_id,
+                if hidden {
+                    "Post hidden from members."
+                } else {
+                    "Post restored."
+                },
+            )?;
+        }
+        Ok(changed > 0)
+    }
+
     pub fn toggle_thread_pin(
         &self,
         thread_id: i64,
@@ -489,6 +615,7 @@ impl Db {
                 "SELECT u.id, u.username, COALESCE(u.email, ''), u.initials, u.avatar_color,
                         u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
                         u.email_verified_at, u.post_count, u.created_at,
+                        EXISTS(SELECT 1 FROM user_mutes m WHERE m.user_id=u.id AND m.expires_at>?1) AS is_muted,
                         (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS active_sessions
                  FROM users u
                  WHERE {role_clause}
@@ -509,9 +636,10 @@ impl Db {
                     is_admin: r.get::<_, i64>(6)? == 1,
                     is_moderator: r.get::<_, i64>(7)? == 1,
                     is_banned: r.get::<_, i64>(8)? == 1,
+                    is_muted: r.get::<_, i64>(12)? == 1,
                     email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
                     post_count: r.get(10)?,
-                    active_sessions: r.get(12)?,
+                    active_sessions: r.get(13)?,
                     joined_display: format_joined_date(&joined_raw, &language),
                 })
             })?;
@@ -523,6 +651,7 @@ impl Db {
                 "SELECT u.id, u.username, COALESCE(u.email, ''), u.initials, u.avatar_color,
                         u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
                         u.email_verified_at, u.post_count, u.created_at,
+                        EXISTS(SELECT 1 FROM user_mutes m WHERE m.user_id=u.id AND m.expires_at>?2) AS is_muted,
                         (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?2) AS active_sessions
                  FROM users u
                  WHERE {role_clause} AND (u.username LIKE ?1 OR COALESCE(u.email, '') LIKE ?1)
@@ -543,9 +672,10 @@ impl Db {
                     is_admin: r.get::<_, i64>(6)? == 1,
                     is_moderator: r.get::<_, i64>(7)? == 1,
                     is_banned: r.get::<_, i64>(8)? == 1,
+                    is_muted: r.get::<_, i64>(12)? == 1,
                     email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
                     post_count: r.get(10)?,
-                    active_sessions: r.get(12)?,
+                    active_sessions: r.get(13)?,
                     joined_display: format_joined_date(&joined_raw, &language),
                 })
             })?;

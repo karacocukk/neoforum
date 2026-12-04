@@ -8,8 +8,8 @@ pub use admin::{
 };
 pub use forum::{
     BookmarkItem, Category, EditablePost, ForumGroup, ForumStats, NewReplyForm, NewThreadForm,
-    PostView, ReactForm, ReactionCount, SearchHit, SubforumLink, ThreadDetail, ThreadPreview,
-    ThreadSummary,
+    NotificationItem, PostView, ReactForm, ReactionCount, SearchHit, SubforumLink, ThreadDetail,
+    ThreadPreview, ThreadSummary,
 };
 pub use user::{ProfilePostSummary, UserProfile};
 

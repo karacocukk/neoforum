@@ -81,7 +81,7 @@ impl Db {
         }
     }
 
-    fn fetch_all_thread_summaries(
+    pub(super) fn fetch_all_thread_summaries(
         &self,
         category_slug: Option<&str>,
     ) -> Result<Vec<ThreadSummary>> {
@@ -148,6 +148,7 @@ impl Db {
                 is_locked,
                 is_wiki,
                 needs_reply_slot: false,
+                is_unread: false,
                 trending_rank: None,
                 trending_score: score,
             })
@@ -196,6 +197,22 @@ impl Db {
             .collect())
     }
 
+    pub fn list_popular_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        let mut threads: Vec<_> = self
+            .fetch_all_thread_summaries(None)?
+            .into_iter()
+            .filter(|thread| visible.contains(&thread.category_id))
+            .collect();
+        threads.sort_by(|a, b| {
+            (b.reaction_count + b.reply_count)
+                .cmp(&(a.reaction_count + a.reply_count))
+                .then_with(|| b.view_count.cmp(&a.view_count))
+                .then_with(|| b.id.cmp(&a.id))
+        });
+        Ok(threads)
+    }
+
     pub fn list_wikiposts_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
         let visible = self.visible_category_ids_for(actor)?;
         Ok(self
@@ -222,7 +239,7 @@ impl Db {
             SELECT
                 t.id, t.title, t.slug, t.prefix, t.prefix_color,
                 c.id, c.name, c.slug, u.username, t.author_id,
-                t.view_count, t.reply_count, t.is_pinned, t.is_locked, t.is_wiki, t.created_at
+                t.view_count, t.reply_count, t.is_pinned, t.is_locked, t.is_wiki, t.created_at, t.reaction_count
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -253,6 +270,8 @@ impl Db {
             is_locked: row.get::<_, i64>(13)? == 1,
             is_wiki: row.get::<_, i64>(14)? == 1,
             created_display: format_relative_time(&created_raw, &language),
+            created_at_raw: created_raw,
+            reaction_count: row.get(16)?,
             last_post_id: 0,
         };
         drop(rows);
@@ -263,7 +282,7 @@ impl Db {
             SELECT
                 p.id, p.thread_id, p.post_number, p.author_id,
                 u.username, u.initials, u.avatar_color, COALESCE(u.avatar_url, ''), u.role_label, u.signature, u.created_at, u.post_count,
-                p.body_md, p.body_html, p.created_at, p.edited_at
+                p.body_md, p.body_html, p.created_at, p.edited_at, p.is_hidden
             FROM posts p
             JOIN users u ON p.author_id = u.id
             WHERE p.thread_id = ?1
@@ -288,6 +307,7 @@ impl Db {
             body_html: String,
             created_at: String,
             edited_at: Option<String>,
+            is_hidden: bool,
         }
 
         let raw_posts: Vec<RawPostRow> = p_stmt
@@ -309,6 +329,7 @@ impl Db {
                     body_html: r.get(13)?,
                     created_at: r.get(14)?,
                     edited_at: r.get(15)?,
+                    is_hidden: r.get::<_, i64>(16)? == 1,
                 })
             })?
             .collect::<Result<Vec<_>>>()?;
@@ -331,6 +352,7 @@ impl Db {
             body_html,
             created_at,
             edited_at,
+            is_hidden,
         } in raw_posts
         {
             let reactions = load_post_reactions(&conn, pid)?;
@@ -355,6 +377,8 @@ impl Db {
                 quote_text: plain_snippet(&body_md, 180),
                 created_ago: format_relative_time(&created_at, &language),
                 created_exact: format_exact_date(&created_at, &language),
+                created_at_raw: created_at.clone(),
+                is_hidden,
                 edited_ago: edited_at
                     .as_deref()
                     .map(|ts| format_relative_time(ts, &language)),
@@ -451,6 +475,14 @@ impl Db {
                     "UPDATE threads SET reaction_count = reaction_count + 1 WHERE id = ?1",
                     params![thread_id],
                 )?;
+                let post_author: i64 = conn.query_row(
+                    "SELECT author_id FROM posts WHERE id=?1",
+                    params![post_id],
+                    |r| r.get(0),
+                )?;
+                if post_author != user_id {
+                    conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'reaction',?5)", params![post_author,user_id,post_id,thread_id,now])?;
+                }
             }
             Some(prev) if prev == allowed => {
                 conn.execute(
@@ -512,6 +544,38 @@ impl Db {
         let post_id = conn.last_insert_rowid();
 
         conn.execute(
+            "INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at)
+             SELECT DISTINCT p.author_id, ?1, ?2, ?3, 'reply', ?4 FROM posts p
+             WHERE p.thread_id=?3 AND p.id<>?2 AND p.author_id<>?1",
+            params![user_id, post_id, thread_id, now],
+        )?;
+        conn.execute(
+            "INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at)
+             SELECT f.user_id, ?1, ?2, ?3, 'reply', ?4 FROM thread_follows f
+             WHERE f.thread_id=?3 AND f.user_id<>?1",
+            params![user_id, post_id, thread_id, now],
+        )?;
+        let targets = {
+            let mut people = conn.prepare("SELECT id, username FROM users WHERE id<>?1")?;
+            let rows = people
+                .query_map(params![user_id], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                })?
+                .collect::<Result<Vec<_>>>()?;
+            rows
+        };
+        let body_lower = body_md.to_lowercase();
+        for (target_id, username) in targets {
+            let username_lower = username.to_lowercase();
+            if body_lower.contains(&format!("@{username_lower}")) {
+                conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'mention',?5)", params![target_id,user_id,post_id,thread_id,now])?;
+            }
+            if body_lower.contains(&format!("{username_lower} said:")) {
+                conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'quote',?5)", params![target_id,user_id,post_id,thread_id,now])?;
+            }
+        }
+
+        conn.execute(
             "UPDATE threads
              SET reply_count = reply_count + 1, last_post_at = ?1, last_poster_id = ?2
              WHERE id = ?3",
@@ -566,6 +630,8 @@ impl Db {
             quote_text: plain_snippet(body_md, 180),
             created_ago: format_relative_time(&now, &language),
             created_exact: format_exact_date(&now, &language),
+            created_at_raw: now.clone(),
+            is_hidden: false,
             edited_ago: None,
             is_recent: true,
             is_bookmarked: false,

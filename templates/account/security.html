@@ -144,5 +144,17 @@
     </form>
   </div>
 </section>
+<section class="mr-board account-panel account-sessions-card">
+  <div>
+    <h2>{{ ui.account_delete_heading }}</h2>
+    <p>{{ ui.account_delete_hint }}</p>
+  </div>
+  <form method="post" action="{{ base_path }}/account/delete" onsubmit="return confirm('{{ ui.account_delete_confirm }}')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label for="delete-current-password">{{ ui.account_current_password }}</label>
+    <input id="delete-current-password" name="current_password" type="password" autocomplete="current-password" required />
+    <button type="submit" class="toolbar-btn toolbar-btn-danger">{{ ui.account_delete_button }}</button>
+  </form>
+</section>
 <script src="{{ base_path }}/static/js/password_ui.js?v=2" defer></script>
 {% endblock %}

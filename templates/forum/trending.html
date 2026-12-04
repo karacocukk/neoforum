@@ -182,7 +182,7 @@
           <span>{{ t.created_ago }}</span>
           <span class="meta-dot">&middot;</span>
           <a href="{{ t.category_href(base_path) }}" class="meta-cat">{{ t.category_name }}</a>
-          <button type="button" class="meta-pill-btn" onclick="markRowRead(this)">{{ ui.mark_read }}</button>
+          {% if t.is_unread %}<button type="button" class="meta-pill-btn" hx-post="{{ base_path }}/threads/{{ t.id }}/read" onclick="markRowRead(this)">{{ ui.mark_read }}</button>{% endif %}
           {% if t.is_locked %}
           <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
           {% endif %}

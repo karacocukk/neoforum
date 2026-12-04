@@ -2,6 +2,7 @@ mod mail;
 mod migrations;
 mod moderation;
 mod nodes;
+mod notifications;
 mod threads;
 mod users;
 
@@ -16,6 +17,7 @@ use crate::models::{ForumExtendedSettings, ProfilePostSummary, ThreadSummary, Us
 use crate::permissions::Actor;
 
 pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
+pub use users::AccountDeletionResult;
 
 #[derive(Debug, Clone)]
 pub struct ProfileUpdate<'a> {
@@ -348,6 +350,20 @@ impl Db {
         } else {
             None
         }
+    }
+
+    pub fn posting_mute_remaining_secs(&self, user_id: i64) -> Option<i64> {
+        let conn = self.conn.lock().unwrap();
+        let expires: Option<String> = conn
+            .query_row(
+                "SELECT expires_at FROM user_mutes WHERE user_id=?1",
+                params![user_id],
+                |r| r.get(0),
+            )
+            .ok();
+        let expires = DateTime::parse_from_rfc3339(expires.as_deref()?).ok()?;
+        let seconds = (expires.with_timezone(&Utc) - Utc::now()).num_seconds();
+        (seconds > 0).then_some(seconds)
     }
 }
 

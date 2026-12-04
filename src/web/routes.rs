@@ -38,9 +38,26 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/threads/{slug_id}", get(forum::thread_page_noslash))
         .route("/threads/{slug_id}/", get(forum::thread_page))
         .route("/threads/{id}/reply", post(actions::add_reply_htmx))
+        .route(
+            "/attachments",
+            post(actions::upload_attachment).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
+        )
+        .route("/threads/{id}/follow", post(actions::toggle_follow_thread))
+        .route("/threads/{id}/read", post(actions::mark_thread_read_action))
+        .route(
+            "/threads/{id}/draft",
+            get(actions::get_reply_draft).post(actions::save_reply_draft),
+        )
+        .route("/followed", get(forum::followed_threads_page))
+        .route("/popular", get(forum::popular_threads_page))
         .route("/threads/{id}/preview", get(actions::preview_htmx))
+        .route(
+            "/threads/{id}/preview-body",
+            get(actions::preview_body_htmx),
+        )
         .route("/threads/{id}/pin", post(actions::toggle_pin_action))
         .route("/threads/{id}/lock", post(actions::toggle_lock_action))
+        .route("/threads/{id}/move", post(actions::move_thread_action))
         .route("/threads/{id}/delete", post(actions::delete_thread_action))
         .route("/d/{id_slug}", get(forum::legacy_thread_redirect))
         .route("/d/{id}/reply", post(actions::add_reply_htmx))
@@ -57,6 +74,8 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/posts/{id}/bookmark", post(actions::toggle_bookmark_htmx))
         .route("/posts/{id}/report", post(actions::report_post_htmx))
         .route("/posts/{id}/delete", post(actions::delete_post_action))
+        .route("/posts/{id}/hide", post(actions::set_post_hidden_action))
+        .route("/posts/{id}/restore", post(actions::restore_post_action))
         .route("/u/{username}", get(forum::user_profile_page))
         .route("/bookmarks", get(forum::bookmarks_page))
         .route("/search", get(actions::search_htmx))
@@ -66,11 +85,24 @@ fn account_routes() -> Router<AppState> {
     Router::new()
         .route("/profile/signature", post(actions::update_signature_action))
         .route("/account", get(account::account_profile_page))
+        .route("/account/export", get(account::export_account_data))
+        .route("/notifications", get(account::notifications_page))
+        .route("/notifications/{id}", get(account::open_notification))
+        .route(
+            "/notifications/read",
+            post(account::mark_notifications_read),
+        )
+        .route(
+            "/notifications/unread-count",
+            get(account::unread_notification_count),
+        )
+        .route("/forums/read", post(account::mark_forums_read_action))
         .route(
             "/account/profile",
             post(account::update_account_profile_action).layer(DefaultBodyLimit::max(512 * 1024)),
         )
         .route("/account/security", get(account::account_security_page))
+        .route("/account/delete", post(account::delete_account_action))
         .route("/account/email", post(account::update_account_email_action))
         .route(
             "/account/password",
@@ -131,6 +163,9 @@ fn admin_routes() -> Router<AppState> {
             post(admin::members::toggle_moderator_action),
         )
         .route("/users/{id}/ban", post(admin::members::toggle_ban_action))
+        .route("/users/{id}/mute", post(admin::members::mute_action))
+        .route("/users/{id}/unmute", post(admin::members::unmute_action))
+        .route("/users/{id}/warn", post(admin::members::warn_action))
         .route(
             "/users/{id}/revoke-sessions",
             post(admin::members::revoke_user_sessions_action),

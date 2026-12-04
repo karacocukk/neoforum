@@ -1,0 +1,29 @@
+{% extends "forum/layout.html" %}
+{% block title %}{{ site_name }} | {{ ui.notifications_title }}{% endblock %}
+{% block content %}
+<section class="mr-board account-panel">
+  <div class="account-panel-head">
+    <h1>{{ ui.notifications_title }}</h1>
+    <form method="post" action="{{ base_path }}/notifications/read">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button class="toolbar-btn" type="submit">{{ ui.notifications_mark_read }}</button>
+    </form>
+  </div>
+  {% if notifications.is_empty() %}
+  <p class="empty-state">{{ ui.notifications_empty }}</p>
+  {% else %}
+  <ul class="notification-list">
+    {% for notification in notifications %}
+    <li class="notification-item{% if !notification.is_read %} is-unread{% endif %}">
+      <a href="{{ base_path }}/notifications/{{ notification.id }}">
+        <strong>{{ notification.actor_name }}</strong>
+        {% if notification.kind == "reply" %}{{ ui.notification_reply }}{% else if notification.kind == "mention" %}{{ ui.notification_mention }}{% else if notification.kind == "quote" %}{{ ui.notification_quote }}{% else %}{{ ui.notification_reaction }}{% endif %}
+        <span>{{ notification.thread_title }}</span>
+      </a>
+      <time datetime="{{ notification.created_at }}">{{ notification.created_at }}</time>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

@@ -21,7 +21,7 @@
   <div class="post-content-col">
     <header class="post-head">
       <div class="post-time-wrap">
-        <time class="post-time" title="{{ post.created_exact }}">{{ post.created_ago }}</time>
+        <time class="post-time" datetime="{{ post.created_at_raw }}" data-local-time title="{{ post.created_exact }}">{{ post.created_ago }}</time>
         {% match post.edited_ago %}
         {% when Some with (edited) %}
         <span class="post-edited-tag">&middot; {{ ui.edited_label }} {{ edited }}</span>
@@ -29,6 +29,12 @@
         {% endmatch %}
       </div>
       <div class="post-head-right">
+        {% if can_moderate %}
+        <form method="post" action="{{ base_path }}/posts/{{ post.id }}/{% if post.is_hidden %}restore{% else %}hide{% endif %}" class="mod-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="post-util-btn" title="{% if post.is_hidden %}{{ ui.restore_post }}{% else %}{{ ui.hide_post }}{% endif %}">{% if post.is_hidden %}{{ ui.restore_post }}{% else %}{{ ui.hide_post }}{% endif %}</button>
+        </form>
+        {% endif %}
         {% if post.is_recent %}
         <span class="post-new-badge">{{ ui.new_badge }}</span>
         {% endif %}
@@ -58,10 +64,13 @@
       </div>
     </header>
 
-    <div class="post-body prose">
-      {{ post.body_html|safe }}
-    </div>
+    {% if post.is_hidden && !can_moderate %}
+    <div class="post-body prose post-hidden-notice">{{ ui.post_hidden }}</div>
+    {% else %}
+    <div class="post-body prose">{{ post.body_html|safe }}</div>
+    {% endif %}
 
+    {% if !post.is_hidden || can_moderate %}
     {% match post.author_signature %}
     {% when Some with (sig) %}
     <div class="post-signature">{{ sig }}</div>
@@ -195,5 +204,6 @@
         </a>
       </div>
     </footer>
+    {% endif %}
   </div>
 </article>

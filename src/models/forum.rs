@@ -130,6 +130,7 @@ pub struct ThreadSummary {
     pub needs_reply_slot: bool,
     pub trending_rank: Option<usize>,
     pub trending_score: f64,
+    pub is_unread: bool,
 }
 
 impl ThreadSummary {
@@ -179,10 +180,12 @@ pub struct ThreadDetail {
     pub author_name: String,
     pub view_count: i64,
     pub reply_count: i64,
+    pub reaction_count: i64,
     pub is_pinned: bool,
     pub is_locked: bool,
     pub is_wiki: bool,
     pub created_display: String,
+    pub created_at_raw: String,
     pub last_post_id: i64,
 }
 
@@ -231,6 +234,8 @@ pub struct PostView {
     pub quote_text: String,
     pub created_ago: String,
     pub created_exact: String,
+    pub created_at_raw: String,
+    pub is_hidden: bool,
     pub edited_ago: Option<String>,
     pub is_recent: bool,
     pub is_bookmarked: bool,
@@ -312,6 +317,18 @@ pub struct BookmarkItem {
     pub author_name: String,
     pub snippet: String,
     pub saved_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NotificationItem {
+    pub id: i64,
+    pub kind: String,
+    pub actor_name: String,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub post_id: i64,
+    pub created_at: String,
+    pub is_read: bool,
 }
 
 #[derive(Debug, Deserialize)]

@@ -60,7 +60,8 @@ impl Db {
                 body_md TEXT NOT NULL,
                 body_html TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                edited_at TEXT
+                edited_at TEXT,
+                is_hidden INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS post_reactions (
@@ -125,6 +126,53 @@ impl Db {
                 post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
                 created_at TEXT NOT NULL,
                 PRIMARY KEY (user_id, post_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS user_notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+                thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                read_at TEXT,
+                UNIQUE(user_id, actor_id, post_id, kind)
+            );
+            CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON user_notifications(user_id, read_at, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS thread_follows (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, thread_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS forum_read_state (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                read_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS thread_read_state (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+                read_at TEXT NOT NULL,
+                PRIMARY KEY(user_id,thread_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS user_mutes (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                moderator_id INTEGER NOT NULL REFERENCES users(id),
+                reason TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS user_drafts (
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+                body_md TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(user_id,thread_id)
             );
 
             CREATE TABLE IF NOT EXISTS post_reports (
@@ -204,6 +252,10 @@ impl Db {
             [],
         );
         let _ = conn.execute("ALTER TABLE posts ADD COLUMN edited_at TEXT", []);
+        let _ = conn.execute(
+            "ALTER TABLE posts ADD COLUMN is_hidden INTEGER NOT NULL DEFAULT 0",
+            [],
+        );
         let _ = conn.execute(
             "ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''",
             [],
@@ -305,6 +357,10 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (5, "user_profile_avatar_and_account_settings"),
         (6, "mail_system_tokens_and_node_permissions"),
         (7, "per_user_post_reactions"),
+        (8, "notifications_and_thread_follows"),
+        (9, "post_moderation_visibility"),
+        (10, "temporary_user_mutes"),
+        (11, "per_thread_reply_drafts"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {

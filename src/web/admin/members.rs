@@ -155,6 +155,63 @@ pub(crate) async fn toggle_ban_action(
     }
 }
 
+pub(crate) async fn mute_action(
+    State(state): State<AppState>,
+    Path(target_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<MemberModerationNoteForm>,
+) -> Response {
+    let ctx = match require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    match state
+        .db
+        .mute_user(target_id, ctx.user_id, form.days.unwrap_or(1), &form.reason)
+    {
+        Ok(true) => {
+            Redirect::to(&state.url("/admin/members?notice=member_updated")).into_response()
+        }
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "mute_user"),
+    }
+}
+
+pub(crate) async fn unmute_action(
+    State(state): State<AppState>,
+    Path(target_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let ctx = match require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    match state.db.unmute_user(target_id, ctx.user_id) {
+        Ok(_) => Redirect::to(&state.url("/admin/members?notice=member_updated")).into_response(),
+        Err(err) => db_error_response(&state, err, "unmute_user"),
+    }
+}
+
+pub(crate) async fn warn_action(
+    State(state): State<AppState>,
+    Path(target_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<MemberModerationNoteForm>,
+) -> Response {
+    let ctx = match require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    match state.db.warn_user(target_id, ctx.user_id, &form.reason) {
+        Ok(true) => {
+            Redirect::to(&state.url("/admin/members?notice=member_updated")).into_response()
+        }
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "warn_user"),
+    }
+}
+
 pub(crate) async fn revoke_user_sessions_action(
     State(state): State<AppState>,
     Path(target_id): Path<i64>,

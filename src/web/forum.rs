@@ -1,6 +1,6 @@
 use crate::{
     mail::resolve_public_base_url,
-    models::Pagination,
+    models::{Pagination, ThreadSummary},
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
@@ -12,6 +12,22 @@ use std::time::Instant;
 
 pub(crate) const THREADS_PER_PAGE: usize = 25;
 pub(crate) const POSTS_PER_PAGE: usize = 20;
+
+fn apply_unread_flags(
+    state: &AppState,
+    user_id: Option<i64>,
+    actor: crate::permissions::Actor,
+    threads: &mut [ThreadSummary],
+) {
+    let Some(user_id) = user_id else {
+        return;
+    };
+    if let Ok(unread) = state.db.unread_thread_ids(user_id, actor) {
+        for thread in threads {
+            thread.is_unread = unread.contains(&thread.id);
+        }
+    }
+}
 
 fn paginate_vec<T>(
     items: Vec<T>,
@@ -35,10 +51,11 @@ pub(crate) async fn index_trending(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
-    let all_threads = match state.db.list_trending_for(None, actor) {
+    let mut all_threads = match state.db.list_trending_for(None, actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_trending"),
     };
+    apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
     let (threads, pagination) =
         paginate_vec(all_threads, q.page, THREADS_PER_PAGE, state.url("/"), "");
     let categories = match state.db.list_categories_for(actor) {
@@ -79,10 +96,11 @@ pub(crate) async fn new_posts_page(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
-    let all_threads = match state.db.list_new_posts_for(actor) {
+    let mut all_threads = match state.db.list_new_posts_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_new_posts"),
     };
+    apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
     let (threads, pagination) = paginate_vec(
         all_threads,
         q.page,
@@ -128,10 +146,11 @@ pub(crate) async fn unanswered_page(
     let start = Instant::now();
     let chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
-    let all_threads = match state.db.list_unanswered_for(actor) {
+    let mut all_threads = match state.db.list_unanswered_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "list_unanswered"),
     };
+    apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
     let (threads, pagination) = paginate_vec(
         all_threads,
         q.page,
@@ -159,6 +178,107 @@ pub(crate) async fn unanswered_page(
         pagination,
         categories,
         stats,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn followed_threads_page(
+    State(state): State<AppState>,
+    Query(q): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let Some(user_id) = chrome.session.user_id else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let actor = chrome.session.actor();
+    let mut all_threads = match state.db.list_followed_threads(user_id, actor) {
+        Ok(rows) => rows,
+        Err(err) => return db_error_response(&state, err, "list_followed_threads"),
+    };
+    apply_unread_flags(&state, Some(user_id), actor, &mut all_threads);
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        state.url("/followed"),
+        "",
+    );
+    let categories = match state.db.list_categories_for(actor) {
+        Ok(rows) => rows,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
+    let page_title = chrome.ui.followed_title.clone();
+    let page_subtitle = chrome.ui.followed_subtitle.clone();
+    render_html(TrendingTemplate {
+        ui: chrome.ui,
+        base_path: chrome.base_path,
+        active_tab: "followed".into(),
+        page_title,
+        page_subtitle,
+        active_category: None,
+        can_post_in_category: true,
+        child_nodes: Vec::new(),
+        threads,
+        pagination,
+        categories,
+        stats: default_stats(&state.db),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn popular_threads_page(
+    State(state): State<AppState>,
+    Query(q): Query<PageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let mut all_threads = match state.db.list_popular_for(actor) {
+        Ok(rows) => rows,
+        Err(err) => return db_error_response(&state, err, "list_popular"),
+    };
+    apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        state.url("/popular"),
+        "",
+    );
+    let categories = match state.db.list_categories_for(actor) {
+        Ok(rows) => rows,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
+    let page_title = chrome.ui.popular_title.clone();
+    let page_subtitle = chrome.ui.popular_subtitle.clone();
+    render_html(TrendingTemplate {
+        ui: chrome.ui,
+        base_path: chrome.base_path,
+        active_tab: "popular".into(),
+        page_title,
+        page_subtitle,
+        active_category: None,
+        can_post_in_category: true,
+        child_nodes: Vec::new(),
+        threads,
+        pagination,
+        categories,
+        stats: default_stats(&state.db),
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
@@ -519,6 +639,11 @@ pub(crate) async fn thread_page(
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
+    if let Some(user_id) = chrome.session.user_id {
+        if let Err(err) = state.db.mark_thread_read(user_id, id) {
+            return db_error_response(&state, err, "mark_thread_read_on_view");
+        }
+    }
     let query_extra = if sort_by_reactions {
         "view=reaction_score"
     } else {
@@ -547,15 +672,36 @@ pub(crate) async fn thread_page(
         &state.base_path,
     );
     let canonical_url = format!("{}{}", public_base.trim_end_matches('/'), thread.url());
+    let is_following = chrome
+        .session
+        .user_id
+        .is_some_and(|uid| state.db.is_thread_followed(uid, id).unwrap_or(false));
+    let schema_json = serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "DiscussionForumPosting",
+        "headline": &thread.title,
+        "url": &canonical_url,
+        "author": {"@type": "Person", "name": &thread.author_name, "url": format!("{}/u/{}", public_base.trim_end_matches('/'), thread.author_name)},
+        "datePublished": &thread.created_at_raw,
+        "interactionStatistic": [
+            {"@type": "InteractionCounter", "interactionType": "https://schema.org/ReplyAction", "userInteractionCount": thread.reply_count},
+            {"@type": "InteractionCounter", "interactionType": "https://schema.org/LikeAction", "userInteractionCount": thread.reaction_count},
+            {"@type": "InteractionCounter", "interactionType": "https://schema.org/ViewAction", "userInteractionCount": thread.view_count}
+        ]
+    })
+    .to_string()
+    .replace('<', "\\u003c");
     render_html(ThreadTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         canonical_url,
+        schema_json,
         active_tab: "trending".into(),
         thread,
         posts,
         pagination,
         sort_by_reactions,
+        is_following,
         stats,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,

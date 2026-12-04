@@ -95,6 +95,12 @@ pub(crate) async fn create_thread_action(
             ui_text(&state).error_new_account_cooldown,
         );
     }
+    if let Some(remaining_secs) = state.db.posting_mute_remaining_secs(user_id) {
+        return rate_limited_response(
+            remaining_secs.max(1) as u64,
+            ui_text(&state).error_posting_muted,
+        );
+    }
     let actor = ctx.actor();
     let mail_cfg = state.db.mail_settings();
     if mail_cfg.is_enabled()
@@ -248,6 +254,12 @@ pub(crate) async fn add_reply_htmx(
             ui_text(&state).error_new_account_cooldown,
         );
     }
+    if let Some(remaining_secs) = state.db.posting_mute_remaining_secs(user_id) {
+        return rate_limited_response(
+            remaining_secs.max(1) as u64,
+            ui_text(&state).error_posting_muted,
+        );
+    }
     let body = form.body.trim();
     if body.chars().count() < 2 {
         return (StatusCode::BAD_REQUEST, ui_text(&state).error_reply_empty).into_response();
@@ -260,14 +272,271 @@ pub(crate) async fn add_reply_htmx(
             .into_response();
     }
     match state.db.add_reply(thread_id, user_id, body) {
-        Ok(post) => render_html(PostPartial {
-            ui: ui_text(&state),
-            base_path: state.base_path.clone(),
-            post,
-            can_moderate,
-            csrf_token,
-        }),
+        Ok(post) => {
+            let _ = state.db.delete_reply_draft(user_id, thread_id);
+            render_html(PostPartial {
+                ui: ui_text(&state),
+                base_path: state.base_path.clone(),
+                post,
+                can_moderate,
+                csrf_token,
+            })
+        }
         Err(err) => db_error_response(&state, err, "add_reply"),
+    }
+}
+
+pub(crate) async fn get_reply_draft(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if !state
+        .db
+        .can_view_thread(thread_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match state.db.get_reply_draft(ctx.user_id, thread_id) {
+        Ok(Some(body)) => axum::Json(serde_json::json!({"body":body})).into_response(),
+        Ok(None) => axum::Json(serde_json::json!({"body":""})).into_response(),
+        Err(err) => db_error_response(&state, err, "get_reply_draft"),
+    }
+}
+
+pub(crate) async fn save_reply_draft(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<ReplyDraftForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .can_reply_in_thread_for(thread_id, ctx.actor())
+        .unwrap_or(Some((false, false)))
+        .is_some_and(|(view, reply)| view && reply)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let body: String = form.body.chars().take(MAX_REPLY_BODY_CHARS).collect();
+    let result = if body.trim().is_empty() {
+        state.db.delete_reply_draft(ctx.user_id, thread_id)
+    } else {
+        state.db.save_reply_draft(ctx.user_id, thread_id, &body)
+    };
+    match result {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => db_error_response(&state, err, "save_reply_draft"),
+    }
+}
+
+pub(crate) async fn upload_attachment(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AttachmentUploadForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return (StatusCode::UNAUTHORIZED, "Sign in to upload images").into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if form.data_url.len() > 5 * 1024 * 1024 {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    match crate::security::save_post_attachment(&form.data_url) {
+        Ok(url) => axum::Json(serde_json::json!({"url":state.url(&url),"user_id":ctx.user_id}))
+            .into_response(),
+        Err(_) => (StatusCode::BAD_REQUEST, "Unsupported or invalid image").into_response(),
+    }
+}
+
+pub(crate) async fn toggle_follow_thread(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .can_view_thread(thread_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if let Err(err) = state.db.toggle_thread_follow(ctx.user_id, thread_id) {
+        return db_error_response(&state, err, "toggle_thread_follow");
+    }
+    match state.db.get_thread_canonical(thread_id) {
+        Ok(Some((id, slug))) => {
+            Redirect::to(&state.url(&format!("/threads/{slug}.{id}/"))).into_response()
+        }
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "thread_canonical_after_follow"),
+    }
+}
+
+pub(crate) async fn mark_thread_read_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let csrf = headers
+        .get("x-csrf-token")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    if !state.db.validate_csrf(&token, csrf).unwrap_or(false) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .can_view_thread(thread_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match state.db.mark_thread_read(ctx.user_id, thread_id) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(err) => db_error_response(&state, err, "mark_thread_read"),
+    }
+}
+
+pub(crate) async fn move_thread_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<MoveThreadForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !ctx.actor().can_moderate() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .can_view_category(form.category_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    match state
+        .db
+        .move_thread(thread_id, form.category_id, ctx.user_id)
+    {
+        Ok(true) => match state.db.get_thread_canonical(thread_id) {
+            Ok(Some((id, slug))) => {
+                Redirect::to(&state.url(&format!("/threads/{slug}.{id}/"))).into_response()
+            }
+            Ok(None) => StatusCode::NOT_FOUND.into_response(),
+            Err(err) => db_error_response(&state, err, "thread_canonical_after_move"),
+        },
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "move_thread"),
+    }
+}
+
+pub(crate) async fn set_post_hidden_action(
+    State(state): State<AppState>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    set_post_visibility(state, post_id, headers, form, true).await
+}
+
+pub(crate) async fn restore_post_action(
+    State(state): State<AppState>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    set_post_visibility(state, post_id, headers, form, false).await
+}
+
+async fn set_post_visibility(
+    state: AppState,
+    post_id: i64,
+    headers: HeaderMap,
+    form: CsrfOnlyForm,
+    hidden: bool,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !ctx.actor().can_moderate() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.set_post_hidden(post_id, ctx.user_id, hidden) {
+        Ok(true) => Redirect::to(&state.url(&format!("/posts/{post_id}"))).into_response(),
+        Ok(false) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "set_post_hidden"),
     }
 }
 
@@ -348,6 +617,21 @@ pub(crate) async fn preview_htmx(
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => db_error_response(&state, err, "get_thread_preview"),
     }
+}
+
+pub(crate) async fn preview_body_htmx(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    Query(query): Query<PreviewBodyQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let actor = load_page_chrome(&state, &headers).session.actor();
+    if !state.db.can_view_thread(thread_id, actor).unwrap_or(false) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let body = query.body.unwrap_or_default();
+    let body: String = body.chars().take(MAX_REPLY_BODY_CHARS).collect();
+    axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response()
 }
 
 pub(crate) async fn search_htmx(

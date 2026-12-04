@@ -35,8 +35,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Registration, login, and logout; email verification and resend flows included when mail delivery is enabled.
 - [x] Secure password storage using Argon2.
 - [x] One-time, expiring password-reset tokens (SHA-256 hashed at rest, 30-minute expiry, automatic session revocation on reset).
-- [x] User profiles (`/u/{username}`), custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, editable signature, join date, activity lists, and `/account/security` (verified email/password changes & revoking other device sessions); username-change rules remain to be added.
-- [ ] Account deletion and user-data export considerations.
+- [x] User profiles (`/u/{username}`), constrained username changes, custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, editable signature, join date, activity lists, and `/account/security` (verified email/password changes & revoking other device sessions).
+- [x] Account deletion and user-data export: export profile, posts, bookmarks, reactions, followed threads, and notifications as JSON; account deletion requires the current password, anonymizes the account while preserving discussion posts, removes sessions/tokens/profile data, and protects the last administrator.
 
 ### Sessions and web security
 
@@ -51,7 +51,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Rate limits for login, registration, install, search, posting, and reactions (`429 Too Many Requests` with `Retry-After`).
 - [x] Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS under HTTPS) and safe error responses.
 - [x] Publish `docs/SECURITY.md` with a vulnerability reporting process.
-- [ ] Use OWASP ASVS as a security review checklist and track applicable requirements.
+- [x] Use OWASP ASVS as a security review checklist and track applicable requirements (`docs/ASVS_REVIEW.md`; first-pass applicability map is recorded, with controls still awaiting verification).
 
 ### Roles, permissions, and moderation
 
@@ -59,9 +59,11 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] A centralized permission model (`src/permissions.rs`) for posting, editing, moderation, banning, and administration.
 - [x] Category-level visibility (`everyone`, `members`, `staff`, `admin`) and thread/reply posting permissions (`members`, `staff`, `admin`, `locked`), enforced across feeds, search, profiles, and direct routes.
 - [x] Permission checks enforced server-side in handlers and database helpers, never only in templates or client code.
-- [x] Report queue (`post_reports`, `/admin` review with resolve/dismiss + audit log); hide/restore actions remain to be added.
-- [x] Lock, pin, edit, and delete threads/replies; move, merge, split, and restore remain to be added.
-- [x] Account bans and unbans with immediate session revocation and audit logging; warnings and temporary mutes remain to be added.
+- [x] Report queue (`post_reports`, `/admin` review with resolve/dismiss + audit log) and moderator hide/restore controls for posts.
+- [x] Lock, pin, edit, and delete threads/replies; add moderator hide/restore for posts.
+- [x] Move threads between forums with moderator authorization and audit logging.
+- [ ] Merge, split, and restore deleted threads/posts.
+- [x] Account bans and unbans with immediate session revocation, moderator warnings, and expiring posting mutes with audit logging.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
 - [x] Basic anti-spam controls: admin-configurable open/closed registration and new-account posting cooldown (`new_account_cooldown_mins`).
 
@@ -70,17 +72,20 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
 - [x] Direct links to posts (`/posts/{id}`) and automatic page-aware jump to a requested post.
 - [x] Per-user toggleable post reactions (`Like`, `Love`, `Haha`, `Wow`, `Helpful`) with vector SVG icons and schema `v7` tracking (`post_user_reactions`).
-- [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts); following, drafts, and unread tracking remain to be added.
+- [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts), thread following (`/followed`), per-thread reply drafts, and per-user unread tracking with per-thread and mark-all-read actions.
 - [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`; thread-reply email digests remain to be added.
 - [x] Subpath deployment (`NEOFORUM_BASE_PATH`), canonical URLs, legacy `/d/{id}` permanent redirects, and public `/sitemap.xml` discovery.
-- [ ] Personal notification center wired to the header bell icon (`@username` mentions, post quotes, replies, reactions, unread badge counter, and optional email digests).
-- [ ] Quick Reply formatting toolbar (bold, italic, code blocks, links, live Markdown preview, and drag-and-drop image attachments).
-- [ ] Schema.org `DiscussionForumPosting` JSON-LD structured data on thread pages (author, timestamps, reply count, and interaction stats) for rich search snippets.
-- [ ] Deduplicated contextual sub-navigation bar (Watched threads, Your content, Bookmarks, Mark forums read) separated cleanly from primary navigation links.
-- [ ] HTMX Quick Reply polish: smooth `scrollIntoView` and brief highlight pulse on newly appended replies.
-- [ ] Responsive mobile layout, keyboard accessibility, and usable empty/error states.
-- [ ] Add more forum-wide locales and timezone-aware date display.
-- [ ] Clear list views for latest, new, unanswered, popular, and followed content.
+- [x] Personal notification center wired to the header bell icon (`@username` mentions, post quotes, replies, reactions, and an unread badge counter).
+- [ ] Optional email notification digests for followed-thread replies.
+- [x] Quick Reply formatting toolbar (bold, italic, code blocks, links, and live Markdown preview).
+- [x] Quick Reply drag-and-drop image attachments (validated PNG/JPEG/WebP uploads inserted as Markdown).
+- [x] Schema.org `DiscussionForumPosting` JSON-LD structured data on thread pages (author, timestamps, reply count, and interaction stats) for rich search snippets.
+- [x] Deduplicated contextual sub-navigation bar (Followed threads, Your content, Bookmarks, Notifications, and Mark forums read) separated cleanly from primary navigation links.
+- [x] HTMX Quick Reply polish: smooth `scrollIntoView` and brief highlight pulse on newly appended replies.
+- [x] Responsive mobile layout, keyboard focus styling, reduced-motion support, and usable empty/error states.
+- [ ] Add more forum-wide locales.
+- [x] Display timestamps in each reader's local timezone.
+- [x] Clear list views for latest, new, unanswered, popular, and followed content.
 
 ## Phase 2 — Production readiness and migration
 

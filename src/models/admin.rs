@@ -22,6 +22,7 @@ pub struct AdminMemberRow {
     pub is_admin: bool,
     pub is_moderator: bool,
     pub is_banned: bool,
+    pub is_muted: bool,
     pub email_verified: bool,
     pub post_count: i64,
     pub active_sessions: i64,

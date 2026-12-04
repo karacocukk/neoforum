@@ -12,6 +12,128 @@ use crate::models::{ProfilePostSummary, ThreadSummary, UserProfile};
 use crate::permissions::Actor;
 
 impl Db {
+    pub fn update_username(&self, user_id: i64, username: &str) -> Result<bool> {
+        let name = username.trim();
+        if !(3..=24).contains(&name.chars().count())
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            || !name
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphanumeric())
+        {
+            return Ok(false);
+        }
+        let conn = self.conn.lock().unwrap();
+        let duplicate: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE username=?1 COLLATE NOCASE AND id<>?2)",
+            params![name, user_id],
+            |r| r.get(0),
+        )?;
+        if duplicate {
+            return Ok(false);
+        }
+        conn.execute(
+            "UPDATE users SET username=?1 WHERE id=?2",
+            params![name, user_id],
+        )?;
+        Ok(true)
+    }
+
+    pub fn delete_user_account(
+        &self,
+        user_id: i64,
+        current_password: &str,
+    ) -> Result<AccountDeletionResult> {
+        let mut conn = self.conn.lock().unwrap();
+        let (hash, is_admin): (Option<String>, bool) = conn.query_row(
+            "SELECT password_hash, is_admin FROM users WHERE id=?1",
+            params![user_id],
+            |r| Ok((r.get(0)?, r.get::<_, i64>(1)? == 1)),
+        )?;
+        let Some(hash) = hash else {
+            return Ok(AccountDeletionResult::InvalidPassword);
+        };
+        let valid = PasswordHash::new(&hash).ok().is_some_and(|parsed| {
+            Argon2::default()
+                .verify_password(current_password.as_bytes(), &parsed)
+                .is_ok()
+        });
+        if !valid {
+            return Ok(AccountDeletionResult::InvalidPassword);
+        }
+        let tx = conn.transaction()?;
+        if is_admin {
+            let admin_count: i64 =
+                tx.query_row("SELECT COUNT(*) FROM users WHERE is_admin=1", [], |r| {
+                    r.get(0)
+                })?;
+            if admin_count <= 1 {
+                return Ok(AccountDeletionResult::LastAdmin);
+            }
+        }
+        let replacement = format!("deleted-user-{user_id}");
+        tx.execute(
+            "UPDATE users SET username=?1, email=NULL, password_hash=NULL, is_admin=0, is_moderator=0,
+             is_banned=1, initials='DU', avatar_color='#777777', role_label='Deleted member', signature=NULL,
+             bio=NULL, location=NULL, website=NULL, avatar_url=NULL, email_verified_at=NULL WHERE id=?2",
+            params![replacement,user_id],
+        )?;
+        tx.execute(
+            "DELETE FROM user_sessions WHERE user_id=?1",
+            params![user_id],
+        )?;
+        tx.execute("DELETE FROM auth_tokens WHERE user_id=?1", params![user_id])?;
+        tx.execute(
+            "DELETE FROM thread_follows WHERE user_id=?1",
+            params![user_id],
+        )?;
+        tx.execute(
+            "DELETE FROM post_bookmarks WHERE user_id=?1",
+            params![user_id],
+        )?;
+        tx.execute(
+            "DELETE FROM user_notifications WHERE user_id=?1 OR actor_id=?1",
+            params![user_id],
+        )?;
+        tx.execute("UPDATE post_reactions SET count=MAX(0,count-(SELECT COUNT(*) FROM post_user_reactions r WHERE r.post_id=post_reactions.post_id AND r.kind=post_reactions.kind AND r.user_id=?1))", params![user_id])?;
+        tx.execute("DELETE FROM post_reactions WHERE count=0", [])?;
+        tx.execute("UPDATE threads SET reaction_count=MAX(0,reaction_count-(SELECT COUNT(*) FROM post_user_reactions r JOIN posts p ON p.id=r.post_id WHERE p.thread_id=threads.id AND r.user_id=?1))", params![user_id])?;
+        tx.execute(
+            "DELETE FROM post_user_reactions WHERE user_id=?1",
+            params![user_id],
+        )?;
+        tx.execute(
+            "DELETE FROM post_reports WHERE reporter_id=?1",
+            params![user_id],
+        )?;
+        tx.commit()?;
+        Ok(AccountDeletionResult::Deleted)
+    }
+
+    pub fn export_user_data(&self, user_id: i64) -> Result<serde_json::Value> {
+        let conn = self.conn.lock().unwrap();
+        let profile = conn.query_row(
+            "SELECT username, email, COALESCE(bio,''), COALESCE(location,''), COALESCE(website,''), COALESCE(signature,''), created_at FROM users WHERE id=?1",
+            params![user_id],
+            |r| Ok(serde_json::json!({"username":r.get::<_,String>(0)?, "email":r.get::<_,String>(1)?, "bio":r.get::<_,String>(2)?, "location":r.get::<_,String>(3)?, "website":r.get::<_,String>(4)?, "signature":r.get::<_,String>(5)?, "created_at":r.get::<_,String>(6)?})),
+        )?;
+        let mut stmt = conn.prepare("SELECT p.id, p.thread_id, t.title, p.post_number, p.body_md, p.created_at FROM posts p JOIN threads t ON t.id=p.thread_id WHERE p.author_id=?1 ORDER BY p.id")?;
+        let posts = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "post_number":r.get::<_,i64>(3)?, "body_markdown":r.get::<_,String>(4)?, "created_at":r.get::<_,String>(5)?})))?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = conn.prepare("SELECT b.post_id, p.thread_id, t.title, p.body_md, b.created_at FROM post_bookmarks b JOIN posts p ON p.id=b.post_id JOIN threads t ON t.id=p.thread_id WHERE b.user_id=?1 ORDER BY b.created_at DESC")?;
+        let bookmarks = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"post_id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "body_markdown":r.get::<_,String>(3)?, "created_at":r.get::<_,String>(4)?})))?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = conn.prepare("SELECT post_id, kind, created_at FROM post_user_reactions WHERE user_id=?1 ORDER BY created_at")?;
+        let reactions = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"post_id":r.get::<_,i64>(0)?, "kind":r.get::<_,String>(1)?, "created_at":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = conn.prepare("SELECT f.thread_id, t.title, f.created_at FROM thread_follows f JOIN threads t ON t.id=f.thread_id WHERE f.user_id=?1 ORDER BY f.created_at")?;
+        let follows = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"thread_id":r.get::<_,i64>(0)?, "thread_title":r.get::<_,String>(1)?, "created_at":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = conn.prepare("SELECT id, kind, actor_id, post_id, thread_id, created_at, read_at FROM user_notifications WHERE user_id=?1 ORDER BY id")?;
+        let notifications = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?, "kind":r.get::<_,String>(1)?, "actor_id":r.get::<_,i64>(2)?, "post_id":r.get::<_,i64>(3)?, "thread_id":r.get::<_,i64>(4)?, "created_at":r.get::<_,String>(5)?, "read_at":r.get::<_,Option<String>>(6)?})))?.collect::<Result<Vec<_>>>()?;
+        Ok(
+            serde_json::json!({"profile":profile,"posts":posts,"bookmarks":bookmarks,"reactions":reactions,"followed_threads":follows,"notifications":notifications}),
+        )
+    }
+
     pub fn has_admin(&self) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
         let count: i64 =
@@ -299,6 +421,7 @@ impl Db {
                     is_locked: r.get::<_, i64>(24)? == 1,
                     is_wiki: r.get::<_, i64>(25)? == 1,
                     needs_reply_slot: false,
+                    is_unread: false,
                     trending_rank: None,
                     trending_score: 0.0,
                 })
@@ -571,4 +694,10 @@ impl Db {
         )?;
         Ok(removed)
     }
+}
+
+pub enum AccountDeletionResult {
+    Deleted,
+    InvalidPassword,
+    LastAdmin,
 }

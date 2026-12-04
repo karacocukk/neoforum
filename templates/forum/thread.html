@@ -4,6 +4,7 @@
 
 {% block head %}
 <link rel="canonical" href="{{ canonical_url }}" />
+<script type="application/ld+json">{{ schema_json|safe }}</script>
 {% endblock %}
 
 {% block content %}
@@ -34,7 +35,7 @@
   <div class="thread-header-meta">
     <span>{{ ui.thread_starter }} <a href="{{ base_path }}/u/{{ thread.author_name }}" class="meta-starter"><strong>{{ thread.author_name }}</strong></a></span>
     <span class="meta-dot">&middot;</span>
-    <span>{{ ui.start_date }} {{ thread.created_display }}</span>
+    <span>{{ ui.start_date }} <time datetime="{{ thread.created_at_raw }}" data-local-time>{{ thread.created_display }}</time></span>
     <span class="meta-dot">&middot;</span>
     <span>{{ thread.reply_count }} {{ ui.reply_count }}</span>
     <span class="meta-dot">&middot;</span>
@@ -68,6 +69,12 @@
   </div>
 
   <div class="toolbar-right">
+    {% if account_name != ui.sign_in %}
+    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/follow" class="mod-inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <button type="submit" class="toolbar-btn">{% if is_following %}{{ ui.unfollow_thread }}{% else %}{{ ui.follow_thread }}{% endif %}</button>
+    </form>
+    {% endif %}
     {% if can_moderate %}
     <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="mod-inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -76,6 +83,12 @@
     <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/lock" class="mod-inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <button type="submit" class="toolbar-btn">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
+    </form>
+    <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="mod-inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label class="sr-only" for="move-thread-category">{{ ui.move_thread_category }}</label>
+      <input id="move-thread-category" name="category_id" type="number" min="1" required placeholder="{{ ui.move_forum_id }}" />
+      <button type="submit" class="toolbar-btn">{{ ui.move_thread }}</button>
     </form>
     <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -125,6 +138,16 @@
       placeholder="{{ ui.write_reply_placeholder }}"
       required
     ></textarea>
+    <small id="draft-status" class="reply-hint" aria-live="polite"></small>
+    <div class="reply-format-toolbar" role="toolbar" aria-label="Formatting">
+      <button type="button" data-wrap="**" aria-label="Bold"><strong>B</strong></button>
+      <button type="button" data-wrap="_" aria-label="Italic"><em>I</em></button>
+      <button type="button" data-wrap="`" aria-label="Inline code">&lt;/&gt;</button>
+      <button type="button" data-wrap="[" data-suffix="](https://)" aria-label="Link">Link</button>
+      <button type="button" id="reply-preview-toggle" aria-expanded="false">Preview</button>
+    </div>
+    <p class="reply-hint">{{ ui.attachment_drop_hint }}</p>
+    <div id="reply-preview" class="markdown-preview" hidden></div>
     <div class="reply-actions">
       <button type="submit" class="btn-mr-primary">{{ ui.post_reply }}</button>
     </div>
@@ -133,6 +156,76 @@
   <p>{{ ui.reply_prompt_prefix }}<a href="{{ base_path }}/login">{{ ui.reply_login_link }}</a> {{ ui.reply_prompt_connector }} <a href="{{ base_path }}/register">{{ ui.reply_register_link }}</a> {{ ui.reply_prompt_suffix }}</p>
   {% endif %}
 </section>
+
+<script>
+(() => {
+  const form = document.querySelector('.quick-reply-form');
+  if (!form) return;
+  const editor = form.querySelector('textarea');
+  const draftStatus = document.getElementById('draft-status');
+  const draftUrl = '{{ base_path }}/threads/{{ thread.id }}/draft';
+  const csrfValue = form.querySelector('[name=csrf_token]').value;
+  fetch(draftUrl).then((r) => r.ok ? r.json() : null).then((draft) => {
+    if (draft && draft.body && !editor.value) editor.value = draft.body;
+  }).catch(() => {});
+  let draftTimer;
+  editor.addEventListener('input', () => {
+    clearTimeout(draftTimer);
+    draftStatus.textContent = '{{ ui.draft_saving }}';
+    draftTimer = setTimeout(async () => {
+      const payload = new URLSearchParams({ body: editor.value, csrf_token: csrfValue });
+      const response = await fetch(draftUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: payload });
+      draftStatus.textContent = response.ok ? '{{ ui.draft_saved }}' : '{{ ui.draft_save_failed }}';
+    }, 700);
+  });
+  editor.addEventListener('dragover', (event) => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
+  editor.addEventListener('drop', async (event) => {
+    const file = [...event.dataTransfer.files].find((item) => item.type.startsWith('image/'));
+    if (!file) return;
+    event.preventDefault();
+    if (file.size > 300 * 1024) { alert('{{ ui.attachment_too_large }}'); return; }
+    const dataUrl = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
+    const payload = new URLSearchParams({ data_url: dataUrl, csrf_token: form.querySelector('[name=csrf_token]').value });
+    const response = await fetch('{{ base_path }}/attachments', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: payload });
+    if (!response.ok) { alert('{{ ui.attachment_upload_failed }}'); return; }
+    const result = await response.json();
+    const markdown = `\n![${file.name.replace(/[\[\]\\]/g, '')}](${result.url})\n`;
+    editor.setRangeText(markdown, editor.selectionStart, editor.selectionEnd, 'end'); editor.focus();
+  });
+  form.querySelectorAll('[data-wrap]').forEach((button) => button.addEventListener('click', () => {
+    const start = editor.selectionStart, end = editor.selectionEnd;
+    const prefix = button.dataset.wrap;
+    const suffix = button.dataset.suffix || prefix;
+    const selected = editor.value.slice(start, end) || 'text';
+    editor.setRangeText(prefix + selected + suffix, start, end, 'select'); editor.focus();
+  }));
+  const toggle = document.getElementById('reply-preview-toggle'), preview = document.getElementById('reply-preview');
+  toggle.addEventListener('click', async () => {
+    const show = preview.hidden;
+    preview.hidden = !show; toggle.setAttribute('aria-expanded', String(show));
+    if (show && editor.value.trim()) {
+      const response = await fetch('{{ base_path }}/threads/{{ thread.id }}/preview-body?body=' + encodeURIComponent(editor.value));
+      if (response.ok) preview.innerHTML = await response.text();
+    }
+  });
+  let previewTimer;
+  form.addEventListener('input', () => {
+    if (!preview.hidden) {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(async () => {
+        const response = await fetch('{{ base_path }}/threads/{{ thread.id }}/preview-body?body=' + encodeURIComponent(editor.value));
+        if (response.ok) preview.innerHTML = await response.text();
+      }, 180);
+    }
+  });
+  form.addEventListener('htmx:afterRequest', (event) => {
+    if (event.detail.successful) requestAnimationFrame(() => {
+      const last = document.querySelector('#posts-list article:last-child');
+      if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); last.classList.add('reply-arrived'); setTimeout(() => last.classList.remove('reply-arrived'), 1800); }
+    });
+  });
+})();
+</script>
 
 <div class="thread-bottom-bar">
   <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">

@@ -316,6 +316,11 @@ pub fn save_uploaded_avatar(user_id: i64, data_url: &str) -> Result<String, &'st
     save_uploaded_image(data_url, &format!("avatar-{user_id}"))
 }
 
+pub fn save_post_attachment(data_url: &str) -> Result<String, &'static str> {
+    let stem = format!("attachment-{}", crate::security::generate_token());
+    save_uploaded_image(data_url, &stem)
+}
+
 pub fn remove_uploaded_avatar(user_id: i64) {
     let dir = std::path::Path::new("static/uploads");
     for ext in ["png", "jpg", "webp"] {

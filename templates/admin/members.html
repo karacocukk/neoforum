@@ -85,6 +85,17 @@
                 <input type="hidden" name="enable" value="{% if member.is_banned %}0{% else %}1{% endif %}" />
                 <button type="submit" class="adm-btn{% if member.is_banned %} adm-btn-ghost{% else %} adm-btn-danger-ghost{% endif %} adm-btn-sm">{% if member.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}</button>
               </form>
+              <form method="post" action="{{ base_path }}/users/{{ member.id }}/warn" class="adm-inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="reason" value="Moderator warning" />
+                <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.mod_warn_user }}</button>
+              </form>
+              <form method="post" action="{{ base_path }}/users/{{ member.id }}/{% if member.is_muted %}unmute{% else %}mute{% endif %}" class="adm-inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="days" value="1" />
+                <input type="hidden" name="reason" value="Moderator action" />
+                <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{% if member.is_muted %}{{ ui.mod_unmute_user }}{% else %}{{ ui.mod_mute_user }}{% endif %}</button>
+              </form>
             </div>
             {% else %}
             <span class="adm-row-meta">{{ ui.admin_protected_owner }}</span>

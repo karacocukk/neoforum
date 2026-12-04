@@ -6,6 +6,29 @@ pub(crate) struct SearchQuery {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct PreviewBodyQuery {
+    pub(crate) body: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AttachmentUploadForm {
+    pub(crate) data_url: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ReplyDraftForm {
+    pub(crate) body: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MoveThreadForm {
+    pub(crate) category_id: i64,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct InstallQuery {
     pub(crate) lang: Option<String>,
 }
@@ -45,6 +68,7 @@ pub(crate) struct AccountQuery {
 
 #[derive(Deserialize)]
 pub(crate) struct AccountProfileForm {
+    pub username: String,
     pub(crate) avatar_upload_data: Option<String>,
     pub(crate) remove_avatar: Option<String>,
     pub(crate) bio: String,
@@ -70,6 +94,12 @@ pub(crate) struct AccountPasswordForm {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct AccountDeleteForm {
+    pub current_password: String,
+    pub csrf_token: String,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ResolveReportForm {
     pub(crate) resolution: String,
     pub(crate) csrf_token: String,
@@ -86,6 +116,13 @@ pub(crate) struct MemberActionForm {
     pub(crate) enable: String,
     pub(crate) redirect: Option<String>,
     pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MemberModerationNoteForm {
+    pub reason: String,
+    pub days: Option<i64>,
+    pub csrf_token: String,
 }
 
 #[derive(Deserialize)]
