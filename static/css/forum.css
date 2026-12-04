@@ -2016,6 +2016,7 @@ html[data-theme="dark"] .quick-reply-head {
 .thread-share-link.share-bluesky { color: #1685fe; }
 .thread-share-link.share-linkedin { color: #0a66c2; }
 .thread-share-link.share-reddit { color: #ff4500; }
+.thread-share-link.share-copy.is-copied { color: #16834a; border-color: #16834a; background: color-mix(in srgb, #16834a 8%, var(--bg-surface)); }
 
 .thread-share-link:hover {
   background: var(--bg-ice);

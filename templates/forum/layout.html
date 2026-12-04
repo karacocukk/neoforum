@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=13" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=14" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -374,10 +374,19 @@
         if (!navigator.clipboard) return;
         navigator.clipboard.writeText(window.location.href).then(function () {
           var span = btn.querySelector('span');
-          if (!span) return;
-          var orig = span.textContent;
-          span.textContent = 'Link copied';
-          setTimeout(function () { span.textContent = orig; }, 1600);
+          var original = btn.dataset.tooltip;
+          if (btn._copiedTimer) clearTimeout(btn._copiedTimer);
+          btn.dataset.tooltip = btn.dataset.copiedLabel;
+          btn.setAttribute('aria-label', btn.dataset.copiedLabel);
+          btn.classList.add('is-copied');
+          if (span) span.textContent = btn.dataset.copiedLabel;
+          btn._copiedTimer = setTimeout(function () {
+            btn.dataset.tooltip = original;
+            btn.setAttribute('aria-label', original);
+            btn.classList.remove('is-copied');
+            if (span) span.textContent = original;
+            btn._copiedTimer = null;
+          }, 1600);
         });
       };
     })();

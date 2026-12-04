@@ -130,6 +130,7 @@ pub struct UiText {
     pub post_reply: String,
     pub create_account: String,
     pub copy_link: String,
+    pub copied: String,
     pub share_thread: String,
     pub share_native: String,
     pub share_facebook: String,
