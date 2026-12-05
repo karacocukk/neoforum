@@ -1003,13 +1003,20 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(!secondary_nav.contains("/social/bookmarks"));
     assert!(!secondary_nav.contains("/social/followed"));
     assert!(secondary_nav.contains("action=\"/social/forums/read\""));
-    let iphone_ai_position = secondary_nav
-        .find("iPhone &amp; AI")
-        .expect("iPhone & AI category is in the secondary navigation");
-    let mark_all_read_position = secondary_nav
-        .find("Mark all read")
-        .expect("mark-all-read action is in the secondary navigation");
-    assert!(mark_all_read_position > iphone_ai_position);
+    let (category_links, mark_read_form) = secondary_nav
+        .split_once("<form method=\"post\"")
+        .expect("mark-all-read form follows the category links");
+    assert!(!category_links.contains("<form"));
+    assert!(!mark_read_form.contains("<a href=\""));
+    assert!(mark_read_form.contains("Mark all read"));
+
+    let guest_secondary_nav = guest_home
+        .body
+        .split("<nav class=\"sub-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("guest category shortcut bar is rendered");
+    assert!(!guest_secondary_nav.contains("/social/forums/read"));
 
     let settings_page = send_http(
         addr,
