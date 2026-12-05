@@ -100,6 +100,16 @@ fn extract_hidden_csrf(html: &str) -> String {
     rest[..end].to_string()
 }
 
+fn json_ld_schema(body: &str, schema_type: &str) -> Option<serde_json::Value> {
+    body.split("<script type=\"application/ld+json\">")
+        .skip(1)
+        .filter_map(|script| {
+            let json = script.split_once("</script>")?.0;
+            serde_json::from_str::<serde_json::Value>(json).ok()
+        })
+        .find(|schema| schema["@type"] == schema_type)
+}
+
 async fn spawn_app(state: AppState) -> SocketAddr {
     let app = build_router(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -310,6 +320,216 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         .body
         .contains("\"interactionType\":\"https://schema.org/LikeAction\""));
     assert!(thread_page.body.contains("\"@type\":\"BreadcrumbList\""));
+    let opening = fixture_db
+        .get_thread_and_posts(1, false)
+        .unwrap()
+        .unwrap()
+        .1
+        .into_iter()
+        .find(|post| post.is_first_post)
+        .unwrap();
+    let posting_schema = json_ld_schema(&thread_page.body, "DiscussionForumPosting").unwrap();
+    assert_eq!(posting_schema["text"], opening.body_text);
+    assert_eq!(posting_schema["datePublished"], opening.created_at_raw);
+    assert_eq!(posting_schema["author"]["name"], "admin");
+    assert_eq!(
+        posting_schema["author"]["url"],
+        "http://seo.example.test/u/admin"
+    );
+    assert_eq!(
+        posting_schema["image"],
+        "http://seo.example.test/uploads/cover.png"
+    );
+    assert_eq!(posting_schema["commentCount"], 1);
+    assert_eq!(
+        posting_schema["comment"][0]["author"]["url"],
+        "http://seo.example.test/u/admin"
+    );
+
+    let (zero_reply_id, zero_reply_slug) = fixture_db
+        .create_thread(1, 1, "No replies yet", None, "Opening text", false)
+        .unwrap();
+    let zero_reply_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{zero_reply_slug}.{zero_reply_id}/"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    let zero_reply_schema =
+        json_ld_schema(&zero_reply_page.body, "DiscussionForumPosting").unwrap();
+    assert!(zero_reply_schema.get("comment").is_none());
+    assert!(zero_reply_schema.get("commentCount").is_none());
+    assert_eq!(
+        zero_reply_schema["image"],
+        "http://seo.example.test/static/img/neoforum-icon.png"
+    );
+
+    let (blank_reply_id, blank_reply_slug) = fixture_db
+        .create_thread(
+            1,
+            1,
+            "Textless reply filtering",
+            None,
+            "Opening text",
+            false,
+        )
+        .unwrap();
+    fixture_db.add_reply(blank_reply_id, 1, "").unwrap();
+    let blank_reply_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{blank_reply_slug}.{blank_reply_id}/"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    let blank_reply_schema =
+        json_ld_schema(&blank_reply_page.body, "DiscussionForumPosting").unwrap();
+    assert!(blank_reply_schema.get("comment").is_none());
+    assert_eq!(blank_reply_schema["commentCount"], 1);
+
+    let (image_only_id, image_only_slug) = fixture_db
+        .create_thread(
+            1,
+            1,
+            "Image only opening post",
+            None,
+            "![](/uploads/opening-only.png)",
+            false,
+        )
+        .unwrap();
+    let image_only_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{image_only_slug}.{image_only_id}/"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    let image_only_schema =
+        json_ld_schema(&image_only_page.body, "DiscussionForumPosting").unwrap();
+    assert!(image_only_schema.get("text").is_none());
+    assert_eq!(
+        image_only_schema["image"],
+        "http://seo.example.test/uploads/opening-only.png"
+    );
+
+    for index in 0..19 {
+        let body = match index {
+            0 => "![](/uploads/reply-only.png)".to_string(),
+            18 => "Page two visible reply".to_string(),
+            _ => format!("Pagination reply {index}"),
+        };
+        fixture_db.add_reply(1, 1, &body).unwrap();
+    }
+    let page_one_with_media = send_http(
+        addr,
+        "GET",
+        &thread_url,
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    let page_one_schema =
+        json_ld_schema(&page_one_with_media.body, "DiscussionForumPosting").unwrap();
+    assert_eq!(page_one_schema["comment"].as_array().unwrap().len(), 19);
+    assert!(page_one_schema["comment"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(
+            |comment| comment["image"] == "http://seo.example.test/uploads/reply-only.png"
+                && comment.get("text").is_none()
+        ));
+
+    let hidden_reply_id = fixture_db
+        .get_thread_and_posts(1, false)
+        .unwrap()
+        .unwrap()
+        .1
+        .into_iter()
+        .find(|post| post.post_number == 2)
+        .unwrap()
+        .id;
+    fixture_db
+        .set_post_hidden(hidden_reply_id, 1, true)
+        .unwrap();
+    let hidden_reply_page = send_http(
+        addr,
+        "GET",
+        &thread_url,
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    let hidden_reply_schema =
+        json_ld_schema(&hidden_reply_page.body, "DiscussionForumPosting").unwrap();
+    assert_eq!(hidden_reply_schema["commentCount"], 19);
+    assert!(!hidden_reply_page.body.contains("Edited reply content"));
+    fixture_db
+        .set_post_hidden(hidden_reply_id, 1, false)
+        .unwrap();
+
+    let page_two = send_http(
+        addr,
+        "GET",
+        &format!("{thread_url}?page=2"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(page_two.status, 200);
+    let page_two_schema = json_ld_schema(&page_two.body, "DiscussionForumPosting").unwrap();
+    assert_eq!(page_two_schema["text"], opening.body_text);
+    assert_eq!(page_two_schema["author"]["name"], "admin");
+    assert_eq!(page_two_schema["datePublished"], opening.created_at_raw);
+    assert_eq!(page_two_schema["commentCount"], 20);
+    assert_eq!(page_two_schema["comment"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        page_two_schema["comment"][0]["text"],
+        "Page two visible reply"
+    );
+
+    let (hidden_opening_id, hidden_opening_slug) = fixture_db
+        .create_thread(
+            1,
+            1,
+            "Hidden opening post schema",
+            None,
+            "Private hidden opening body",
+            false,
+        )
+        .unwrap();
+    let hidden_opening_post_id = fixture_db
+        .get_thread_and_posts(hidden_opening_id, false)
+        .unwrap()
+        .unwrap()
+        .1[0]
+        .id;
+    fixture_db
+        .set_post_hidden(hidden_opening_post_id, 1, true)
+        .unwrap();
+    let hidden_opening_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{hidden_opening_slug}.{hidden_opening_id}/"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert!(json_ld_schema(&hidden_opening_page.body, "DiscussionForumPosting").is_none());
+    assert!(!hidden_opening_page
+        .body
+        .contains("Private hidden opening body"));
 
     let forums_page = send_http(
         addr,
@@ -938,6 +1158,16 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     ));
     assert!(thread_page.body.contains("property=\"og:url\" content=\"http://getneotiler.com/social/threads/m4-macbook-pro-notes.1/\""));
     assert!(thread_page.body.contains("href=\"/social/forums\""));
+    let subpath_posting_schema =
+        json_ld_schema(&thread_page.body, "DiscussionForumPosting").unwrap();
+    assert_eq!(
+        subpath_posting_schema["author"]["url"],
+        "http://getneotiler.com/social/u/admin"
+    );
+    assert_eq!(
+        subpath_posting_schema["image"],
+        "http://getneotiler.com/social/static/img/neoforum-icon.png"
+    );
 
     let legacy = send_http(addr, "GET", "/social/d/1-old-title", None, &[], None).await;
     assert_eq!(legacy.status, 308);

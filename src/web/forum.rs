@@ -1163,10 +1163,15 @@ pub(crate) async fn thread_page(
     let opening_post = all_posts
         .iter()
         .find(|post| post.is_first_post && !post.is_hidden);
+    let opening_post = opening_post.cloned();
     let opening_post_text = opening_post
+        .as_ref()
         .map(|post| post.body_text.clone())
         .unwrap_or_default();
-    let mut date_modified = thread.created_at_raw.clone();
+    let mut date_modified = opening_post
+        .as_ref()
+        .map(|post| post.created_at_raw.clone())
+        .unwrap_or_else(|| thread.created_at_raw.clone());
     for post in all_posts.iter().filter(|post| !post.is_hidden) {
         if post.created_at_raw > date_modified {
             date_modified.clone_from(&post.created_at_raw);
@@ -1177,7 +1182,9 @@ pub(crate) async fn thread_page(
             }
         }
     }
-    let first_post_image = opening_post.and_then(|post| first_image_source(&post.body_html));
+    let first_post_image = opening_post
+        .as_ref()
+        .and_then(|post| first_image_source(&post.body_html));
     let move_forums = if actor.can_moderate() {
         let categories = match state.db.list_categories_for(actor) {
             Ok(categories) => categories,
@@ -1216,6 +1223,10 @@ pub(crate) async fn thread_page(
     } else {
         ""
     };
+    let visible_reply_count = all_posts
+        .iter()
+        .filter(|post| !post.is_first_post && !post.is_hidden)
+        .count();
     let (mut posts, pagination) = paginate_vec(
         all_posts,
         q.page,
@@ -1319,36 +1330,81 @@ pub(crate) async fn thread_page(
     let comments = posts
         .iter()
         .filter(|post| !post.is_first_post && !post.is_hidden)
-        .map(|post| {
-            serde_json::json!({
+        .filter_map(|post| {
+            let image = first_image_source(&post.body_html)
+                .map(|image| absolute_asset_url(&public_base, &image, &state.base_path));
+            let text = post.body_text.trim();
+            if text.is_empty() && image.is_none() {
+                return None;
+            }
+            let mut comment = serde_json::json!({
                 "@type": "Comment",
-                "author": {"@type": "Person", "name": &post.author_name},
+                "author": {
+                    "@type": "Person",
+                    "name": &post.author_name,
+                    "url": canonical_page_url(
+                        &state,
+                        &headers,
+                        &state.url(&format!("/u/{}", post.author_name)),
+                    )
+                },
                 "datePublished": &post.created_at_raw,
-                "text": &post.body_text,
                 "interactionStatistic": {
                     "@type": "InteractionCounter",
                     "interactionType": "https://schema.org/LikeAction",
                     "userInteractionCount": post.total_reactions
                 }
-            })
+            });
+            if !text.is_empty() {
+                comment["text"] = serde_json::json!(text);
+            }
+            if let Some(image) = image {
+                comment["image"] = serde_json::json!(image);
+            }
+            Some(comment)
         })
         .collect::<Vec<_>>();
-    let schema_json = json_ld(serde_json::json!({
-        "@context": "https://schema.org",
-        "@type": "DiscussionForumPosting",
-        "headline": &thread.title,
-        "text": &opening_post_text,
-        "url": &canonical_url,
-        "author": {"@type": "Person", "name": &thread.author_name, "url": format!("{}/u/{}", public_base.trim_end_matches('/'), thread.author_name)},
-        "datePublished": &thread.created_at_raw,
-        "dateModified": &date_modified,
-        "comment": comments,
-        "interactionStatistic": [
-            {"@type": "InteractionCounter", "interactionType": "https://schema.org/ReplyAction", "userInteractionCount": thread.reply_count},
-            {"@type": "InteractionCounter", "interactionType": "https://schema.org/LikeAction", "userInteractionCount": thread.reaction_count},
-            {"@type": "InteractionCounter", "interactionType": "https://schema.org/ViewAction", "userInteractionCount": thread.view_count}
-        ]
-    }));
+    let schema_json = opening_post.map_or_else(String::new, |opening_post| {
+        let mut schema = serde_json::json!({
+            "@context": "https://schema.org",
+            "@type": "DiscussionForumPosting",
+            "headline": &thread.title,
+            "url": &canonical_url,
+            "author": {
+                "@type": "Person",
+                "name": &opening_post.author_name,
+                "url": canonical_page_url(
+                    &state,
+                    &headers,
+                    &state.url(&format!("/u/{}", opening_post.author_name)),
+                )
+            },
+            "datePublished": &opening_post.created_at_raw,
+            "dateModified": &date_modified,
+            "image": &og_image_url,
+            "interactionStatistic": [
+                {"@type": "InteractionCounter", "interactionType": "https://schema.org/ReplyAction", "userInteractionCount": thread.reply_count},
+                {"@type": "InteractionCounter", "interactionType": "https://schema.org/LikeAction", "userInteractionCount": thread.reaction_count},
+                {"@type": "InteractionCounter", "interactionType": "https://schema.org/ViewAction", "userInteractionCount": thread.view_count}
+            ]
+        });
+        let schema_object = schema
+            .as_object_mut()
+            .expect("DiscussionForumPosting schema is a JSON object");
+        if !opening_post_text.trim().is_empty() {
+            schema_object.insert("text".into(), serde_json::json!(&opening_post_text));
+        }
+        if !comments.is_empty() {
+            schema_object.insert("comment".into(), serde_json::json!(comments));
+        }
+        if visible_reply_count > 0 {
+            schema_object.insert(
+                "commentCount".into(),
+                serde_json::json!(visible_reply_count),
+            );
+        }
+        json_ld(schema)
+    });
     let response = render_html(ThreadTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,

@@ -16,7 +16,7 @@
 <meta name="twitter:title" content="{{ thread.title }}" />
 <meta name="twitter:description" content="{{ meta_description }}" />
 <meta name="twitter:image" content="{{ og_image_url }}" />
-<script type="application/ld+json">{{ schema_json|safe }}</script>
+{% if !schema_json.is_empty() %}<script type="application/ld+json">{{ schema_json|safe }}</script>{% endif %}
 <script type="application/ld+json">{{ breadcrumb_schema_json|safe }}</script>
 {% endblock %}
 
