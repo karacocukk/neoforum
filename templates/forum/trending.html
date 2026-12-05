@@ -88,6 +88,7 @@
 </div>
 
 <!-- Page navigation tabs -->
+<div class="nf-tabs-wrap">
 <div class="nf-tabs" role="tablist">
   {% if ui.nav_show_trending || (is_homepage && active_tab == "trending") %}<a href="{{ base_path }}/trending" class="nf-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>{% endif %}
   {% if ui.nav_show_forums %}<a href="{{ base_path }}/forums" class="nf-tab{% if active_tab == "forums" %} is-active{% endif %}">{{ ui.nav_forums }}</a>{% endif %}
@@ -95,6 +96,8 @@
   {% if ui.nav_show_unanswered %}<a href="{{ base_path }}/unanswered" class="nf-tab{% if active_tab == "unanswered" %} is-active{% endif %}">{{ ui.nav_unanswered }}</a>{% endif %}
   {% if ui.nav_show_top %}<a href="{{ base_path }}/popular" class="nf-tab{% if active_tab == "popular" %} is-active{% endif %}">{{ ui.nav_popular }}</a>{% endif %}
   {% if ui.nav_show_guides %}<a href="{{ base_path }}/guides" class="nf-tab{% if active_tab == "guides" %} is-active{% endif %}">{{ ui.nav_guides }}</a>{% endif %}
+</div>
+<span class="nf-tabs-scroll-hint" aria-hidden="true">›</span>
 </div>
 
 {% if !child_nodes.is_empty() %}
@@ -245,6 +248,12 @@
           {% if t.needs_reply_slot %}
           <span class="meta-pill-unanswered">{{ ui.nav_unanswered }}</span>
           {% endif %}
+        </div>
+        <div class="thread-mobile-meta" aria-label="{{ ui.replies }} {{ t.reply_count }} · {{ t.last_post_ago }} · {{ t.last_poster_name }}">
+          <span>{{ ui.replies }} {{ t.reply_count }}</span>
+          <span aria-hidden="true">&middot;</span>
+          <span>{{ t.last_post_ago }}</span>
+          {% if t.last_poster_name != "" %}<span aria-hidden="true">&middot;</span><span>{{ t.last_poster_name }}</span>{% endif %}
         </div>
       </div>
 

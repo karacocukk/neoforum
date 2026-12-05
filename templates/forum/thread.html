@@ -547,6 +547,47 @@
   const emojiSearch = document.getElementById('reply-emoji-search');
   const emojiGrid = document.getElementById('reply-emoji-grid');
   const emojiEmpty = document.getElementById('reply-emoji-empty');
+  const positionResponsivePopover = (popover, anchor) => {
+    if (!popover || !anchor || popover.hidden) return;
+    if (window.innerWidth >= 1024) {
+      clearResponsivePopover(popover);
+      return;
+    }
+    popover.classList.add('is-viewport-positioned');
+    const anchorRect = anchor.getBoundingClientRect();
+    const maxWidth = Math.max(0, window.innerWidth - 24);
+    const popupWidth = Math.min(popover.getBoundingClientRect().width, maxWidth);
+    const popupHeight = Math.min(popover.scrollHeight, Math.max(0, window.innerHeight - 24));
+    const left = Math.max(12, Math.min(anchorRect.left, window.innerWidth - popupWidth - 12));
+    let top = anchorRect.bottom + 8;
+    if (top + popupHeight > window.innerHeight - 12 && anchorRect.top - popupHeight - 8 >= 12) {
+      top = anchorRect.top - popupHeight - 8;
+    } else {
+      top = Math.min(top, window.innerHeight - popupHeight - 12);
+    }
+    popover.style.left = `${left}px`;
+    popover.style.top = `${Math.max(12, top)}px`;
+  };
+  const clearResponsivePopover = (popover) => {
+    popover.classList.remove('is-viewport-positioned');
+    popover.style.removeProperty('left');
+    popover.style.removeProperty('top');
+  };
+  const repositionOpenPopovers = () => {
+    if (!emojiPicker.hidden) positionResponsivePopover(emojiPicker, emojiToggle);
+    document.querySelectorAll('.reply-more-tools[open]').forEach((details) => {
+      positionResponsivePopover(details.querySelector('.reply-more-tools-panel'), details.querySelector('summary'));
+    });
+  };
+  document.querySelectorAll('.reply-more-tools').forEach((details) => {
+    details.addEventListener('toggle', () => {
+      const panel = details.querySelector('.reply-more-tools-panel');
+      if (details.open) requestAnimationFrame(() => positionResponsivePopover(panel, details.querySelector('summary')));
+      else if (panel) clearResponsivePopover(panel);
+    });
+  });
+  window.addEventListener('resize', repositionOpenPopovers);
+  window.addEventListener('scroll', repositionOpenPopovers, { capture: true, passive: true });
   const emojiData = [
     ['😀','grinning face','faces','happy smile sırıtma gülümseme'],['😃','big smile','faces','happy gülümseme'],['😄','smiling eyes','faces','happy gülümseme'],['😁','beaming','faces','happy sırıtma'],['😆','laughing','faces','laugh gülme'],['😅','sweat smile','faces','nervous terli gülümseme'],['😂','tears of joy','faces','laugh funny gülme kahkaha'],['🤣','rofl','faces','laugh funny yerde gülme'],['🙂','slight smile','faces','smile gülümseme'],['🙃','upside down','faces','silly ters'],['😉','wink','faces','göz kırpma'],['😊','blush','faces','smile utangaç'],['😇','halo','faces','angel melek'],['🥰','hearts','faces','love aşk sevgi'],['😍','heart eyes','faces','love aşk'],['🤩','star struck','faces','wow yıldız'],['😘','kiss','faces','love öpücük'],['😋','savoring','faces','yum lezzet'],['😎','sunglasses','faces','cool güneş gözlüğü'],['🤔','thinking','faces','think düşünme'],['🤨','raised eyebrow','faces','skeptical kaş'],['😐','neutral','faces','meh düz'],['🙄','rolling eyes','faces','eyes göz devirmek'],['😏','smirk','faces','smug sırıtma'],['😴','sleeping','faces','sleep uyku'],['😮','open mouth','faces','surprised şaşkın'],['😲','astonished','faces','wow şaşkın'],['🥺','pleading','faces','please yalvaran'],['😢','crying','faces','sad üzgün ağlama'],['😭','loud crying','faces','sad ağlama'],['😤','triumph','faces','angry kızgın'],['😡','angry','faces','mad kızgın'],['🤯','mind blown','faces','shocked şok'],['🥳','partying','faces','party kutlama'],['🫠','melting','faces','hot erime'],
     ['👋','waving hand','people','hello bye el sallama'],['👏','clapping hands','people','clap alkış'],['🙌','raising hands','people','celebrate kutlama'],['🫶','heart hands','people','love kalp'],['🙏','folded hands','people','thanks pray teşekkür dua'],['💪','flexed biceps','people','strong güç'],['🤝','handshake','people','deal anlaşma'],['👍','thumbs up','people','yes good evet beğen'],['👎','thumbs down','people','no kötü hayır'],['✌️','victory hand','people','peace zafer'],['🤞','crossed fingers','people','luck şans'],['🤟','love you gesture','people','love sevgi'],['🤘','sign of horns','people','rock'],['👀','eyes','people','look bakış'],['🧠','brain','people','think beyin'],['🦾','mechanical arm','people','robot kol'],['🧑‍💻','technologist','people','developer yazılımcı'],['🧑‍🔧','mechanic','people','repair tamir'],['🧑‍🚀','astronaut','people','space uzay'],['💃','dancer','people','dance dans'],
@@ -583,6 +624,7 @@
   };
   const closeEmojiPicker = () => {
     emojiPicker.hidden = true;
+    clearResponsivePopover(emojiPicker);
     emojiToggle.setAttribute('aria-expanded', 'false');
   };
   emojiToggle.addEventListener('click', () => {
@@ -591,8 +633,9 @@
     emojiToggle.setAttribute('aria-expanded', String(open));
     if (open) {
       renderEmojis();
+      requestAnimationFrame(() => positionResponsivePopover(emojiPicker, emojiToggle));
       emojiSearch.focus();
-    }
+    } else clearResponsivePopover(emojiPicker);
   });
   document.getElementById('reply-emoji-close').addEventListener('click', closeEmojiPicker);
   emojiSearch.addEventListener('input', renderEmojis);

@@ -118,7 +118,7 @@
 
       <div class="post-footer-right">
         {% if account_name != ui.sign_in %}<div class="like-picker-wrap">
-          <div class="like-picker-popover" role="group" aria-label="{{ ui.reaction }}">
+          <div class="like-picker-popover" id="reaction-picker-{{ post.id }}" role="group" aria-label="{{ ui.reaction }}">
             <button
               type="button"
               class="picker-emoji-btn"
@@ -170,6 +170,7 @@
               hx-swap="outerHTML"
             ><img class="picker-rx-icon" src="{{ base_path }}/static/img/reactions/insight.svg" alt="{{ ui.reaction_helpful }}" width="28" height="28" /></button>
           </div>
+          <button type="button" class="reaction-picker-toggle" aria-controls="reaction-picker-{{ post.id }}" aria-expanded="false" aria-label="{{ ui.reaction }}" title="{{ ui.reaction }}">☺</button>
           <button
             type="button"
             class="nf-post-btn"

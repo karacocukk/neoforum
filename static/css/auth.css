@@ -105,6 +105,15 @@
   .installer-form-side { padding-right: 36px; padding-left: 36px; }
   .installer-orbit { right: 5px; transform: scale(.82); transform-origin: bottom right; }
 }
+@media (min-width: 681px) and (max-width: 850px) {
+  .installer-page { place-items: start center; }
+  .installer-shell { min-height: 0; grid-template-columns: minmax(0, 1fr); }
+  .installer-story { min-height: 250px; padding: 28px 34px; }
+  .installer-story-copy { margin-top: 30px; }
+  .installer-story-text, .installer-orbit, .installer-side-note { display: none; }
+  .installer-form-side { padding: 36px clamp(28px, 8vw, 72px) 30px; }
+  .installer-heading { margin-bottom: 24px; }
+}
 @media (max-width: 680px) {
   .installer-page { display: block; padding: 0; background: #fff; }
   .installer-shell { min-height: 100vh; display: block; overflow: visible; border: 0; border-radius: 0; box-shadow: none; }

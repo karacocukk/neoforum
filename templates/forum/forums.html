@@ -32,6 +32,7 @@
   </a>{% endif %}
 </div>
 
+<div class="nf-tabs-wrap">
 <div class="nf-tabs" role="tablist">
   {% if ui.nav_show_trending || (is_homepage && active_tab == "trending") %}<a href="{{ base_path }}/trending" class="nf-tab">{{ ui.nav_latest }}</a>{% endif %}
   {% if ui.nav_show_forums || (is_homepage && active_tab == "forums") %}<a href="{{ base_path }}/forums" class="nf-tab is-active">{{ ui.nav_forums }}</a>{% endif %}
@@ -39,6 +40,8 @@
   {% if ui.nav_show_unanswered %}<a href="{{ base_path }}/unanswered" class="nf-tab">{{ ui.nav_unanswered }}</a>{% endif %}
   {% if ui.nav_show_top %}<a href="{{ base_path }}/popular" class="nf-tab">{{ ui.nav_popular }}</a>{% endif %}
   {% if ui.nav_show_guides %}<a href="{{ base_path }}/guides" class="nf-tab">{{ ui.nav_guides }}</a>{% endif %}
+</div>
+<span class="nf-tabs-scroll-hint" aria-hidden="true">›</span>
 </div>
 
 {% if groups.is_empty() %}
