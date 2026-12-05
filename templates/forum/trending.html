@@ -162,7 +162,7 @@
 
 {% if self.show_thread_board() %}
 <!-- Thread list filters -->
-<div class="nf-board">
+<div class="nf-board nf-feed-board">
   <div class="nf-filter-bar">
     <div class="nf-filter-left">
       {% match active_category %}
@@ -288,7 +288,7 @@
 </div>
 {% include "partials/pagination.html" %}
 {% else if child_nodes.is_empty() %}
-<div class="nf-board">
+<div class="nf-board nf-feed-board">
   <div class="empty-state">
     <p>{{ ui.empty_forums }}</p>
   </div>

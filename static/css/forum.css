@@ -3354,6 +3354,26 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 }
 
 @media (max-width: 767px) {
+  .main-shell > .nf-tabs-wrap,
+  .main-shell > .nf-feed-board,
+  .main-shell > .nf-forum-blocks,
+  .main-shell > .nf-subforums-block,
+  .main-shell > .forum-list-empty-board {
+    width: calc(100% + 36px);
+    margin-right: -18px;
+    margin-left: -18px;
+  }
+
+  .nf-feed-board,
+  .nf-forum-blocks > .nf-board,
+  .nf-subforums-block {
+    border-right: 0;
+    border-left: 0;
+    border-radius: 0;
+  }
+
+  .nf-forum-blocks { gap: 10px; }
+
   .thread-view {
     width: calc(100% + 36px);
     min-width: 0;
@@ -3984,8 +4004,12 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     overflow-x: auto;
     overscroll-behavior-x: contain;
     padding-right: 0;
-    scrollbar-color: var(--steel) transparent;
-    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .nf-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .nf-tabs-scroll-hint {
