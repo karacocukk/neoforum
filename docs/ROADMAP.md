@@ -59,7 +59,11 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] A centralized permission model (`src/permissions.rs`) for posting, editing, moderation, banning, and administration.
 - [x] Category-level visibility (`everyone`, `members`, `staff`, `admin`) and thread/reply posting permissions (`members`, `staff`, `admin`, `locked`), enforced across feeds, search, profiles, and direct routes.
 - [x] Permission checks enforced server-side in handlers and database helpers, never only in templates or client code.
+- [x] Keep guest controls aligned with authorization: hide Report, reactions, Bookmark, Quote, and Reply from guests; hide Quote/Reply when the viewer cannot reply; enforce category posting permission before showing thread creation controls.
+- [x] Prevent non-moderators from reacting to, reporting, or bookmarking hidden posts in both the interface and server handlers.
 - [x] Report queue (`post_reports`, `/admin` review with resolve/dismiss + audit log) and moderator hide/restore controls for posts.
+- [x] Let moderators view and resolve reports without granting access to unrelated admin settings.
+- [x] Correct the category-edit form action so it targets the registered route.
 - [x] Lock, pin, edit, and delete threads/replies; add moderator hide/restore for posts.
 - [x] Move threads between forums with moderator authorization and audit logging.
 - [ ] Add recoverable soft deletion for threads and replies: move deleted content to a staff-visible trash, preserve IDs and permalink behavior, and support restoration.
@@ -74,7 +78,9 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
 - [x] Direct links to posts (`/posts/{id}`) and automatic page-aware jump to a requested post.
 - [x] Per-user toggleable post reactions (`Like`, `Love`, `Haha`, `Wow`, `Helpful`) with vector SVG icons and schema `v7` tracking (`post_user_reactions`).
-- [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts), thread following (`/followed`), per-thread reply drafts, and per-user unread tracking with per-thread and mark-all-read actions.
+- [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts), thread following (`/followed`), per-thread reply drafts, and per-user unread tracking with per-thread and mark-all-read actions. Mark all read uses an authenticated CSRF-protected `POST`; read-only notification links do not mutate state.
+- [x] Reject reply drafts on locked threads; check thread lock/reply permissions before existing-thread attachment uploads while preserving category permission checks for new-thread uploads.
+- [x] Rate-limit image uploads and apply mute and verified-email requirements at the upload endpoint.
 - [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`; thread-reply email digests remain to be added.
 - [x] Subpath deployment (`NEOFORUM_BASE_PATH`), canonical URLs for homepage/latest feeds, forum directories, categories, and pagination, legacy `/d/{id}` permanent redirects, and public `/sitemap.xml` discovery.
 - [x] Add a `WebSite` JSON-LD block to the homepage with the configured forum name, canonical URL, and search action.
@@ -83,7 +89,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Quick Reply formatting toolbar (bold, italic, code blocks, links, and live Markdown preview).
 - [x] Quick Reply drag-and-drop image attachments (validated PNG/JPEG/WebP uploads inserted as Markdown).
 - [x] Schema.org `DiscussionForumPosting` JSON-LD structured data on thread pages (author, timestamps, reply count, and interaction stats) for rich search snippets.
-- [x] Deduplicated contextual sub-navigation bar (Followed threads, Your content, Bookmarks, Notifications, and Mark forums read) separated cleanly from primary navigation links.
+- [x] Separate site, category, and profile navigation. The avatar/name opens the member profile directly; account shortcuts use a `Forums → Members → member → section` path, and Mark all read sits beside category links for signed-in users. The redundant My posts shortcut is omitted because the profile already contains the posts section.
+- [x] Hide unavailable guest post actions and avoid rendering an empty post footer; remove the post-footer divider line and clean up the site footer separator.
 - [x] HTMX Quick Reply polish: smooth `scrollIntoView` and brief highlight pulse on newly appended replies.
 - [x] Responsive mobile layout, keyboard focus styling, reduced-motion support, and usable empty/error states.
 - [ ] Add more forum-wide locales.
