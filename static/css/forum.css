@@ -3723,13 +3723,13 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     justify-content: center;
     border: 1px solid transparent;
     border-radius: 9px;
-    color: var(--text-secondary);
+    color: var(--text-muted);
     background: transparent;
   }
 
   .mobile-menu-social-link:hover,
   .mobile-menu-social-link:focus-visible {
-    color: var(--link);
+    color: var(--text);
     background: var(--bg-hover);
     text-decoration: none;
   }
@@ -3740,8 +3740,8 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 
   .mobile-menu-social-link svg {
-    width: 21px;
-    height: 21px;
+    width: 19px;
+    height: 19px;
     fill: currentColor;
     stroke: none;
   }
@@ -3752,46 +3752,6 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     stroke-width: 1.7;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-
-  .mobile-menu-social-link[data-kind="x"] {
-    color: #111111;
-  }
-
-  .mobile-menu-social-link[data-kind="facebook"] {
-    color: #0866ff;
-  }
-
-  .mobile-menu-social-link[data-kind="linkedin"] {
-    color: #0a66c2;
-  }
-
-  .mobile-menu-social-link[data-kind="youtube"] {
-    color: #ff0000;
-  }
-
-  .mobile-menu-social-link[data-kind="github"] {
-    color: #181717;
-  }
-
-  .mobile-menu-social-link[data-kind="discord"] {
-    color: #5865f2;
-  }
-
-  .mobile-menu-social-link[data-kind="x"] svg,
-  .mobile-menu-social-link[data-kind="github"] svg {
-    box-sizing: content-box;
-    padding: 3px;
-    border-radius: 50%;
-    background: #ffffff;
-  }
-
-  .mobile-menu-social-link .social-logo-cutout {
-    fill: #ffffff;
-  }
-
-  .mobile-menu-social-link[data-kind="youtube"] svg path:last-child {
-    fill: #ffffff;
   }
 
   .main-shell {
