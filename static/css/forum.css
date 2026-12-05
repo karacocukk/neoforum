@@ -1574,7 +1574,6 @@ html[data-theme="dark"] .thread-header h1 {
   flex-wrap: wrap;
   gap: 8px;
   padding: 9px 16px 11px;
-  border-top: 1px solid var(--border-soft);
 }
 
 .post-footer-left,

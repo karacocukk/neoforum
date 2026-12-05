@@ -94,6 +94,7 @@
       {% endif %}
     </div>
 
+    {% if account_name != ui.sign_in || post.can_edit || (!post.is_first_post && (can_moderate || account_name == post.author_name)) %}
     <footer class="post-footer">
       <div class="post-footer-left">
         {% if account_name != ui.sign_in %}<button type="button" class="nf-post-btn{% if post.is_reported %} is-reported{% endif %}" aria-pressed="{{ post.is_reported }}" hx-post="{{ base_path }}/posts/{{ post.id }}/report" hx-swap="outerHTML">
@@ -216,6 +217,7 @@
         {% endif %}
       </div>
     </footer>
+    {% endif %}
     {% endif %}
   </div>
 </article>

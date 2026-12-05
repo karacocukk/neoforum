@@ -1362,6 +1362,7 @@ async fn post_controls_follow_login_reply_and_hidden_post_permissions() {
 
     let guest_thread = send_http(addr, "GET", &thread_path, None, &[], None).await;
     assert_eq!(guest_thread.status, 200);
+    assert!(!guest_thread.body.contains("class=\"post-footer\""));
     assert!(!guest_thread.body.contains("class=\"like-picker-wrap\""));
     assert!(!guest_thread
         .body
@@ -1376,6 +1377,7 @@ async fn post_controls_follow_login_reply_and_hidden_post_permissions() {
 
     let member_thread = send_http(addr, "GET", &thread_path, Some(&member_cookie), &[], None).await;
     assert_eq!(member_thread.status, 200);
+    assert!(member_thread.body.contains("class=\"post-footer\""));
     assert!(member_thread.body.contains("class=\"like-picker-wrap\""));
     assert!(member_thread
         .body
