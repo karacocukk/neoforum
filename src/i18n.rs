@@ -38,7 +38,6 @@ pub struct UiText {
     pub account_delete_confirm: String,
     pub account_delete_button: String,
     pub account_err_last_admin: String,
-    pub nav_your_content: String,
     pub nav_mark_read: String,
     #[serde(skip)]
     pub nav_show_trending: bool,

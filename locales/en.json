@@ -32,7 +32,6 @@
   "account_delete_confirm": "Delete your account and remove your profile details? This cannot be undone.",
   "account_delete_button": "Delete my account",
   "account_err_last_admin": "Add another administrator before deleting the last administrator account.",
-  "nav_your_content": "My posts",
   "nav_mark_read": "Mark all read",
   "hide_post": "Hide post",
   "restore_post": "Restore post",

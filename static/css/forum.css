@@ -3011,17 +3011,6 @@ html[data-theme="dark"] .profile-stat-tile strong {
   text-decoration: none;
   transition: background 0.14s ease, color 0.14s ease;
 }
-.profile-hub-action {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--link);
-  font-family: inherit;
-  font-size: 0.84rem;
-  text-align: inherit;
-  cursor: pointer;
-}
-.profile-hub-mark-read-form { margin: 0; }
 .profile-hub-link:hover {
   background: rgba(77, 107, 153, 0.12);
   color: var(--navy);

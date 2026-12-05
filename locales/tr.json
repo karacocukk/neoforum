@@ -32,7 +32,6 @@
   "account_delete_confirm": "Hesabınızı ve profil bilgilerinizi silmek istiyor musunuz? Bu işlem geri alınamaz.",
   "account_delete_button": "Hesabımı sil",
   "account_err_last_admin": "Son yönetici hesabını silmeden önce başka bir yönetici ekleyin.",
-  "nav_your_content": "Gönderilerim",
   "nav_mark_read": "Tümünü okundu işaretle",
   "hide_post": "Gönderiyi gizle",
   "restore_post": "Gönderiyi geri yükle",

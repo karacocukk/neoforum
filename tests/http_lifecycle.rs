@@ -968,7 +968,6 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     .await;
     assert_eq!(profile_page.status, 200);
     for path in [
-        "/social/u/admin#posts",
         "/social/account",
         "/social/account/security",
         "/social/bookmarks",
@@ -977,7 +976,7 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     ] {
         assert!(profile_page.body.contains(&format!("href=\"{path}\"")));
     }
-    assert!(profile_page.body.contains("action=\"/social/forums/read\""));
+    assert!(!profile_page.body.contains("href=\"/social/u/admin#posts\""));
 
     let followed_page = send_http(
         addr,
@@ -1003,6 +1002,14 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
         .expect("category shortcut bar is rendered");
     assert!(!secondary_nav.contains("/social/bookmarks"));
     assert!(!secondary_nav.contains("/social/followed"));
+    assert!(secondary_nav.contains("action=\"/social/forums/read\""));
+    let iphone_ai_position = secondary_nav
+        .find("iPhone &amp; AI")
+        .expect("iPhone & AI category is in the secondary navigation");
+    let mark_all_read_position = secondary_nav
+        .find("Mark all read")
+        .expect("mark-all-read action is in the secondary navigation");
+    assert!(mark_all_read_position > iphone_ai_position);
 
     let settings_page = send_http(
         addr,

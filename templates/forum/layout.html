@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=32" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=33" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -121,6 +121,12 @@
           {% for link in ui.category_subnav_links %}
           <a href="{{ link.url }}" class="{% if ui.active_category_id == link.id %}is-active{% endif %}">{{ link.label }}</a>
           {% endfor %}
+          {% if account_name != ui.sign_in %}
+          <form method="post" action="{{ base_path }}/forums/read">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="sub-nav-action">{{ ui.nav_mark_read }}</button>
+          </form>
+          {% endif %}
         </nav>
 
         <div class="search-box">
