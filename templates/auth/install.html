@@ -68,7 +68,7 @@
             <label for="forum_name">{{ ui.forum_name }}</label>
             <input id="forum_name" name="forum_name" minlength="2" maxlength="60" placeholder="{{ ui.forum_name_placeholder }}" autocomplete="organization" required />
             <label for="forum_logo_url">{{ ui.logo_image }} <span>{{ ui.optional }}</span></label>
-            <div class="logo-picker-box" data-logo-picker>
+            <div class="logo-picker-box" data-logo-picker data-base-path="{{ base_path }}" data-fallback-logo="{{ base_path }}/static/img/neoforum-icon.png">
               <input type="hidden" name="logo_upload_data" data-logo-upload-data value="" />
               <div class="logo-picker-row">
                 <img class="logo-thumb-preview" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" data-logo-preview />
@@ -131,7 +131,7 @@
     </section>
   </main>
   <script src="{{ base_path }}/static/js/installer.js" defer></script>
-  <script src="{{ base_path }}/static/js/logo_upload.js" defer></script>
+  <script src="{{ base_path }}/static/js/logo_upload.js?v=2" defer></script>
   <script src="{{ base_path }}/static/js/password_ui.js" defer></script>
 </body>
 </html>

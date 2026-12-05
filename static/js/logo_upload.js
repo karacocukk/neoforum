@@ -3,16 +3,25 @@
     var fileInput = root.querySelector("[data-logo-file-input]");
     var hiddenInput = root.querySelector("[data-logo-upload-data]");
     var urlInput = root.querySelector("[data-logo-url-input]");
-    var previewImg = root.querySelector("[data-logo-preview]");
+    var previewImgs = root.querySelectorAll("[data-logo-preview]");
     var fileLabel = root.querySelector("[data-logo-filename]");
+    var basePath = root.getAttribute("data-base-path") || "";
+    var fallbackLogo = root.getAttribute("data-fallback-logo") || "";
     if (!fileInput || !hiddenInput) return;
+
+    function resolveLogoUrl(rawUrl) {
+      var url = rawUrl.trim();
+      if (!basePath || !url.startsWith("/") || url.startsWith("//")) return url;
+      if (url === basePath || url.startsWith(basePath + "/")) return url;
+      return basePath + url;
+    }
 
     function applyDataUrl(dataUrl, name) {
       hiddenInput.value = dataUrl;
-      if (previewImg) {
-        previewImg.src = dataUrl;
-        previewImg.hidden = false;
-      }
+      previewImgs.forEach(function (img) {
+        img.src = dataUrl;
+        img.hidden = false;
+      });
       if (fileLabel) fileLabel.textContent = name || "";
       if (urlInput) urlInput.value = "";
     }
@@ -59,6 +68,13 @@
         hiddenInput.value = "";
         if (fileInput) fileInput.value = "";
         if (fileLabel) fileLabel.textContent = "";
+        if (previewImgs.length) {
+          var url = urlInput.value.trim();
+          previewImgs.forEach(function (img) {
+            img.src = url ? resolveLogoUrl(url) : fallbackLogo;
+            img.hidden = false;
+          });
+        }
       });
     }
   }

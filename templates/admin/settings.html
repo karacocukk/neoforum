@@ -55,10 +55,10 @@
 
       <div class="adm-field adm-field-full">
         <label for="forum_logo_url">{{ ui.logo_image }} <span class="field-optional">{{ ui.optional }}</span></label>
-        <div class="logo-picker-box" data-logo-picker>
+        <div class="logo-picker-box" data-logo-picker data-base-path="{{ base_path }}" data-fallback-logo="{{ base_path }}/static/img/neoforum-icon.png">
           <input type="hidden" name="logo_upload_data" data-logo-upload-data value="" />
           <div class="logo-picker-row">
-            <img class="logo-thumb-preview" src="{% if settings.logo_url != "" %}{{ settings.logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" alt="" data-logo-preview />
+            <img class="logo-thumb-preview" src="{% if logo_url != "" %}{{ logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" alt="" data-logo-preview />
             <label class="logo-upload-btn">
               <span>{{ ui.upload_logo_btn }}</span>
               <input type="file" accept="image/png,image/jpeg,image/webp" data-logo-file-input hidden />
@@ -74,7 +74,7 @@
     <div class="admin-preview">
       <span class="admin-preview-label">{{ ui.preview }}</span>
       <div class="admin-preview-brand">
-        <img src="{% if settings.logo_url != "" %}{{ settings.logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" alt="" />
+        <img src="{% if logo_url != "" %}{{ logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" alt="" data-logo-preview />
         <div>
           <strong>{{ settings.forum_name }}</strong>
           {% if settings.tagline != "" %}<small class="adm-preview-tagline">{{ settings.tagline }}</small>{% endif %}
@@ -277,6 +277,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ base_path }}/static/js/logo_upload.js" defer></script>
+<script src="{{ base_path }}/static/js/logo_upload.js?v=2" defer></script>
 <script src="{{ base_path }}/static/js/admin_navigation.js" defer></script>
 {% endblock %}
