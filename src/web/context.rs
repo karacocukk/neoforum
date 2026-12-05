@@ -141,6 +141,7 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
     ui.nav_show_unanswered = navigation.unanswered;
     ui.nav_show_top = navigation.top;
     ui.nav_show_guides = navigation.guides;
+    let mobile_custom_links_configured = settings.site_navigation_custom_links_configured;
     let site_navigation = settings.site_navigation;
     ui.site_nav_show_home = site_navigation.home;
     ui.site_nav_show_top = site_navigation.top;
@@ -155,7 +156,47 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
             link
         })
         .collect();
+    if mobile_custom_links_configured {
+        ui.mobile_site_custom_nav_links = ui.site_custom_nav_links.clone();
+    }
     let (site_name, logo_url) = branded(state);
+    ui.mobile_brand_short = site_name
+        .split_whitespace()
+        .last()
+        .unwrap_or(&site_name)
+        .to_string();
+    let social_links = settings.social_links;
+    ui.mobile_drawer_social_links = [
+        (
+            "website",
+            social_links.website,
+            ui.drawer_social_website.clone(),
+        ),
+        ("x", social_links.x, ui.drawer_social_x.clone()),
+        (
+            "youtube",
+            social_links.youtube,
+            ui.drawer_social_youtube.clone(),
+        ),
+        (
+            "github",
+            social_links.github,
+            ui.drawer_social_github.clone(),
+        ),
+        (
+            "discord",
+            social_links.discord,
+            ui.drawer_social_discord.clone(),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, href, _)| !href.is_empty())
+    .map(|(kind, href, label)| crate::i18n::MobileDrawerSocialLink {
+        kind: kind.into(),
+        href,
+        label,
+    })
+    .collect();
     let session = match session_token(headers).and_then(|token| {
         state
             .db

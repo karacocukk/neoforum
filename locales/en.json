@@ -342,6 +342,12 @@
   "aria_forum_navigation": "Forum links",
   "mobile_forums_categories": "Forums & categories",
   "mobile_member_actions": "Member actions",
+  "drawer_social_website": "Website",
+  "drawer_social_links_label": "Social links",
+  "drawer_social_x": "X",
+  "drawer_social_youtube": "YouTube",
+  "drawer_social_github": "GitHub",
+  "drawer_social_discord": "Discord",
   "aria_page_jump": "Page jump",
   "wide_layout_toggle": "Toggle wide layout",
   "theme_toggle": "Switch light or dark mode",
@@ -721,5 +727,8 @@
   "admin_custom_link_remove": "Remove",
   "admin_custom_link_move_up": "Move link up",
   "admin_custom_link_move_down": "Move link down",
-  "admin_navigation_invalid": "Navigation links need a label and a valid http://, https://, or site-relative URL."
+  "admin_navigation_invalid": "Navigation links need a label and a valid http://, https://, or site-relative URL.",
+  "admin_social_links_title": "Mobile drawer social links",
+  "admin_social_links_hint": "Add optional http:// or https:// links. Leave a field empty to omit its icon from the mobile drawer.",
+  "admin_social_links_invalid": "Social links must be valid http:// or https:// URLs without embedded credentials."
 }

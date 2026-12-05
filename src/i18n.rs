@@ -3,6 +3,13 @@ use chrono::{DateTime, Datelike, Utc};
 use serde::Deserialize;
 use std::sync::OnceLock;
 
+#[derive(Clone, Debug)]
+pub struct MobileDrawerSocialLink {
+    pub kind: String,
+    pub href: String,
+    pub label: String,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct UiText {
     pub locale: String,
@@ -67,6 +74,12 @@ pub struct UiText {
     pub site_nav_show_guides: bool,
     #[serde(skip)]
     pub site_custom_nav_links: Vec<CustomNavigationLink>,
+    #[serde(skip)]
+    pub mobile_site_custom_nav_links: Vec<CustomNavigationLink>,
+    #[serde(skip)]
+    pub mobile_brand_short: String,
+    #[serde(skip)]
+    pub mobile_drawer_social_links: Vec<MobileDrawerSocialLink>,
     #[serde(skip)]
     pub site_home_active: bool,
     #[serde(skip)]
@@ -369,6 +382,12 @@ pub struct UiText {
     pub aria_forum_navigation: String,
     pub mobile_forums_categories: String,
     pub mobile_member_actions: String,
+    pub drawer_social_website: String,
+    pub drawer_social_links_label: String,
+    pub drawer_social_x: String,
+    pub drawer_social_youtube: String,
+    pub drawer_social_github: String,
+    pub drawer_social_discord: String,
     pub aria_page_jump: String,
     pub wide_layout_toggle: String,
     pub theme_toggle: String,
@@ -452,6 +471,9 @@ pub struct UiText {
     pub admin_custom_link_move_up: String,
     pub admin_custom_link_move_down: String,
     pub admin_navigation_invalid: String,
+    pub admin_social_links_title: String,
+    pub admin_social_links_hint: String,
+    pub admin_social_links_invalid: String,
     pub admin_subnav_show: String,
     pub admin_subnav_label: String,
     pub admin_subnav_label_hint: String,

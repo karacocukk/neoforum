@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::models::{
     CustomNavigationLink, FeedNavigationSettings, ForumExtendedSettings, PrimaryNavigationSettings,
-    ProfilePostSummary, SiteNavigationSettings, ThreadSummary, UserProfile,
+    ProfilePostSummary, SiteNavigationSettings, SocialLinks, ThreadSummary, UserProfile,
 };
 use crate::permissions::Actor;
 
@@ -255,9 +255,29 @@ impl Db {
             .clamp(0, 1440);
         let analytics_ga_id =
             crate::security::normalize_ga_measurement_id(&get_str("analytics_ga_id", ""));
+        let social_links = SocialLinks {
+            website: SocialLinks::validated_url(&get_str("social_website_url", ""))
+                .unwrap_or_default(),
+            x: SocialLinks::validated_url(&get_str("social_x_url", "")).unwrap_or_default(),
+            youtube: SocialLinks::validated_url(&get_str("social_youtube_url", ""))
+                .unwrap_or_default(),
+            github: SocialLinks::validated_url(&get_str("social_github_url", ""))
+                .unwrap_or_default(),
+            discord: SocialLinks::validated_url(&get_str("social_discord_url", ""))
+                .unwrap_or_default(),
+        };
         let legacy_navigation =
             serde_json::from_str::<PrimaryNavigationSettings>(&get_str("primary_navigation", ""))
                 .unwrap_or_default();
+        let site_navigation_json = get_str("site_navigation", "");
+        let legacy_custom_links_configured =
+            !site_navigation_json.trim().is_empty() || !legacy_navigation.custom_links.is_empty();
+        let site_navigation_custom_links_configured =
+            match get_str("site_navigation_custom_links_configured", "").as_str() {
+                "1" => true,
+                "0" => false,
+                _ => legacy_custom_links_configured,
+            };
         let navigation =
             serde_json::from_str::<FeedNavigationSettings>(&get_str("feed_navigation", ""))
                 .unwrap_or(FeedNavigationSettings {
@@ -268,13 +288,14 @@ impl Db {
                     top: legacy_navigation.top,
                     guides: legacy_navigation.guides,
                 });
-        let mut site_navigation =
-            serde_json::from_str::<SiteNavigationSettings>(&get_str("site_navigation", ""))
-                .unwrap_or_else(|_| {
-                    let mut defaults = SiteNavigationSettings::default();
-                    defaults.custom_links.extend(legacy_navigation.custom_links);
-                    defaults
-                });
+        let mut site_navigation = serde_json::from_str::<SiteNavigationSettings>(
+            &site_navigation_json,
+        )
+        .unwrap_or_else(|_| {
+            let mut defaults = SiteNavigationSettings::default();
+            defaults.custom_links.extend(legacy_navigation.custom_links);
+            defaults
+        });
         site_navigation.custom_links = site_navigation
             .custom_links
             .iter()
@@ -297,6 +318,8 @@ impl Db {
             analytics_ga_id,
             navigation,
             site_navigation,
+            site_navigation_custom_links_configured,
+            social_links,
         }
     }
 
@@ -344,6 +367,19 @@ impl Db {
         upsert("new_account_cooldown_mins", &cooldown)?;
         let ga_id = crate::security::normalize_ga_measurement_id(&settings.analytics_ga_id);
         upsert("analytics_ga_id", &ga_id)?;
+        upsert("social_website_url", &settings.social_links.website)?;
+        upsert("social_x_url", &settings.social_links.x)?;
+        upsert("social_youtube_url", &settings.social_links.youtube)?;
+        upsert("social_github_url", &settings.social_links.github)?;
+        upsert("social_discord_url", &settings.social_links.discord)?;
+        upsert(
+            "site_navigation_custom_links_configured",
+            if settings.site_navigation_custom_links_configured {
+                "1"
+            } else {
+                "0"
+            },
+        )?;
         let feed_navigation = serde_json::to_string(&settings.navigation).unwrap_or_else(|err| {
             tracing::error!(?err, "failed to serialize feed navigation settings");
             "{}".into()

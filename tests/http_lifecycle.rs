@@ -896,6 +896,21 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
 
     let default_home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
     let guest_home = send_http(addr, "GET", "/social/", None, &[], None).await;
+    assert!(!guest_home.body.contains("mobile-menu-social-footer"));
+    assert!(default_home.body.contains("id=\"mobile-menu-close\""));
+    assert!(default_home
+        .body
+        .contains("class=\"mobile-menu-drawer-monogram\""));
+    assert!(default_home
+        .body
+        .contains("class=\"mobile-menu-drawer-title\">NeoTiler Community</span>"));
+    let default_mobile_primary_nav = default_home
+        .body
+        .split("<nav class=\"mobile-primary-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("mobile primary navigation is rendered");
+    assert!(!default_mobile_primary_nav.contains("getneotiler.com"));
     let primary_nav = default_home
         .body
         .split("<nav class=\"primary-nav\"")
@@ -1029,9 +1044,34 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     .await;
     assert_eq!(settings_page.status, 200);
     assert!(settings_page.body.contains("Site navigation"));
+    assert!(settings_page.body.contains("social_website_url"));
     let settings_csrf = extract_hidden_csrf(&settings_page.body);
+    let social_only_body = format!(
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&social_website_url=https%3A%2F%2Fcommunity.example%2Fhome&social_x_url=&social_youtube_url=&social_github_url=&social_discord_url=&csrf_token={settings_csrf}"
+    );
+    let social_only_saved = send_http(
+        addr,
+        "POST",
+        "/social/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        Some(&social_only_body),
+    )
+    .await;
+    assert_eq!(social_only_saved.status, 303);
+    let social_only_home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
+    assert!(social_only_home
+        .body
+        .contains("class=\"mobile-menu-social-footer\""));
+    let social_only_mobile_nav = social_only_home
+        .body
+        .split("<nav class=\"mobile-primary-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("mobile primary navigation is rendered after saving site settings");
+    assert!(!social_only_mobile_nav.contains("getneotiler.com"));
     let settings_body = format!(
-        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&homepage_content=forums&nav_show_trending_present=1&nav_show_forums_present=1&custom_nav_links_present=1&custom_nav_label_0=Docs&custom_nav_url_0=https%3A%2F%2Fexample.com%2Fdocs&custom_nav_new_tab_0=1&custom_nav_label_1=About&custom_nav_url_1=%2Fabout&csrf_token={settings_csrf}"
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&homepage_content=forums&nav_show_trending_present=1&nav_show_forums_present=1&custom_nav_links_present=1&custom_nav_label_0=Docs&custom_nav_url_0=https%3A%2F%2Fexample.com%2Fdocs&custom_nav_new_tab_0=1&custom_nav_label_1=About&custom_nav_url_1=%2Fabout&social_website_url=https%3A%2F%2Fcommunity.example%2Fhome&social_x_url=https%3A%2F%2Fsocial.example%2Fforum&social_youtube_url=&social_github_url=&social_discord_url=&csrf_token={settings_csrf}"
     );
     let settings_saved = send_http(
         addr,
@@ -1044,6 +1084,22 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     .await;
     assert_eq!(settings_saved.status, 303);
     let configured_home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
+    assert!(configured_home
+        .body
+        .contains("class=\"mobile-menu-social-footer\""));
+    assert!(configured_home
+        .body
+        .contains("href=\"https://community.example/home\""));
+    assert!(configured_home.body.contains("data-kind=\"x\""));
+    assert!(!configured_home.body.contains("data-kind=\"youtube\""));
+    let configured_mobile_primary_nav = configured_home
+        .body
+        .split("<nav class=\"mobile-primary-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("configured mobile primary navigation is rendered");
+    assert!(configured_mobile_primary_nav.contains("https://example.com/docs"));
+    assert!(configured_mobile_primary_nav.contains("mobile-custom-nav-link"));
     assert!(configured_home
         .body
         .contains("href=\"/social/\" class=\"is-active\">Home</a>"));
@@ -1062,6 +1118,36 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(
         configured_tabs.contains("href=\"/social/forums\" class=\"nf-tab is-active\">Forums</a>")
     );
+
+    let invalid_social_body = format!(
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&social_website_url=javascript%3Aalert%281%29&csrf_token={settings_csrf}"
+    );
+    let invalid_social = send_http(
+        addr,
+        "POST",
+        "/social/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        Some(&invalid_social_body),
+    )
+    .await;
+    assert_eq!(invalid_social.status, 303);
+    assert_eq!(
+        invalid_social.header("location"),
+        Some("/social/admin/settings?err=invalid_social_links")
+    );
+    let invalid_social_notice = send_http(
+        addr,
+        "GET",
+        "/social/admin/settings?err=invalid_social_links",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert!(invalid_social_notice
+        .body
+        .contains("Social links must be valid http:// or https:// URLs"));
 
     // Restore the test site's default homepage before its later pagination checks.
     let restore_home = format!(

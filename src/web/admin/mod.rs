@@ -6,7 +6,7 @@ pub mod moderation;
 use crate::{
     db::SessionContext,
     i18n::UiText,
-    models::{AdminSystemInfo, AuditLogEntry, ForumExtendedSettings},
+    models::{AdminSystemInfo, AuditLogEntry, ForumExtendedSettings, SocialLinks},
     ops,
     security::{cookie_secure_flag, save_uploaded_logo, trust_proxy_enabled},
     web::{context::*, forms::*, templates::*},
@@ -100,6 +100,7 @@ pub(super) fn resolve_error_text(ui: &UiText, code: Option<&str>) -> String {
         Some("mail_test_failed") => ui.admin_err_mail_test_failed.clone(),
         Some("mail_template_invalid") => ui.admin_err_mail_template_invalid.clone(),
         Some("invalid_navigation") => ui.admin_navigation_invalid.clone(),
+        Some("invalid_social_links") => ui.admin_social_links_invalid.clone(),
         _ => String::new(),
     }
 }
@@ -444,6 +445,50 @@ pub(crate) async fn admin_settings_action(
             .into_response();
     }
     let existing = state.db.forum_extended_settings();
+    let update_social_url = |submitted: Option<&str>, current: &str| match submitted {
+        Some(value) => SocialLinks::validated_url(value),
+        None => Some(current.to_string()),
+    };
+    let Some(social_website) = update_social_url(
+        form.social_website_url.as_deref(),
+        &existing.social_links.website,
+    ) else {
+        return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
+            .into_response();
+    };
+    let Some(social_x) = update_social_url(form.social_x_url.as_deref(), &existing.social_links.x)
+    else {
+        return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
+            .into_response();
+    };
+    let Some(social_youtube) = update_social_url(
+        form.social_youtube_url.as_deref(),
+        &existing.social_links.youtube,
+    ) else {
+        return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
+            .into_response();
+    };
+    let Some(social_github) = update_social_url(
+        form.social_github_url.as_deref(),
+        &existing.social_links.github,
+    ) else {
+        return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
+            .into_response();
+    };
+    let Some(social_discord) = update_social_url(
+        form.social_discord_url.as_deref(),
+        &existing.social_links.discord,
+    ) else {
+        return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
+            .into_response();
+    };
+    let social_links = SocialLinks {
+        website: social_website,
+        x: social_x,
+        youtube: social_youtube,
+        github: social_github,
+        discord: social_discord,
+    };
     let tagline = form
         .tagline
         .as_deref()
@@ -521,6 +566,8 @@ pub(crate) async fn admin_settings_action(
         navigation.guides,
     );
     let mut site_navigation = existing.site_navigation.clone();
+    let mut site_navigation_custom_links_configured =
+        existing.site_navigation_custom_links_configured;
     site_navigation.home = parse_checkbox(
         form.site_nav_show_home.as_deref(),
         form.site_nav_show_home_present.as_deref(),
@@ -579,6 +626,9 @@ pub(crate) async fn admin_settings_action(
             };
             custom_links.push(link);
         }
+        if custom_links != site_navigation.custom_links {
+            site_navigation_custom_links_configured = true;
+        }
         site_navigation.custom_links = custom_links;
     }
 
@@ -596,6 +646,8 @@ pub(crate) async fn admin_settings_action(
         analytics_ga_id,
         navigation,
         site_navigation,
+        site_navigation_custom_links_configured,
+        social_links,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
         Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),

@@ -86,6 +86,37 @@
   <section class="adm-card">
     <div class="adm-card-head">
       <div>
+        <h2>{{ ui.admin_social_links_title }}</h2>
+        <p>{{ ui.admin_social_links_hint }}</p>
+      </div>
+    </div>
+    <div class="adm-form-grid">
+      <div class="adm-field">
+        <label for="social_website_url">{{ ui.drawer_social_website }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_website_url" name="social_website_url" type="url" value="{{ settings.social_links.website }}" maxlength="500" placeholder="https://example.com" />
+      </div>
+      <div class="adm-field">
+        <label for="social_x_url">{{ ui.drawer_social_x }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_x_url" name="social_x_url" type="url" value="{{ settings.social_links.x }}" maxlength="500" placeholder="https://example.com/profile" />
+      </div>
+      <div class="adm-field">
+        <label for="social_youtube_url">{{ ui.drawer_social_youtube }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_youtube_url" name="social_youtube_url" type="url" value="{{ settings.social_links.youtube }}" maxlength="500" placeholder="https://example.com/channel" />
+      </div>
+      <div class="adm-field">
+        <label for="social_github_url">{{ ui.drawer_social_github }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_github_url" name="social_github_url" type="url" value="{{ settings.social_links.github }}" maxlength="500" placeholder="https://example.com/project" />
+      </div>
+      <div class="adm-field">
+        <label for="social_discord_url">{{ ui.drawer_social_discord }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_discord_url" name="social_discord_url" type="url" value="{{ settings.social_links.discord }}" maxlength="500" placeholder="https://example.com/community" />
+      </div>
+    </div>
+  </section>
+
+  <section class="adm-card">
+    <div class="adm-card-head">
+      <div>
         <h2>{{ ui.admin_navigation_title }}</h2>
         <p>{{ ui.admin_navigation_hint }}</p>
       </div>

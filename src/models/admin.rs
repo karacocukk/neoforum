@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct CustomNavigationLink {
     pub label: String,
     pub url: String,
@@ -123,6 +123,48 @@ impl CustomNavigationLink {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct SocialLinks {
+    pub website: String,
+    pub x: String,
+    pub youtube: String,
+    pub github: String,
+    pub discord: String,
+}
+
+impl SocialLinks {
+    pub fn validated_url(raw: &str) -> Option<String> {
+        let value = raw.trim();
+        if value.is_empty() {
+            return Some(String::new());
+        }
+        if value.len() > 500
+            || value
+                .chars()
+                .any(|character| character.is_control() || character.is_whitespace())
+        {
+            return None;
+        }
+
+        let parsed = reqwest::Url::parse(value).ok()?;
+        (matches!(parsed.scheme(), "http" | "https")
+            && parsed.host_str().is_some()
+            && parsed.username().is_empty()
+            && parsed.password().is_none())
+        .then(|| value.to_string())
+    }
+
+    pub fn validate(&self) -> Option<Self> {
+        Some(Self {
+            website: Self::validated_url(&self.website)?,
+            x: Self::validated_url(&self.x)?,
+            youtube: Self::validated_url(&self.youtube)?,
+            github: Self::validated_url(&self.github)?,
+            discord: Self::validated_url(&self.discord)?,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AuditLogEntry {
     pub id: i64,
@@ -167,6 +209,49 @@ pub struct ForumExtendedSettings {
     pub analytics_ga_id: String,
     pub navigation: FeedNavigationSettings,
     pub site_navigation: SiteNavigationSettings,
+    pub site_navigation_custom_links_configured: bool,
+    pub social_links: SocialLinks,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SocialLinks;
+
+    #[test]
+    fn validates_optional_social_links_as_http_or_https_urls() {
+        let links = SocialLinks {
+            website: " https://example.com/community ".into(),
+            x: "http://x.example/@forum".into(),
+            youtube: String::new(),
+            github: "https://github.com/example".into(),
+            discord: "https://discord.gg/example".into(),
+        }
+        .validate()
+        .expect("safe social links should validate");
+
+        assert_eq!(links.website, "https://example.com/community");
+        assert_eq!(links.x, "http://x.example/@forum");
+        assert!(links.youtube.is_empty());
+        assert_eq!(links.github, "https://github.com/example");
+    }
+
+    #[test]
+    fn rejects_unsafe_or_malformed_social_links() {
+        for value in [
+            "javascript:alert(1)",
+            "data:text/html,unsafe",
+            "ftp://example.com",
+            "//example.com/path",
+            "https://user:password@example.com",
+            "https://example.com/with space",
+            "https://",
+        ] {
+            assert!(
+                SocialLinks::validated_url(value).is_none(),
+                "unexpectedly accepted {value:?}"
+            );
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]

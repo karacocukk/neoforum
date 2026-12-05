@@ -342,6 +342,12 @@
   "aria_forum_navigation": "Forum bağlantıları",
   "mobile_forums_categories": "Forumlar ve kategoriler",
   "mobile_member_actions": "Üye işlemleri",
+  "drawer_social_website": "Web sitesi",
+  "drawer_social_links_label": "Sosyal bağlantılar",
+  "drawer_social_x": "X",
+  "drawer_social_youtube": "YouTube",
+  "drawer_social_github": "GitHub",
+  "drawer_social_discord": "Discord",
   "aria_page_jump": "Sayfada gezinme",
   "wide_layout_toggle": "Geniş görünümü aç veya kapat",
   "theme_toggle": "Açık veya koyu temaya geç",
@@ -721,5 +727,8 @@
   "admin_custom_link_remove": "Kaldır",
   "admin_custom_link_move_up": "Bağlantıyı yukarı taşı",
   "admin_custom_link_move_down": "Bağlantıyı aşağı taşı",
-  "admin_navigation_invalid": "Gezinme bağlantısı için etiket ve geçerli bir http://, https:// veya site içi adres girin."
+  "admin_navigation_invalid": "Gezinme bağlantısı için etiket ve geçerli bir http://, https:// veya site içi adres girin.",
+  "admin_social_links_title": "Mobil çekmece sosyal bağlantıları",
+  "admin_social_links_hint": "İsteğe bağlı http:// veya https:// adresleri girin. Alanı boş bırakırsanız simgesi mobil menüde gösterilmez.",
+  "admin_social_links_invalid": "Sosyal bağlantılar kimlik bilgisi içermeyen geçerli http:// veya https:// adresleri olmalıdır."
 }
