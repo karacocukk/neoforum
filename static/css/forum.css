@@ -3390,6 +3390,10 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     white-space: nowrap;
   }
 
+  .mobile-brand .masthead-wordmark-short {
+    display: none;
+  }
+
   .mobile-header-controls {
     display: flex;
     flex: 0 0 auto;
@@ -3946,8 +3950,12 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 }
 
 @media (max-width: 359px) {
-  .mobile-brand .masthead-wordmark {
+  .mobile-brand .masthead-wordmark-full {
     display: none;
+  }
+
+  .mobile-brand .masthead-wordmark-short {
+    display: inline;
   }
 
   .page-head {

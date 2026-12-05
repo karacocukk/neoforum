@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=35" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=36" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -42,7 +42,8 @@
         </button>
         <a href="{{ base_path }}/" class="mobile-brand" aria-label="{{ site_name }} Home">
           {% if logo_url != "" %}<img class="brand-logo" src="{{ logo_url }}" alt="{{ site_name }}" />{% else %}<img class="brand-logo" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" />{% endif %}
-          <span class="masthead-wordmark">{{ site_name }}</span>
+          <span class="masthead-wordmark masthead-wordmark-full">{{ site_name }}</span>
+          <span class="masthead-wordmark masthead-wordmark-short">Social</span>
         </a>
         <div class="mobile-header-controls">
           <button type="button" class="mobile-icon-btn" id="mobile-search-toggle" aria-controls="mobile-search-panel" aria-expanded="false" aria-label="{{ ui.search }}" title="{{ ui.search }}">
