@@ -340,6 +340,8 @@
   "aria_breadcrumb": "Breadcrumb",
   "aria_primary_navigation": "Primary navigation",
   "aria_forum_navigation": "Forum links",
+  "mobile_forums_categories": "Forums & categories",
+  "mobile_member_actions": "Member actions",
   "aria_page_jump": "Page jump",
   "wide_layout_toggle": "Toggle wide layout",
   "theme_toggle": "Switch light or dark mode",

@@ -233,10 +233,12 @@
         </div>
 
         <div class="thread-meta">
-          <a href="{{ base_path }}/u/{{ t.author_name }}" class="meta-author">{{ t.author_name }}</a>
-          <span class="meta-dot">&middot;</span>
-          <span>{{ t.created_ago }}</span>
-          <span class="meta-dot">&middot;</span>
+          <span class="thread-meta-primary-group">
+            <a href="{{ base_path }}/u/{{ t.author_name }}" class="meta-author">{{ t.author_name }}</a>
+            <span class="meta-dot">&middot;</span>
+            <span>{{ t.created_ago }}</span>
+          </span>
+          <span class="meta-dot meta-dot-category">&middot;</span>
           <a href="{{ t.category_href(base_path) }}" class="meta-cat">{{ t.category_name }}</a>
           {% if t.is_unread %}<button type="button" class="meta-pill-btn" hx-post="{{ base_path }}/threads/{{ t.id }}/read" onclick="markRowRead(this)">{{ ui.mark_read }}</button>{% endif %}
           {% if t.is_locked %}

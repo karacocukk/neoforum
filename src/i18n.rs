@@ -367,6 +367,8 @@ pub struct UiText {
     pub aria_breadcrumb: String,
     pub aria_primary_navigation: String,
     pub aria_forum_navigation: String,
+    pub mobile_forums_categories: String,
+    pub mobile_member_actions: String,
     pub aria_page_jump: String,
     pub wide_layout_toggle: String,
     pub theme_toggle: String,

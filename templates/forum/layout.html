@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=34" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=35" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -56,15 +56,12 @@
           <a href="{{ base_path }}/u/{{ account_name }}" class="mobile-icon-btn mobile-profile-link" aria-label="{{ account_name }}" title="{{ account_name }}">
             {% if account_avatar_url != "" %}<img class="account-avatar" src="{{ account_avatar_url }}" alt="" />{% else %}<span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>{% endif %}
           </a>
-          <a href="{{ base_path }}/notifications" class="mobile-icon-btn mobile-notifications-link" aria-label="{{ ui.notifications_title }}" title="{{ ui.notifications_title }}">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-            <span hx-get="{{ base_path }}/notifications/unread-count" hx-trigger="load, every 60s" hx-swap="outerHTML" aria-live="polite"></span>
-          </a>
           {% else %}
           <a href="{{ base_path }}/login" class="mobile-sign-in">{{ ui.sign_in }}</a>
           {% endif %}
         </div>
       </div>
+      <button type="button" class="mobile-menu-backdrop" id="mobile-menu-backdrop" aria-label="{{ ui.close }}" hidden></button>
       <div class="mobile-search-panel" id="mobile-search-panel" hidden>
         <div class="container">
           <div class="search-box">
@@ -76,17 +73,39 @@
       </div>
       <div class="mobile-menu-drawer" id="mobile-menu-drawer" hidden>
         <div class="container mobile-menu-drawer-inner">
-          <nav class="mobile-primary-nav" aria-label="{{ ui.aria_primary_navigation }}">
-            {% if ui.site_nav_show_home %}<a href="{{ base_path }}/" class="{% if ui.site_home_active %}is-active{% endif %}">{{ ui.nav_home }}</a>{% endif %}
-            {% for link in ui.site_custom_nav_links %}{% if link.new_tab %}<a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.label }}</a>{% else %}<a href="{{ link.url }}">{{ link.label }}</a>{% endif %}{% endfor %}
-            {% if ui.site_nav_show_top %}<a href="{{ base_path }}/popular" class="{% if active_tab == "popular" %}is-active{% endif %}">{{ ui.nav_popular }}</a>{% endif %}
-            {% if ui.site_nav_show_guides %}<a href="{{ base_path }}/guides" class="{% if active_tab == "guides" %}is-active{% endif %}">{{ ui.nav_guides }}</a>{% endif %}
-            {% if account_name == ui.sign_in %}<a href="{{ base_path }}/register">{{ ui.register }}</a>{% endif %}
-          </nav>
-          <nav class="mobile-category-nav" aria-label="{{ ui.aria_forum_navigation }}">
-            {% for link in ui.category_subnav_links %}<a href="{{ link.url }}" class="{% if ui.active_category_id == link.id %}is-active{% endif %}">{{ link.label }}</a>{% endfor %}
-            {% if account_name != ui.sign_in %}<form method="post" action="{{ base_path }}/forums/read"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit" class="mobile-mark-read">{{ ui.nav_mark_read }}</button></form>{% endif %}
-          </nav>
+          <section class="mobile-menu-section">
+            <h2 class="mobile-menu-section-label">{{ ui.aria_primary_navigation }}</h2>
+            <nav class="mobile-primary-nav" aria-label="{{ ui.aria_primary_navigation }}">
+              {% if ui.site_nav_show_home %}<a href="{{ base_path }}/" class="{% if ui.site_home_active %}is-active{% endif %}">{{ ui.nav_home }}</a>{% endif %}
+              {% for link in ui.site_custom_nav_links %}{% if link.new_tab %}<a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.label }}</a>{% else %}<a href="{{ link.url }}">{{ link.label }}</a>{% endif %}{% endfor %}
+              {% if ui.site_nav_show_top %}<a href="{{ base_path }}/popular" class="{% if active_tab == "popular" %}is-active{% endif %}">{{ ui.nav_popular }}</a>{% endif %}
+              {% if ui.site_nav_show_guides %}<a href="{{ base_path }}/guides" class="{% if active_tab == "guides" %}is-active{% endif %}">{{ ui.nav_guides }}</a>{% endif %}
+            </nav>
+          </section>
+          <section class="mobile-menu-section">
+            <h2 class="mobile-menu-section-label">{{ ui.mobile_forums_categories }}</h2>
+            <nav class="mobile-category-nav" aria-label="{{ ui.aria_forum_navigation }}">
+              {% for link in ui.category_subnav_links %}<a href="{{ link.url }}" class="{% if ui.active_category_id == link.id %}is-active{% endif %}">{{ link.label }}</a>{% endfor %}
+            </nav>
+          </section>
+          <section class="mobile-menu-section">
+            <h2 class="mobile-menu-section-label">{{ ui.mobile_member_actions }}</h2>
+            <div class="mobile-member-actions">
+              {% if account_name != ui.sign_in %}
+              <a href="{{ base_path }}/notifications" class="mobile-member-notifications" aria-label="{{ ui.notifications_title }}" title="{{ ui.notifications_title }}">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+                <span>{{ ui.notifications_title }}</span>
+                <span hx-get="{{ base_path }}/notifications/unread-count" hx-trigger="load, every 60s" hx-swap="outerHTML" aria-live="polite"></span>
+              </a>
+              <form method="post" action="{{ base_path }}/forums/read" class="mobile-mark-read-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <button type="submit" class="mobile-mark-read">{{ ui.nav_mark_read }}</button>
+              </form>
+              {% else %}
+              <a href="{{ base_path }}/register" class="mobile-register-link">{{ ui.register }}</a>
+              {% endif %}
+            </div>
+          </section>
         </div>
       </div>
     </div>
@@ -323,12 +342,15 @@
 
       var mobileMenuToggle = document.getElementById('mobile-menu-toggle');
       var mobileMenuDrawer = document.getElementById('mobile-menu-drawer');
+      var mobileMenuBackdrop = document.getElementById('mobile-menu-backdrop');
       var mobileSearchToggle = document.getElementById('mobile-search-toggle');
       var mobileSearchPanel = document.getElementById('mobile-search-panel');
       var closeMobilePanels = function () {
         if (mobileMenuDrawer && mobileMenuToggle) {
           mobileMenuDrawer.hidden = true;
           mobileMenuToggle.setAttribute('aria-expanded', 'false');
+          if (mobileMenuBackdrop) mobileMenuBackdrop.hidden = true;
+          document.body.classList.remove('mobile-menu-open');
         }
         if (mobileSearchPanel && mobileSearchToggle) {
           mobileSearchPanel.hidden = true;
@@ -341,6 +363,16 @@
           closeMobilePanels();
           mobileMenuDrawer.hidden = !opening;
           mobileMenuToggle.setAttribute('aria-expanded', String(opening));
+          if (opening) {
+            if (mobileMenuBackdrop) mobileMenuBackdrop.hidden = false;
+            document.body.classList.add('mobile-menu-open');
+          }
+        });
+      }
+      if (mobileMenuBackdrop) {
+        mobileMenuBackdrop.addEventListener('click', function () {
+          closeMobilePanels();
+          mobileMenuToggle?.focus();
         });
       }
       if (mobileSearchToggle && mobileSearchPanel) {
