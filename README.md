@@ -40,9 +40,12 @@ By default, NeoForum binds to `127.0.0.1:8080` and creates `neo_forum.db` in the
 | `NEOFORUM_BIND` | `127.0.0.1:8080` | Socket address to listen on (use `0.0.0.0:8080` in containers) |
 | `NEOFORUM_BASE_PATH` | *(unset)* | Optional URL subpath mount prefix (for example `/social` when hosted under `example.com/social`) |
 | `NEOFORUM_DB` | `neo_forum.db` | Path to the SQLite database file |
+| `NEOFORUM_UPLOADS_DIR` | Sibling `uploads/` directory beside `NEOFORUM_DB` | Optional persistent directory for logos, avatars, and post images |
 | `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` when serving over HTTPS to enable `Secure` cookies and HSTS |
 | `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limiting reads `X-Forwarded-For` / `X-Real-IP` |
 | `RUST_LOG` | `neo_forum=info` | Tracing log filter |
+
+Uploaded images keep their existing `/static/uploads/...` URLs. Existing files in the legacy `static/uploads/` directory are copied into the persistent uploads directory at startup when needed.
 
 ### CLI commands
 

@@ -67,6 +67,46 @@ pub fn adjust_link_rel_for_origin(html: &str, origin: &str) -> String {
     out
 }
 
+/// Adds the forum's mount prefix to root-relative image sources in rendered post HTML.
+/// This keeps manually entered `/static/...` images working when NeoForum is mounted below `/`.
+pub fn adjust_content_images_for_base_path(html: &str, base_path: &str) -> String {
+    if base_path.is_empty() {
+        return html.to_string();
+    }
+    let mut out = String::with_capacity(html.len() + 32);
+    let mut rest = html;
+    while let Some(start) = rest.find("<img ") {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let Some(end) = rest.find('>') else {
+            out.push_str(rest);
+            return out;
+        };
+        let mut tag = rest[..=end].to_string();
+        rest = &rest[end + 1..];
+        if let Some(src) = quoted_attribute(&tag, "src") {
+            if src.starts_with('/') && !src.starts_with("//") {
+                let already_prefixed = src == base_path
+                    || src.strip_prefix(base_path).is_some_and(|suffix| {
+                        suffix.starts_with('/')
+                            || suffix.starts_with('?')
+                            || suffix.starts_with('#')
+                    });
+                if !already_prefixed {
+                    let needle = format!("src=\"{src}\"");
+                    let replacement = format!("src=\"{base_path}{src}\"");
+                    if let Some(position) = tag.find(&needle) {
+                        tag.replace_range(position..position + needle.len(), &replacement);
+                    }
+                }
+            }
+        }
+        out.push_str(&tag);
+    }
+    out.push_str(rest);
+    out
+}
+
 fn split_origin(value: &str) -> Option<(&str, &str)> {
     let (scheme, rest) = value.trim().split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;

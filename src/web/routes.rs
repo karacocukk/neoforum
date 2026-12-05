@@ -11,7 +11,57 @@ use axum::{
     routing::{get, post},
     Router,
 };
+use std::path::Path;
 use tower_http::{compression::CompressionLayer, services::ServeDir};
+
+fn preserve_legacy_uploads(uploads_dir: &Path) {
+    let legacy_dir = Path::new("static/uploads");
+    if legacy_dir == uploads_dir || !legacy_dir.is_dir() {
+        return;
+    }
+    if let Err(err) = std::fs::create_dir_all(uploads_dir) {
+        tracing::warn!(?err, "could not create persistent uploads directory");
+        return;
+    }
+    let entries = match std::fs::read_dir(legacy_dir) {
+        Ok(entries) => entries,
+        Err(err) => {
+            tracing::warn!(?err, "could not read legacy uploads directory");
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let source = entry.path();
+        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let Some(name) = source.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let is_safe_filename = !name.starts_with('.')
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+        let is_image = matches!(
+            source.extension().and_then(|ext| ext.to_str()),
+            Some("png" | "jpg" | "webp")
+        );
+        if !is_safe_filename || !is_image {
+            continue;
+        }
+        let dest = uploads_dir.join(name);
+        if dest.exists() {
+            continue;
+        }
+        if let Err(err) = std::fs::copy(&source, dest) {
+            tracing::warn!(
+                ?err,
+                file = name,
+                "could not migrate a legacy uploaded image"
+            );
+        }
+    }
+}
 
 async fn healthz() -> &'static str {
     "ok"
@@ -236,12 +286,19 @@ fn admin_routes() -> Router<AppState> {
 }
 
 pub fn build_router(state: AppState) -> Router {
+    preserve_legacy_uploads(&state.uploads_dir);
+    let uploads_dir = state.uploads_dir.clone();
     let subroutes = |include_root: bool| {
         Router::new()
             .merge(forum_routes(include_root))
             .merge(account_routes())
             .merge(auth_routes())
             .merge(admin_routes())
+            .nest_service("/assets", ServeDir::new("static/assets"))
+            .nest_service(
+                "/static/uploads",
+                ServeDir::new(uploads_dir.clone()).fallback(ServeDir::new("static/uploads")),
+            )
             .nest_service("/static", ServeDir::new("static"))
     };
 

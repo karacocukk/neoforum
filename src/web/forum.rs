@@ -118,7 +118,16 @@ fn absolute_asset_url(public_base: &str, asset: &str, base_path: &str) -> String
         public_base.strip_suffix(base_path).unwrap_or(public_base)
     };
     if asset.starts_with('/') {
-        format!("{origin}{asset}")
+        let path = if !base_path.is_empty()
+            && asset != base_path
+            && !asset.strip_prefix(base_path).is_some_and(|rest| {
+                rest.starts_with('/') || rest.starts_with('?') || rest.starts_with('#')
+            }) {
+            format!("{base_path}{asset}")
+        } else {
+            asset.to_string()
+        };
+        format!("{origin}{path}")
     } else {
         format!("{}/{asset}", public_base.trim_end_matches('/'))
     }
@@ -1250,8 +1259,10 @@ pub(crate) async fn thread_page(
         post.is_bookmarked = bookmarked.contains(&post.id);
         post.is_reported = reported.contains(&post.id);
         post.can_edit = actor.can_edit_post(post.author_id, thread.is_locked);
-        post.body_html =
-            crate::markdown::adjust_link_rel_for_origin(&post.body_html, &public_origin);
+        post.body_html = crate::markdown::adjust_content_images_for_base_path(
+            &crate::markdown::adjust_link_rel_for_origin(&post.body_html, &public_origin),
+            &state.base_path,
+        );
     }
     let public_base = seo_public_base_url(&state, &headers);
     let canonical_url = format!("{}{}", public_base.trim_end_matches('/'), thread.url());

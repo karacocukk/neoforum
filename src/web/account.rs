@@ -66,7 +66,7 @@ pub(crate) async fn delete_account_action(
         .delete_user_account(ctx.user_id, &form.current_password)
     {
         Ok(crate::db::AccountDeletionResult::Deleted) => {
-            remove_uploaded_avatar(ctx.user_id);
+            remove_uploaded_avatar(&state.uploads_dir, ctx.user_id);
             clear_session_cookie(
                 Redirect::to(&state.url("/login")).into_response(),
                 &state.base_path,
@@ -344,7 +344,7 @@ pub(crate) async fn update_account_profile_action(
     }
     let clear_avatar = form.remove_avatar.as_deref() == Some("1");
     let uploaded_avatar = if clear_avatar {
-        remove_uploaded_avatar(ctx.user_id);
+        remove_uploaded_avatar(&state.uploads_dir, ctx.user_id);
         None
     } else if let Some(data_url) = form
         .avatar_upload_data
@@ -352,7 +352,7 @@ pub(crate) async fn update_account_profile_action(
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        match save_uploaded_avatar(ctx.user_id, data_url) {
+        match save_uploaded_avatar(&state.uploads_dir, ctx.user_id, data_url) {
             Ok(path) => Some(path),
             Err(_) => {
                 return Redirect::to(&state.url("/account?err=avatar_invalid")).into_response()

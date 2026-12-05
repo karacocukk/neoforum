@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 struct Config {
     bind_addr: String,
     db_path: String,
+    uploads_dir: Option<String>,
     base_path: String,
 }
 
@@ -21,9 +22,13 @@ impl Config {
             .ok()
             .map(|v| neo_forum::normalize_base_path(&v))
             .unwrap_or_default();
+        let uploads_dir = std::env::var("NEOFORUM_UPLOADS_DIR")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
         Self {
             bind_addr,
             db_path,
+            uploads_dir,
             base_path,
         }
     }
@@ -41,6 +46,7 @@ fn print_usage() {
          Environment variables:\n\
          \x20 NEOFORUM_BIND                  Bind address (default: 127.0.0.1:8080)\n\
          \x20 NEOFORUM_DB                    SQLite database path (default: neo_forum.db)\n\
+         \x20 NEOFORUM_UPLOADS_DIR           Optional persistent image directory (default: beside database)\n\
          \x20 NEOFORUM_BASE_PATH             Optional subfolder mount path (e.g. /social)\n\
          \x20 NEOFORUM_COOKIE_SECURE=1       Enable Secure cookies and HSTS behind HTTPS\n\
          \x20 NEOFORUM_TRUST_PROXY=1         Trust X-Forwarded-For / X-Real-IP behind a reverse proxy"
@@ -132,8 +138,11 @@ async fn main() {
         .init();
 
     let db = Db::open(&config.db_path).expect("Failed to initialize SQLite database");
-    let state = AppState::with_config(db, config.db_path.clone(), config.bind_addr.clone())
-        .with_base_path(&config.base_path);
+    let mut state = AppState::with_config(db, config.db_path.clone(), config.bind_addr.clone());
+    if let Some(uploads_dir) = config.uploads_dir {
+        state = state.with_uploads_dir(uploads_dir);
+    }
+    let state = state.with_base_path(&config.base_path);
     let app = build_router(state);
 
     let listener = tokio::net::TcpListener::bind(&config.bind_addr)

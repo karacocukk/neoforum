@@ -14,6 +14,7 @@ use axum::{
     middleware::Next,
     response::{Html, IntoResponse, Redirect, Response},
 };
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const SESSION_COOKIE: &str = "neoforum_session";
@@ -23,6 +24,7 @@ pub struct AppState {
     pub(crate) db: Db,
     pub(crate) rate_limiter: RateLimiter,
     pub(crate) db_path: String,
+    pub(crate) uploads_dir: PathBuf,
     pub(crate) bind_addr: String,
     pub(crate) base_path: String,
 }
@@ -33,13 +35,20 @@ impl AppState {
     }
 
     pub fn with_config(db: Db, db_path: String, bind_addr: String) -> Self {
+        let uploads_dir = default_uploads_dir(&db_path);
         Self {
             db,
             rate_limiter: RateLimiter::new(),
             db_path,
+            uploads_dir,
             bind_addr,
             base_path: String::new(),
         }
+    }
+
+    pub fn with_uploads_dir(mut self, uploads_dir: impl Into<PathBuf>) -> Self {
+        self.uploads_dir = uploads_dir.into();
+        self
     }
 
     pub fn with_base_path(mut self, base_path: &str) -> Self {
@@ -58,6 +67,17 @@ impl AppState {
             &self.base_path
         }
     }
+}
+
+fn default_uploads_dir(db_path: &str) -> PathBuf {
+    if db_path == ":memory:" {
+        return PathBuf::from("static/uploads");
+    }
+    let parent = Path::new(db_path)
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    parent.join("uploads")
 }
 
 pub(crate) struct SessionView {

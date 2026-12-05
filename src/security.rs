@@ -301,7 +301,11 @@ pub fn detect_safe_image_ext(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn save_uploaded_image(data_url: &str, stem: &str) -> Result<String, &'static str> {
+fn save_uploaded_image(
+    uploads_dir: &std::path::Path,
+    data_url: &str,
+    stem: &str,
+) -> Result<String, &'static str> {
     let trimmed = data_url.trim();
     let (prefix, b64) = trimmed
         .split_once(";base64,")
@@ -314,32 +318,45 @@ fn save_uploaded_image(data_url: &str, stem: &str) -> Result<String, &'static st
     }
     let bytes = decode_base64_standard(b64)?;
     let ext = detect_safe_image_ext(&bytes).ok_or("invalid image signature")?;
-    let dir = std::path::Path::new("static/uploads");
-    std::fs::create_dir_all(dir).map_err(|_| "failed to create uploads directory")?;
+    std::fs::create_dir_all(uploads_dir).map_err(|_| "failed to create uploads directory")?;
     let filename = format!("{stem}.{ext}");
-    let dest = dir.join(&filename);
-    std::fs::write(&dest, &bytes).map_err(|_| "failed to write uploaded image")?;
-    let ts = chrono::Utc::now().timestamp();
+    let dest = uploads_dir.join(&filename);
+    let temporary = uploads_dir.join(format!(".{filename}.{}.tmp", generate_token()));
+    std::fs::write(&temporary, &bytes).map_err(|_| "failed to write uploaded image")?;
+    if std::fs::rename(&temporary, &dest).is_err() {
+        let _ = std::fs::remove_file(temporary);
+        return Err("failed to finalize uploaded image");
+    }
+    let ts = chrono::Utc::now().timestamp_micros();
     Ok(format!("/static/uploads/{filename}?v={ts}"))
 }
 
-pub fn save_uploaded_logo(data_url: &str) -> Result<String, &'static str> {
-    save_uploaded_image(data_url, "forum-logo")
+pub fn save_uploaded_logo(
+    uploads_dir: &std::path::Path,
+    data_url: &str,
+) -> Result<String, &'static str> {
+    save_uploaded_image(uploads_dir, data_url, "forum-logo")
 }
 
-pub fn save_uploaded_avatar(user_id: i64, data_url: &str) -> Result<String, &'static str> {
-    save_uploaded_image(data_url, &format!("avatar-{user_id}"))
+pub fn save_uploaded_avatar(
+    uploads_dir: &std::path::Path,
+    user_id: i64,
+    data_url: &str,
+) -> Result<String, &'static str> {
+    save_uploaded_image(uploads_dir, data_url, &format!("avatar-{user_id}"))
 }
 
-pub fn save_post_attachment(data_url: &str) -> Result<String, &'static str> {
+pub fn save_post_attachment(
+    uploads_dir: &std::path::Path,
+    data_url: &str,
+) -> Result<String, &'static str> {
     let stem = format!("attachment-{}", crate::security::generate_token());
-    save_uploaded_image(data_url, &stem)
+    save_uploaded_image(uploads_dir, data_url, &stem)
 }
 
-pub fn remove_uploaded_avatar(user_id: i64) {
-    let dir = std::path::Path::new("static/uploads");
+pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
     for ext in ["png", "jpg", "webp"] {
-        let _ = std::fs::remove_file(dir.join(format!("avatar-{user_id}.{ext}")));
+        let _ = std::fs::remove_file(uploads_dir.join(format!("avatar-{user_id}.{ext}")));
     }
 }
 

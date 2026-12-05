@@ -90,7 +90,7 @@ pub(crate) async fn install_action(
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let resolved_logo = if let Some(data_url) = uploaded_logo {
-        match save_uploaded_logo(data_url) {
+        match save_uploaded_logo(&state.uploads_dir, data_url) {
             Ok(path) => path,
             Err(_) => {
                 return (StatusCode::BAD_REQUEST, install_ui.logo_upload_too_large).into_response();

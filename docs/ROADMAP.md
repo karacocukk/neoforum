@@ -112,7 +112,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Linux service/deployment guide, reverse proxy guide, logging, and health check (`docs/DEPLOYMENT.md`, `/healthz`).
 - [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
 - [x] Upgrade and rollback guidance; `restore` creates an automatic pre-restore backup (`docs/DEPLOYMENT.md`).
-- [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`); uploaded file backup remains once uploads are added.
+- [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`); uploaded images now persist beside the database, while coordinated image backup and restore remains pending.
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
 

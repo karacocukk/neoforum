@@ -8,13 +8,14 @@ NeoForum compiles into a single Rust binary backed by SQLite in WAL mode. It is 
 | --- | --- | --- |
 | `NEOFORUM_BIND` | `127.0.0.1:8080` | Socket address to listen on (`0.0.0.0:8080` inside containers) |
 | `NEOFORUM_DB` | `neo_forum.db` | SQLite database file path |
+| `NEOFORUM_UPLOADS_DIR` | Sibling `uploads/` directory beside `NEOFORUM_DB` | Optional persistent directory for logos, avatars, and post images |
 | `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` behind HTTPS to enable `Secure` session/CSRF cookies and HSTS |
 | `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limits read `X-Forwarded-For` / `X-Real-IP` |
 | `RUST_LOG` | `neo_forum=info` | Structured tracing log filter |
 
 ## 2. Linux `systemd` Service
 
-Build a release binary (`cargo build --release`) and place `target/release/neo_forum` plus the `static/` directory in `/opt/neoforum`, with persistent data under `/var/lib/neoforum`:
+Build a release binary (`cargo build --release`) and place `target/release/neo_forum` plus the `static/` directory in `/opt/neoforum`, with persistent data under `/var/lib/neoforum`. By default, uploads are stored in `/var/lib/neoforum/uploads` beside the database, so the existing `ReadWritePaths=/var/lib/neoforum` permission covers image uploads:
 
 ```ini
 [Unit]
@@ -131,14 +132,14 @@ sudo systemctl start neoforum
 
 Notes on `backup` and `restore`:
 
-- `backup` uses SQLite's `VACUUM INTO` into a temporary file, runs `PRAGMA integrity_check` on the snapshot, and atomically renames it into place. It is safe to run while the forum is live.
+- `backup` uses SQLite's `VACUUM INTO` into a temporary file, runs `PRAGMA integrity_check` on the snapshot, and atomically renames it into place. It is safe to run while the forum is live. It does not include uploaded images; back up the configured uploads directory alongside the database.
 - `restore` verifies the backup file first, saves an automatic `.pre-restore-<timestamp>.bak` rollback copy of the current database, cleans stale `-wal` / `-shm` sidecar files, copies the backup into place, and verifies integrity again.
 
 ## 6. Upgrade and Rollback Procedure
 
 1. Take a verified backup before upgrading: `neo_forum backup /var/backups/pre-upgrade.db`.
 2. Stop the running service (`sudo systemctl stop neoforum`).
-3. Replace the `neo_forum` binary and `static/` directory with the new release.
+3. Replace the `neo_forum` binary and `static/` directory with the new release. Keep the database and uploads directory together (or back both up); database backups do not include uploaded image files.
 4. Start the service (`sudo systemctl start neoforum`) and verify `neo_forum doctor` plus `GET /healthz`.
 5. To roll back, stop the service, restore the previous binary, run `neo_forum restore /var/backups/pre-upgrade.db`, and start the service.
 

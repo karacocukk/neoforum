@@ -275,9 +275,12 @@ pub(crate) async fn add_reply_htmx(
     match state.db.add_reply(thread_id, user_id, body) {
         Ok(mut post) => {
             let _ = state.db.delete_reply_draft(user_id, thread_id);
-            post.body_html = crate::markdown::adjust_link_rel_for_origin(
-                &post.body_html,
-                &crate::web::forum::seo_public_origin_url(&state, &headers),
+            post.body_html = crate::markdown::adjust_content_images_for_base_path(
+                &crate::markdown::adjust_link_rel_for_origin(
+                    &post.body_html,
+                    &crate::web::forum::seo_public_origin_url(&state, &headers),
+                ),
+                &state.base_path,
             );
             render_html(PostPartial {
                 ui: ui_text(&state),
@@ -478,7 +481,7 @@ pub(crate) async fn upload_attachment(
     if form.data_url.len() > 5 * 1024 * 1024 {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    match crate::security::save_post_attachment(&form.data_url) {
+    match crate::security::save_post_attachment(&state.uploads_dir, &form.data_url) {
         Ok(url) => axum::Json(serde_json::json!({"url":state.url(&url),"user_id":ctx.user_id}))
             .into_response(),
         Err(_) => (StatusCode::BAD_REQUEST, "Unsupported or invalid image").into_response(),
