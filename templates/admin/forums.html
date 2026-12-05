@@ -17,6 +17,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="display_in_list_present" value="1" />
       <input type="hidden" name="allow_posting_present" value="1" />
+      <input type="hidden" name="subnav_enabled_present" value="1" />
 
       <div class="adm-field adm-field-full">
         <label for="node-type-select">{{ ui.admin_node_type_label }}</label>
@@ -80,6 +81,18 @@
       <div class="adm-field adm-field-full">
         <label for="category-description">{{ ui.description }} <span class="field-optional">{{ ui.optional }}</span></label>
         <input id="category-description" name="description" maxlength="300" placeholder="{{ ui.admin_category_desc_placeholder }}" />
+      </div>
+
+      <div class="adm-field" data-node-only="forum,category" hidden>
+        <label class="adm-checkbox"><input type="checkbox" name="subnav_enabled" value="1" /> <span>{{ ui.admin_subnav_show }}</span></label>
+      </div>
+      <div class="adm-field" data-node-only="forum,category" hidden>
+        <label for="node-subnav-label">{{ ui.admin_subnav_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="node-subnav-label" name="subnav_label" maxlength="32" placeholder="{{ ui.admin_subnav_label_hint }}" />
+      </div>
+      <div class="adm-field" data-node-only="forum,category" hidden>
+        <label for="node-subnav-order">{{ ui.admin_subnav_order }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="node-subnav-order" name="subnav_order" type="number" min="0" max="99999" />
       </div>
 
       <div class="adm-field adm-field-full">
@@ -211,6 +224,7 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="display_in_list_present" value="1" />
             <input type="hidden" name="allow_posting_present" value="1" />
+            <input type="hidden" name="subnav_enabled_present" value="1" />
 
             <div class="adm-field">
               <label for="edit-type-{{ category.id }}">{{ ui.admin_node_type_label }}</label>
@@ -256,6 +270,18 @@
             <div class="adm-field adm-field-full">
               <label for="edit-desc-{{ category.id }}">{{ ui.description }}</label>
               <input id="edit-desc-{{ category.id }}" name="description" value="{{ category.description }}" maxlength="300" />
+            </div>
+
+            <div class="adm-field" data-node-only="forum,category" {% if category.is_link() %}hidden{% endif %}>
+              <label class="adm-checkbox"><input type="checkbox" name="subnav_enabled" value="1" {% if category.subnav_enabled %}checked{% endif %} /> <span>{{ ui.admin_subnav_show }}</span></label>
+            </div>
+            <div class="adm-field" data-node-only="forum,category" {% if category.is_link() %}hidden{% endif %}>
+              <label for="edit-subnav-label-{{ category.id }}">{{ ui.admin_subnav_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+              <input id="edit-subnav-label-{{ category.id }}" name="subnav_label" value="{{ category.subnav_label }}" maxlength="32" placeholder="{{ ui.admin_subnav_label_hint }}" />
+            </div>
+            <div class="adm-field" data-node-only="forum,category" {% if category.is_link() %}hidden{% endif %}>
+              <label for="edit-subnav-order-{{ category.id }}">{{ ui.admin_subnav_order }} <span class="field-optional">{{ ui.optional }}</span></label>
+              <input id="edit-subnav-order-{{ category.id }}" name="subnav_order" type="number" min="0" max="99999" value="{{ category.subnav_order }}" />
             </div>
 
             <div class="adm-field adm-field-full">

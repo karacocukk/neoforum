@@ -1,4 +1,4 @@
-use crate::models::CustomNavigationLink;
+use crate::models::{CustomNavigationLink, SubnavShortcut};
 use chrono::{DateTime, Datelike, Utc};
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -58,6 +58,20 @@ pub struct UiText {
     pub nav_force_forums: bool,
     #[serde(skip)]
     pub custom_nav_links: Vec<CustomNavigationLink>,
+    #[serde(skip)]
+    pub site_nav_show_home: bool,
+    #[serde(skip)]
+    pub site_nav_show_top: bool,
+    #[serde(skip)]
+    pub site_nav_show_guides: bool,
+    #[serde(skip)]
+    pub site_custom_nav_links: Vec<CustomNavigationLink>,
+    #[serde(skip)]
+    pub site_home_active: bool,
+    #[serde(skip)]
+    pub active_category_id: i64,
+    #[serde(skip)]
+    pub category_subnav_links: Vec<SubnavShortcut>,
     pub hide_post: String,
     pub restore_post: String,
     pub post_hidden: String,
@@ -416,6 +430,9 @@ pub struct UiText {
     pub admin_homepage_title_preview: String,
     pub admin_navigation_title: String,
     pub admin_navigation_hint: String,
+    pub admin_feed_navigation_title: String,
+    pub admin_feed_navigation_hint: String,
+    pub admin_site_navigation_home: String,
     pub admin_navigation_trending: String,
     pub admin_navigation_forums: String,
     pub admin_navigation_latest: String,
@@ -432,6 +449,10 @@ pub struct UiText {
     pub admin_custom_link_move_up: String,
     pub admin_custom_link_move_down: String,
     pub admin_navigation_invalid: String,
+    pub admin_subnav_show: String,
+    pub admin_subnav_label: String,
+    pub admin_subnav_label_hint: String,
+    pub admin_subnav_order: String,
     pub admin_policies_title: String,
     pub admin_policies_hint: String,
     pub admin_registration_label: String,

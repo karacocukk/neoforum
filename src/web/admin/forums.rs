@@ -119,6 +119,14 @@ pub(crate) async fn admin_create_category(
         }
     };
     let reply_access = normalize_write_access(form.reply_access.as_deref().unwrap_or("members"));
+    let subnav_label = form.subnav_label.as_deref().unwrap_or("").trim();
+    if subnav_label.chars().count() > 32 || subnav_label.chars().any(char::is_control) {
+        return (
+            StatusCode::BAD_REQUEST,
+            ui_text(&state).error_category_invalid,
+        )
+            .into_response();
+    }
     let input = NodeInput {
         node_type,
         parent_id: parse_optional_id(form.parent_id.as_deref()),
@@ -136,6 +144,18 @@ pub(crate) async fn admin_create_category(
         post_access,
         reply_access,
         link_url,
+        subnav_enabled: parse_checkbox(
+            form.subnav_enabled.as_deref(),
+            form.subnav_enabled_present.as_deref(),
+            false,
+        ),
+        subnav_label,
+        subnav_order: form
+            .subnav_order
+            .as_deref()
+            .and_then(|value| value.trim().parse::<i64>().ok())
+            .unwrap_or_else(|| sort_order.unwrap_or(0))
+            .clamp(0, 99999),
     };
     match state.db.create_node(ctx.user_id, &input) {
         Ok(_) => Redirect::to(&state.url("/admin/forums?notice=category_created")).into_response(),
@@ -211,6 +231,10 @@ pub(crate) async fn admin_update_category(
         }
     };
     let reply_access = normalize_write_access(form.reply_access.as_deref().unwrap_or("members"));
+    let subnav_label = form.subnav_label.as_deref().unwrap_or("").trim();
+    if subnav_label.chars().count() > 32 || subnav_label.chars().any(char::is_control) {
+        return Redirect::to(&state.url("/admin/forums?err=category_invalid")).into_response();
+    }
     let input = NodeInput {
         node_type,
         parent_id: parse_optional_id(form.parent_id.as_deref()),
@@ -228,6 +252,18 @@ pub(crate) async fn admin_update_category(
         post_access,
         reply_access,
         link_url,
+        subnav_enabled: parse_checkbox(
+            form.subnav_enabled.as_deref(),
+            form.subnav_enabled_present.as_deref(),
+            false,
+        ),
+        subnav_label,
+        subnav_order: form
+            .subnav_order
+            .as_deref()
+            .and_then(|value| value.trim().parse::<i64>().ok())
+            .unwrap_or_else(|| sort_order.unwrap_or(0))
+            .clamp(0, 99999),
     };
     match state.db.update_node(ctx.user_id, category_id, &input) {
         Ok(Ok(_)) => {

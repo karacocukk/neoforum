@@ -88,8 +88,8 @@ impl Db {
             ""
         };
         conn.execute(
-            "INSERT INTO categories (name, slug, description, icon, accent_color, sort_order, parent_id, node_type, display_in_list, allow_posting, view_access, post_access, reply_access, link_url)
-             VALUES (?1, ?2, ?3, ?4, '#5273a3', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            "INSERT INTO categories (name, slug, description, icon, accent_color, sort_order, parent_id, node_type, display_in_list, allow_posting, view_access, post_access, reply_access, link_url, subnav_enabled, subnav_label, subnav_order)
+             VALUES (?1, ?2, ?3, ?4, '#5273a3', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 input.name.trim(),
                 slug,
@@ -103,7 +103,10 @@ impl Db {
                 view_access,
                 post_access,
                 reply_access,
-                link_url
+                link_url,
+                if node_type != "link" && input.subnav_enabled { 1 } else { 0 },
+                if node_type != "link" { input.subnav_label.trim() } else { "" },
+                input.subnav_order.max(0)
             ],
         )?;
         let id = conn.last_insert_rowid();
@@ -197,8 +200,9 @@ impl Db {
             "UPDATE categories
              SET name = ?1, slug = ?2, description = ?3, icon = ?4, sort_order = ?5,
                  parent_id = ?6, node_type = ?7, display_in_list = ?8, allow_posting = ?9,
-                 view_access = ?10, post_access = ?11, reply_access = ?12, link_url = ?13
-             WHERE id = ?14",
+                 view_access = ?10, post_access = ?11, reply_access = ?12, link_url = ?13,
+                 subnav_enabled = ?14, subnav_label = ?15, subnav_order = ?16
+             WHERE id = ?17",
             params![
                 input.name.trim(),
                 slug,
@@ -213,6 +217,17 @@ impl Db {
                 post_access,
                 reply_access,
                 link_url,
+                if node_type != "link" && input.subnav_enabled {
+                    1
+                } else {
+                    0
+                },
+                if node_type != "link" {
+                    input.subnav_label.trim()
+                } else {
+                    ""
+                },
+                input.subnav_order.max(0),
                 category_id
             ],
         )?;
@@ -367,7 +382,8 @@ impl Db {
                 (SELECT t.title FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_title,
                 (SELECT t.slug || '.' || t.id FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_slug,
                 (SELECT t.last_post_at FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_at,
-                (SELECT u.username FROM threads t JOIN users u ON u.id = t.last_poster_id WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_user
+                (SELECT u.username FROM threads t JOIN users u ON u.id = t.last_poster_id WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_user,
+                COALESCE(c.subnav_enabled, 0), COALESCE(c.subnav_label, ''), COALESCE(c.subnav_order, 0)
             FROM categories c
             ORDER BY c.sort_order ASC, c.id ASC
             ",
@@ -393,6 +409,9 @@ impl Db {
                     post_access: row.get(12)?,
                     reply_access: row.get(13)?,
                     link_url: row.get(14)?,
+                    subnav_enabled: row.get::<_, i64>(21)? != 0,
+                    subnav_label: row.get(22)?,
+                    subnav_order: row.get(23)?,
                     depth: 0,
                     subforums: Vec::new(),
                     thread_count: row.get(15)?,

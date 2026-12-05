@@ -375,6 +375,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (12, "deduplicated_thread_views"),
         (13, "homepage_content_and_title_settings"),
         (14, "collapse_duplicate_reply_quote_notifications"),
+        (15, "category_subnav_shortcuts"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -396,6 +397,59 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                    )",
                 [],
             )?;
+        }
+        if version == 15 && !already_applied {
+            let _ = conn.execute(
+                "ALTER TABLE categories ADD COLUMN subnav_enabled INTEGER NOT NULL DEFAULT 0",
+                [],
+            );
+            let _ = conn.execute(
+                "ALTER TABLE categories ADD COLUMN subnav_label TEXT NOT NULL DEFAULT ''",
+                [],
+            );
+            let _ = conn.execute(
+                "ALTER TABLE categories ADD COLUMN subnav_order INTEGER NOT NULL DEFAULT 0",
+                [],
+            );
+            for (slug, name, label, order) in [
+                (
+                    "macos-tips-updates-troubleshooting",
+                    "macOS Tips, Updates & Troubleshooting",
+                    "macOS",
+                    10,
+                ),
+                (
+                    "window-managers-mac-apps",
+                    "Window Managers & Mac Apps",
+                    "Mac Apps",
+                    20,
+                ),
+                (
+                    "macbook-pro-air-neo",
+                    "MacBook Pro, Air & Neo",
+                    "MacBooks",
+                    30,
+                ),
+                (
+                    "apple-silicon-benchmarks-rumors",
+                    "Apple Silicon Benchmarks & Rumors",
+                    "Apple Silicon",
+                    40,
+                ),
+                (
+                    "iphone-ios-apple-intelligence",
+                    "iPhone, iOS & Apple Intelligence",
+                    "iPhone & AI",
+                    50,
+                ),
+            ] {
+                conn.execute(
+                    "UPDATE categories
+                     SET subnav_enabled = 1, subnav_label = ?1, subnav_order = ?2
+                     WHERE node_type = 'forum' AND (slug = ?3 OR name = ?4)",
+                    params![label, order, slug, name],
+                )?;
+            }
         }
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",

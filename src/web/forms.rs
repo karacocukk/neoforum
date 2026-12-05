@@ -185,6 +185,12 @@ pub(crate) struct AdminSettingsForm {
     pub(crate) nav_show_top_present: Option<String>,
     pub(crate) nav_show_guides: Option<String>,
     pub(crate) nav_show_guides_present: Option<String>,
+    pub(crate) site_nav_show_home: Option<String>,
+    pub(crate) site_nav_show_home_present: Option<String>,
+    pub(crate) site_nav_show_top: Option<String>,
+    pub(crate) site_nav_show_top_present: Option<String>,
+    pub(crate) site_nav_show_guides: Option<String>,
+    pub(crate) site_nav_show_guides_present: Option<String>,
     pub(crate) custom_nav_links_present: Option<String>,
     pub(crate) custom_nav_label_0: Option<String>,
     pub(crate) custom_nav_url_0: Option<String>,
@@ -220,6 +226,10 @@ pub(crate) struct NewCategoryForm {
     pub(crate) post_access: Option<String>,
     pub(crate) reply_access: Option<String>,
     pub(crate) link_url: Option<String>,
+    pub(crate) subnav_enabled: Option<String>,
+    pub(crate) subnav_enabled_present: Option<String>,
+    pub(crate) subnav_label: Option<String>,
+    pub(crate) subnav_order: Option<String>,
     pub(crate) csrf_token: String,
 }
 
@@ -239,6 +249,10 @@ pub(crate) struct EditCategoryForm {
     pub(crate) post_access: Option<String>,
     pub(crate) reply_access: Option<String>,
     pub(crate) link_url: Option<String>,
+    pub(crate) subnav_enabled: Option<String>,
+    pub(crate) subnav_enabled_present: Option<String>,
+    pub(crate) subnav_label: Option<String>,
+    pub(crate) subnav_order: Option<String>,
     pub(crate) csrf_token: String,
 }
 

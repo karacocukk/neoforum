@@ -330,6 +330,7 @@ async fn index_trending_with_title(
     let page_title = chrome.ui.latest_page_title.clone();
     let is_homepage = title_override.is_some();
     chrome.ui.nav_force_trending = is_homepage;
+    chrome.ui.site_home_active = is_homepage;
     let document_title =
         title_override.unwrap_or_else(|| compose_document_title(&page_title, &chrome.site_name));
     let page_subtitle = chrome.ui.latest_page_subtitle.clone();
@@ -777,6 +778,7 @@ async fn forum_list_page_with_title(
     let stats = default_stats(&state.db);
     let is_homepage = !title_override.is_empty();
     chrome.ui.nav_force_forums = is_homepage;
+    chrome.ui.site_home_active = is_homepage;
     let document_title = if title_override.is_empty() {
         compose_document_title(&chrome.ui.nav_forum_list, &chrome.site_name)
     } else {
@@ -924,7 +926,7 @@ pub(crate) async fn category_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
-    let chrome = load_page_chrome(&state, &headers);
+    let mut chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
     let cat_id = parse_dot_id(&slug_id);
     let cat_res = if cat_id > 0 {
@@ -950,6 +952,7 @@ pub(crate) async fn category_page(
     if cat.is_link() && !cat.link_url.is_empty() {
         return Redirect::temporary(&state.url(&cat.link_url)).into_response();
     }
+    chrome.ui.active_category_id = cat.id;
     let expected_segment = format!("{}.{}", cat.slug, cat.id);
     if slug_id != expected_segment {
         return Redirect::permanent(&state.url(&cat.url())).into_response();
@@ -1098,7 +1101,7 @@ pub(crate) async fn thread_page(
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
-    let chrome = load_page_chrome(&state, &headers);
+    let mut chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
     let thread_id = parse_dot_id(&slug_id);
     let (can_view, can_reply) = match state.db.can_reply_in_thread_for(thread_id, actor) {
@@ -1156,6 +1159,7 @@ pub(crate) async fn thread_page(
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
+    chrome.ui.active_category_id = thread.category_id;
     let opening_post = all_posts
         .iter()
         .find(|post| post.is_first_post && !post.is_hidden);

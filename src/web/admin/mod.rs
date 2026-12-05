@@ -247,7 +247,7 @@ pub(crate) async fn admin_settings_page(
     };
     let ui = ui_text(&state);
     let settings = state.db.forum_extended_settings();
-    let mut custom_nav_slots = settings.navigation.custom_links.clone();
+    let mut custom_nav_slots = settings.site_navigation.custom_links.clone();
     custom_nav_slots.resize_with(5, Default::default);
     let open_reports_count = state
         .db
@@ -520,6 +520,22 @@ pub(crate) async fn admin_settings_action(
         form.nav_show_guides_present.as_deref(),
         navigation.guides,
     );
+    let mut site_navigation = existing.site_navigation.clone();
+    site_navigation.home = parse_checkbox(
+        form.site_nav_show_home.as_deref(),
+        form.site_nav_show_home_present.as_deref(),
+        site_navigation.home,
+    );
+    site_navigation.top = parse_checkbox(
+        form.site_nav_show_top.as_deref(),
+        form.site_nav_show_top_present.as_deref(),
+        site_navigation.top,
+    );
+    site_navigation.guides = parse_checkbox(
+        form.site_nav_show_guides.as_deref(),
+        form.site_nav_show_guides_present.as_deref(),
+        site_navigation.guides,
+    );
     if form.custom_nav_links_present.is_some() {
         let submitted_links = [
             (
@@ -563,7 +579,7 @@ pub(crate) async fn admin_settings_action(
             };
             custom_links.push(link);
         }
-        navigation.custom_links = custom_links;
+        site_navigation.custom_links = custom_links;
     }
 
     let updated = ForumExtendedSettings {
@@ -579,6 +595,7 @@ pub(crate) async fn admin_settings_action(
         new_account_cooldown_mins,
         analytics_ga_id,
         navigation,
+        site_navigation,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
         Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),

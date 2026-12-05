@@ -1,7 +1,7 @@
 use crate::{
     db::Db,
     i18n::UiText,
-    models::ForumStats,
+    models::{ForumStats, SubnavShortcut},
     normalize_base_path,
     permissions::Actor,
     prefix_url,
@@ -133,14 +133,19 @@ pub(crate) fn set_session_email_verification_banner(
 
 pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChrome {
     let mut ui = ui_text(state);
-    let navigation = state.db.forum_extended_settings().navigation;
+    let settings = state.db.forum_extended_settings();
+    let navigation = settings.navigation;
     ui.nav_show_trending = navigation.trending;
     ui.nav_show_forums = navigation.forums;
     ui.nav_show_latest = navigation.latest;
     ui.nav_show_unanswered = navigation.unanswered;
     ui.nav_show_top = navigation.top;
     ui.nav_show_guides = navigation.guides;
-    ui.custom_nav_links = navigation
+    let site_navigation = settings.site_navigation;
+    ui.site_nav_show_home = site_navigation.home;
+    ui.site_nav_show_top = site_navigation.top;
+    ui.site_nav_show_guides = site_navigation.guides;
+    ui.site_custom_nav_links = site_navigation
         .custom_links
         .into_iter()
         .map(|mut link| {
@@ -189,6 +194,36 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
         session.is_admin,
         session.is_moderator,
     );
+    let mut subnav_categories: Vec<_> = state
+        .db
+        .list_categories_for(session.actor())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|category| category.subnav_enabled && category.node_type != "link")
+        .collect();
+    subnav_categories.sort_by_key(|category| {
+        if category.subnav_order > 0 {
+            category.subnav_order
+        } else {
+            category.sort_order
+        }
+    });
+    ui.category_subnav_links = subnav_categories
+        .into_iter()
+        .map(|category| {
+            let url = state.url(&category.url());
+            let label = if category.subnav_label.trim().is_empty() {
+                category.name
+            } else {
+                category.subnav_label
+            };
+            SubnavShortcut {
+                id: category.id,
+                label,
+                url,
+            }
+        })
+        .collect();
     PageChrome {
         ui,
         base_path: state.base_path.clone(),

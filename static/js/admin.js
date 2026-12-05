@@ -44,7 +44,7 @@
 
     form.querySelectorAll('[data-node-only]').forEach(function (el) {
       var target = el.getAttribute('data-node-only');
-      el.hidden = target !== activeType;
+      el.hidden = !target.split(',').includes(activeType);
     });
   }
 

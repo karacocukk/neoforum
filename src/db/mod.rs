@@ -14,8 +14,8 @@ use rusqlite::{params, Connection, Result};
 use std::sync::{Arc, Mutex};
 
 use crate::models::{
-    CustomNavigationLink, ForumExtendedSettings, PrimaryNavigationSettings, ProfilePostSummary,
-    ThreadSummary, UserProfile,
+    CustomNavigationLink, FeedNavigationSettings, ForumExtendedSettings, PrimaryNavigationSettings,
+    ProfilePostSummary, SiteNavigationSettings, ThreadSummary, UserProfile,
 };
 use crate::permissions::Actor;
 
@@ -46,6 +46,9 @@ pub struct NodeInput<'a> {
     pub post_access: &'a str,
     pub reply_access: &'a str,
     pub link_url: &'a str,
+    pub subnav_enabled: bool,
+    pub subnav_label: &'a str,
+    pub subnav_order: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -252,10 +255,27 @@ impl Db {
             .clamp(0, 1440);
         let analytics_ga_id =
             crate::security::normalize_ga_measurement_id(&get_str("analytics_ga_id", ""));
-        let mut navigation =
+        let legacy_navigation =
             serde_json::from_str::<PrimaryNavigationSettings>(&get_str("primary_navigation", ""))
                 .unwrap_or_default();
-        navigation.custom_links = navigation
+        let navigation =
+            serde_json::from_str::<FeedNavigationSettings>(&get_str("feed_navigation", ""))
+                .unwrap_or(FeedNavigationSettings {
+                    trending: legacy_navigation.trending,
+                    forums: legacy_navigation.forums,
+                    latest: legacy_navigation.latest,
+                    unanswered: legacy_navigation.unanswered,
+                    top: legacy_navigation.top,
+                    guides: legacy_navigation.guides,
+                });
+        let mut site_navigation =
+            serde_json::from_str::<SiteNavigationSettings>(&get_str("site_navigation", ""))
+                .unwrap_or_else(|_| {
+                    let mut defaults = SiteNavigationSettings::default();
+                    defaults.custom_links.extend(legacy_navigation.custom_links);
+                    defaults
+                });
+        site_navigation.custom_links = site_navigation
             .custom_links
             .iter()
             .filter_map(|link| {
@@ -276,6 +296,7 @@ impl Db {
             new_account_cooldown_mins,
             analytics_ga_id,
             navigation,
+            site_navigation,
         }
     }
 
@@ -323,11 +344,29 @@ impl Db {
         upsert("new_account_cooldown_mins", &cooldown)?;
         let ga_id = crate::security::normalize_ga_measurement_id(&settings.analytics_ga_id);
         upsert("analytics_ga_id", &ga_id)?;
-        let navigation = serde_json::to_string(&settings.navigation).unwrap_or_else(|err| {
-            tracing::error!(?err, "failed to serialize primary navigation settings");
+        let feed_navigation = serde_json::to_string(&settings.navigation).unwrap_or_else(|err| {
+            tracing::error!(?err, "failed to serialize feed navigation settings");
             "{}".into()
         });
-        upsert("primary_navigation", &navigation)?;
+        upsert("feed_navigation", &feed_navigation)?;
+        let site_navigation =
+            serde_json::to_string(&settings.site_navigation).unwrap_or_else(|err| {
+                tracing::error!(?err, "failed to serialize site navigation settings");
+                "{}".into()
+            });
+        upsert("site_navigation", &site_navigation)?;
+        // Keep the old key populated for one-release rollback compatibility.
+        let legacy_navigation = PrimaryNavigationSettings {
+            trending: settings.navigation.trending,
+            forums: settings.navigation.forums,
+            latest: settings.navigation.latest,
+            unanswered: settings.navigation.unanswered,
+            top: settings.navigation.top,
+            guides: settings.navigation.guides,
+            custom_links: settings.site_navigation.custom_links.clone(),
+        };
+        let legacy_navigation = serde_json::to_string(&legacy_navigation).unwrap_or_default();
+        upsert("primary_navigation", &legacy_navigation)?;
         record_audit_log(
             &conn,
             actor_id,

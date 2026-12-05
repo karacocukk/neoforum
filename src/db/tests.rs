@@ -147,6 +147,9 @@ fn node_tree_hierarchy_ordering_and_cycle_guard_work() {
                 post_access: "members",
                 reply_access: "members",
                 link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
             },
         )
         .unwrap();
@@ -166,6 +169,9 @@ fn node_tree_hierarchy_ordering_and_cycle_guard_work() {
                 post_access: "members",
                 reply_access: "members",
                 link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
             },
         )
         .unwrap();
@@ -185,6 +191,9 @@ fn node_tree_hierarchy_ordering_and_cycle_guard_work() {
                 post_access: "members",
                 reply_access: "members",
                 link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
             },
         )
         .unwrap();
@@ -218,6 +227,9 @@ fn node_tree_hierarchy_ordering_and_cycle_guard_work() {
                 post_access: "members",
                 reply_access: "members",
                 link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
             },
         )
         .unwrap();
@@ -475,6 +487,9 @@ fn category_permissions_enforce_visibility_posting_replying_and_search() {
                 post_access: "staff",
                 reply_access: "staff",
                 link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
             },
         )
         .unwrap();
@@ -494,6 +509,9 @@ fn category_permissions_enforce_visibility_posting_replying_and_search() {
                 post_access: "staff",
                 reply_access: "staff",
                 link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
             },
         )
         .unwrap();
@@ -513,6 +531,9 @@ fn category_permissions_enforce_visibility_posting_replying_and_search() {
                 post_access: "staff",
                 reply_access: "members",
                 link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
             },
         )
         .unwrap();

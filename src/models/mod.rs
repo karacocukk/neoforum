@@ -4,12 +4,13 @@ mod user;
 
 pub use admin::{
     AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, AuditLogEntry, CustomNavigationLink,
-    ForumExtendedSettings, PrimaryNavigationSettings, ReportItem,
+    FeedNavigationSettings, ForumExtendedSettings, PrimaryNavigationSettings, ReportItem,
+    SiteNavigationSettings,
 };
 pub use forum::{
     BookmarkItem, Category, EditablePost, ForumGroup, ForumStats, NewReplyForm, NewThreadForm,
-    NotificationItem, PostView, ReactForm, ReactionCount, SearchHit, SubforumLink, ThreadDetail,
-    ThreadPreview, ThreadSummary,
+    NotificationItem, PostView, ReactForm, ReactionCount, SearchHit, SubforumLink, SubnavShortcut,
+    ThreadDetail, ThreadPreview, ThreadSummary,
 };
 pub use user::{ProfilePostSummary, UserProfile};
 

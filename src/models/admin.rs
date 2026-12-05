@@ -33,6 +33,63 @@ impl Default for PrimaryNavigationSettings {
     }
 }
 
+/// Navigation choices for the in-page forum feed tabs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FeedNavigationSettings {
+    pub trending: bool,
+    pub forums: bool,
+    pub latest: bool,
+    pub unanswered: bool,
+    pub top: bool,
+    pub guides: bool,
+}
+
+impl Default for FeedNavigationSettings {
+    fn default() -> Self {
+        Self {
+            trending: true,
+            forums: true,
+            latest: true,
+            unanswered: true,
+            top: true,
+            guides: true,
+        }
+    }
+}
+
+/// Site-wide links shown in the dark header bar.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SiteNavigationSettings {
+    pub home: bool,
+    pub top: bool,
+    pub guides: bool,
+    pub custom_links: Vec<CustomNavigationLink>,
+}
+
+impl Default for SiteNavigationSettings {
+    fn default() -> Self {
+        Self {
+            home: true,
+            top: true,
+            guides: true,
+            custom_links: vec![
+                CustomNavigationLink {
+                    label: "NeoTiler".into(),
+                    url: "https://getneotiler.com/".into(),
+                    new_tab: true,
+                },
+                CustomNavigationLink {
+                    label: "Blog".into(),
+                    url: "https://getneotiler.com/blog".into(),
+                    new_tab: true,
+                },
+            ],
+        }
+    }
+}
+
 impl CustomNavigationLink {
     pub fn validated(label: &str, url: &str, new_tab: bool) -> Option<Self> {
         let label = label.trim();
@@ -108,7 +165,8 @@ pub struct ForumExtendedSettings {
     pub announcement_style: String,
     pub new_account_cooldown_mins: i64,
     pub analytics_ga_id: String,
-    pub navigation: PrimaryNavigationSettings,
+    pub navigation: FeedNavigationSettings,
+    pub site_navigation: SiteNavigationSettings,
 }
 
 #[derive(Debug, Clone, Serialize)]

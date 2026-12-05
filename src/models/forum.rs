@@ -31,6 +31,9 @@ pub struct Category {
     pub post_access: String,
     pub reply_access: String,
     pub link_url: String,
+    pub subnav_enabled: bool,
+    pub subnav_label: String,
+    pub subnav_order: i64,
     pub depth: usize,
     pub subforums: Vec<SubforumLink>,
     pub thread_count: i64,
@@ -39,6 +42,13 @@ pub struct Category {
     pub latest_thread_url: Option<String>,
     pub latest_post_ago: Option<String>,
     pub latest_poster_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SubnavShortcut {
+    pub id: i64,
+    pub label: String,
+    pub url: String,
 }
 
 impl Category {

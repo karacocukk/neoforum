@@ -201,7 +201,7 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     let admin_page = send_http(addr, "GET", "/admin", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_page.status, 200);
     let csrf = extract_hidden_csrf(&admin_page.body);
-    let cat_body = format!("name=Rust&description=Rust+discussions&csrf_token={csrf}");
+    let cat_body = format!("node_type=forum&name=Rust&description=Rust+discussions&subnav_enabled_present=1&subnav_enabled=1&subnav_label=Rust+Talk&subnav_order=5&csrf_token={csrf}");
     let cat_res = send_http(
         addr,
         "POST",
@@ -610,28 +610,81 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(set_cookie_hdr.contains("Path=/social"));
 
     let default_home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
-    let expected_tabs = [
+    let guest_home = send_http(addr, "GET", "/social/", None, &[], None).await;
+    let primary_nav = default_home
+        .body
+        .split("<nav class=\"primary-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("primary navigation is rendered");
+    let guest_primary_nav = guest_home
+        .body
+        .split("<nav class=\"primary-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("guest primary navigation is rendered");
+    assert_eq!(primary_nav, guest_primary_nav);
+    let expected_site_links = [
+        ("/social/", "Home"),
+        ("https://getneotiler.com/", "NeoTiler"),
+        ("https://getneotiler.com/blog", "Blog"),
+        ("/social/popular", "Top"),
+        ("/social/guides", "Guides"),
+    ];
+    let mut previous_position = 0;
+    for (path, label) in expected_site_links {
+        let needle = format!("href=\"{path}\"");
+        let position = primary_nav
+            .find(&needle)
+            .expect("default site navigation link");
+        assert!(
+            position >= previous_position,
+            "site navigation links keep their order"
+        );
+        previous_position = position;
+        assert!(primary_nav[position..].contains(label));
+        assert!(guest_primary_nav.contains(&needle));
+    }
+    assert!(!primary_nav.contains("/social/trending"));
+    assert!(!primary_nav.contains("/social/new-posts"));
+    let feed_tabs = default_home
+        .body
+        .split("class=\"nf-tabs\"")
+        .nth(1)
+        .and_then(|html| html.split("</div>").next())
+        .expect("in-page feed tabs are rendered separately");
+    for (path, label) in [
         ("/social/trending", "Trending"),
         ("/social/forums", "Forums"),
         ("/social/new-posts", "Latest"),
         ("/social/unanswered", "Unanswered"),
         ("/social/popular", "Top"),
         ("/social/guides", "Guides"),
-    ];
-    let mut previous_position = 0;
-    for (path, label) in expected_tabs {
-        let needle = format!("href=\"{path}\"");
-        let position = default_home
-            .body
-            .find(&needle)
-            .expect("default navigation tab");
-        assert!(
-            position >= previous_position,
-            "built-in tabs keep their order"
-        );
-        previous_position = position;
-        assert!(default_home.body[position..].contains(label));
+    ] {
+        assert!(feed_tabs.contains(&format!("href=\"{path}\"")));
+        assert!(feed_tabs.contains(label));
     }
+    assert!(default_home
+        .body
+        .contains("href=\"/social/account\">Account</a>"));
+    assert!(default_home
+        .body
+        .contains("href=\"/social/bookmarks\">Bookmarks</a>"));
+    assert!(default_home
+        .body
+        .contains("href=\"/social/followed\">Following</a>"));
+    assert!(default_home
+        .body
+        .contains("href=\"/social/u/admin#posts\">My posts</a>"));
+    assert!(default_home.body.contains("action=\"/social/forums/read\""));
+    let secondary_nav = default_home
+        .body
+        .split("<nav class=\"sub-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("category shortcut bar is rendered");
+    assert!(!secondary_nav.contains("/social/bookmarks"));
+    assert!(!secondary_nav.contains("/social/followed"));
 
     let settings_page = send_http(
         addr,
@@ -643,7 +696,7 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     )
     .await;
     assert_eq!(settings_page.status, 200);
-    assert!(settings_page.body.contains("Primary navigation"));
+    assert!(settings_page.body.contains("Site navigation"));
     let settings_csrf = extract_hidden_csrf(&settings_page.body);
     let settings_body = format!(
         "forum_name=NeoTiler+Community&forum_logo_url=&language=en&homepage_content=forums&nav_show_trending_present=1&nav_show_forums_present=1&custom_nav_links_present=1&custom_nav_label_0=Docs&custom_nav_url_0=https%3A%2F%2Fexample.com%2Fdocs&custom_nav_new_tab_0=1&custom_nav_label_1=About&custom_nav_url_1=%2Fabout&csrf_token={settings_csrf}"
@@ -661,13 +714,22 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     let configured_home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
     assert!(configured_home
         .body
-        .contains("href=\"/social/forums\" class=\"is-active\">Forums</a>"));
+        .contains("href=\"/social/\" class=\"is-active\">Home</a>"));
     assert!(!configured_home.body.contains("href=\"/social/trending\""));
     assert!(configured_home
         .body
         .contains("target=\"_blank\" rel=\"noopener noreferrer\">Docs</a>"));
     assert!(configured_home.body.contains("href=\"/social/about\""));
     assert!(configured_home.body.contains(">About</a>"));
+    let configured_tabs = configured_home
+        .body
+        .split("class=\"nf-tabs\"")
+        .nth(1)
+        .and_then(|html| html.split("</div>").next())
+        .expect("feed tabs remain separate after site navigation changes");
+    assert!(
+        configured_tabs.contains("href=\"/social/forums\" class=\"nf-tab is-active\">Forums</a>")
+    );
 
     // Restore the test site's default homepage before its later pagination checks.
     let restore_home = format!(
@@ -765,7 +827,7 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert_eq!(admin_page.status, 200);
     let csrf = extract_hidden_csrf(&admin_page.body);
 
-    let cat_body = format!("name=Apple+Silicon&description=M-series+Macs&csrf_token={csrf}");
+    let cat_body = format!("node_type=forum&name=Apple+Silicon&description=M-series+Macs&subnav_enabled_present=1&subnav_enabled=1&subnav_label=Apple+Silicon&subnav_order=10&csrf_token={csrf}");
     let cat_res = send_http(
         addr,
         "POST",
@@ -780,6 +842,20 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
         cat_res.header("location"),
         Some("/social/admin/forums?notice=category_created")
     );
+
+    let category = send_http(
+        addr,
+        "GET",
+        "/social/forums/apple-silicon.1/",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(category.status, 200);
+    assert!(category.body.contains(
+        "href=\"/social/forums/apple-silicon.1/\" class=\"is-active\">Apple Silicon</a>"
+    ));
 
     let thread_body = format!(
         "category_id=1&prefix=Mac&title=M4+MacBook+Pro+Notes&body=Subpath+post+content&csrf_token={csrf}"
@@ -857,6 +933,9 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(thread_page
         .body
         .contains("href=\"http://getneotiler.com/social/threads/m4-macbook-pro-notes.1/\""));
+    assert!(thread_page.body.contains(
+        "href=\"/social/forums/apple-silicon.1/\" class=\"is-active\">Apple Silicon</a>"
+    ));
     assert!(thread_page.body.contains("property=\"og:url\" content=\"http://getneotiler.com/social/threads/m4-macbook-pro-notes.1/\""));
     assert!(thread_page.body.contains("href=\"/social/forums\""));
 
