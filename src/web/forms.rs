@@ -177,6 +177,8 @@ pub(crate) struct AdminSettingsForm {
     pub(crate) analytics_ga_id: Option<String>,
     pub(crate) social_website_url: Option<String>,
     pub(crate) social_x_url: Option<String>,
+    pub(crate) social_facebook_url: Option<String>,
+    pub(crate) social_linkedin_url: Option<String>,
     pub(crate) social_youtube_url: Option<String>,
     pub(crate) social_github_url: Option<String>,
     pub(crate) social_discord_url: Option<String>,

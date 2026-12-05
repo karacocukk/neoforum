@@ -3742,6 +3742,11 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .mobile-menu-social-link svg {
     width: 21px;
     height: 21px;
+    fill: currentColor;
+    stroke: none;
+  }
+
+  .mobile-menu-social-link[data-kind="website"] svg {
     fill: none;
     stroke: currentColor;
     stroke-width: 1.7;
@@ -3749,14 +3754,44 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     stroke-linejoin: round;
   }
 
+  .mobile-menu-social-link[data-kind="x"] {
+    color: #111111;
+  }
+
+  .mobile-menu-social-link[data-kind="facebook"] {
+    color: #0866ff;
+  }
+
+  .mobile-menu-social-link[data-kind="linkedin"] {
+    color: #0a66c2;
+  }
+
+  .mobile-menu-social-link[data-kind="youtube"] {
+    color: #ff0000;
+  }
+
+  .mobile-menu-social-link[data-kind="github"] {
+    color: #181717;
+  }
+
+  .mobile-menu-social-link[data-kind="discord"] {
+    color: #5865f2;
+  }
+
   .mobile-menu-social-link[data-kind="x"] svg,
-  .mobile-menu-social-link[data-kind="youtube"] svg {
-    fill: currentColor;
-    stroke: none;
+  .mobile-menu-social-link[data-kind="github"] svg {
+    box-sizing: content-box;
+    padding: 3px;
+    border-radius: 50%;
+    background: #ffffff;
+  }
+
+  .mobile-menu-social-link .social-logo-cutout {
+    fill: #ffffff;
   }
 
   .mobile-menu-social-link[data-kind="youtube"] svg path:last-child {
-    fill: var(--bg-surface);
+    fill: #ffffff;
   }
 
   .main-shell {

@@ -461,6 +461,20 @@ pub(crate) async fn admin_settings_action(
         return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
             .into_response();
     };
+    let Some(social_facebook) = update_social_url(
+        form.social_facebook_url.as_deref(),
+        &existing.social_links.facebook,
+    ) else {
+        return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
+            .into_response();
+    };
+    let Some(social_linkedin) = update_social_url(
+        form.social_linkedin_url.as_deref(),
+        &existing.social_links.linkedin,
+    ) else {
+        return Redirect::to(&state.url("/admin/settings?err=invalid_social_links"))
+            .into_response();
+    };
     let Some(social_youtube) = update_social_url(
         form.social_youtube_url.as_deref(),
         &existing.social_links.youtube,
@@ -485,6 +499,8 @@ pub(crate) async fn admin_settings_action(
     let social_links = SocialLinks {
         website: social_website,
         x: social_x,
+        facebook: social_facebook,
+        linkedin: social_linkedin,
         youtube: social_youtube,
         github: social_github,
         discord: social_discord,

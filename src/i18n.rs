@@ -385,6 +385,8 @@ pub struct UiText {
     pub drawer_social_website: String,
     pub drawer_social_links_label: String,
     pub drawer_social_x: String,
+    pub drawer_social_facebook: String,
+    pub drawer_social_linkedin: String,
     pub drawer_social_youtube: String,
     pub drawer_social_github: String,
     pub drawer_social_discord: String,

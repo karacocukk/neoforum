@@ -172,7 +172,17 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
             social_links.website,
             ui.drawer_social_website.clone(),
         ),
+        (
+            "facebook",
+            social_links.facebook,
+            ui.drawer_social_facebook.clone(),
+        ),
         ("x", social_links.x, ui.drawer_social_x.clone()),
+        (
+            "linkedin",
+            social_links.linkedin,
+            ui.drawer_social_linkedin.clone(),
+        ),
         (
             "youtube",
             social_links.youtube,

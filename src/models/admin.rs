@@ -127,6 +127,8 @@ impl CustomNavigationLink {
 pub struct SocialLinks {
     pub website: String,
     pub x: String,
+    pub facebook: String,
+    pub linkedin: String,
     pub youtube: String,
     pub github: String,
     pub discord: String,
@@ -158,6 +160,8 @@ impl SocialLinks {
         Some(Self {
             website: Self::validated_url(&self.website)?,
             x: Self::validated_url(&self.x)?,
+            facebook: Self::validated_url(&self.facebook)?,
+            linkedin: Self::validated_url(&self.linkedin)?,
             youtube: Self::validated_url(&self.youtube)?,
             github: Self::validated_url(&self.github)?,
             discord: Self::validated_url(&self.discord)?,
@@ -222,6 +226,8 @@ mod tests {
         let links = SocialLinks {
             website: " https://example.com/community ".into(),
             x: "http://x.example/@forum".into(),
+            facebook: "https://facebook.com/example".into(),
+            linkedin: "https://linkedin.com/company/example".into(),
             youtube: String::new(),
             github: "https://github.com/example".into(),
             discord: "https://discord.gg/example".into(),

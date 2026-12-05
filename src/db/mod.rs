@@ -259,6 +259,10 @@ impl Db {
             website: SocialLinks::validated_url(&get_str("social_website_url", ""))
                 .unwrap_or_default(),
             x: SocialLinks::validated_url(&get_str("social_x_url", "")).unwrap_or_default(),
+            facebook: SocialLinks::validated_url(&get_str("social_facebook_url", ""))
+                .unwrap_or_default(),
+            linkedin: SocialLinks::validated_url(&get_str("social_linkedin_url", ""))
+                .unwrap_or_default(),
             youtube: SocialLinks::validated_url(&get_str("social_youtube_url", ""))
                 .unwrap_or_default(),
             github: SocialLinks::validated_url(&get_str("social_github_url", ""))
@@ -369,6 +373,8 @@ impl Db {
         upsert("analytics_ga_id", &ga_id)?;
         upsert("social_website_url", &settings.social_links.website)?;
         upsert("social_x_url", &settings.social_links.x)?;
+        upsert("social_facebook_url", &settings.social_links.facebook)?;
+        upsert("social_linkedin_url", &settings.social_links.linkedin)?;
         upsert("social_youtube_url", &settings.social_links.youtube)?;
         upsert("social_github_url", &settings.social_links.github)?;
         upsert("social_discord_url", &settings.social_links.discord)?;
