@@ -1,3 +1,4 @@
+use crate::models::CustomNavigationLink;
 use chrono::{DateTime, Datelike, Utc};
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -39,6 +40,24 @@ pub struct UiText {
     pub account_err_last_admin: String,
     pub nav_your_content: String,
     pub nav_mark_read: String,
+    #[serde(skip)]
+    pub nav_show_trending: bool,
+    #[serde(skip)]
+    pub nav_show_forums: bool,
+    #[serde(skip)]
+    pub nav_show_latest: bool,
+    #[serde(skip)]
+    pub nav_show_unanswered: bool,
+    #[serde(skip)]
+    pub nav_show_top: bool,
+    #[serde(skip)]
+    pub nav_show_guides: bool,
+    #[serde(skip)]
+    pub nav_force_trending: bool,
+    #[serde(skip)]
+    pub nav_force_forums: bool,
+    #[serde(skip)]
+    pub custom_nav_links: Vec<CustomNavigationLink>,
     pub hide_post: String,
     pub restore_post: String,
     pub post_hidden: String,
@@ -395,6 +414,24 @@ pub struct UiText {
     pub admin_homepage_latest: String,
     pub admin_homepage_forums: String,
     pub admin_homepage_title_preview: String,
+    pub admin_navigation_title: String,
+    pub admin_navigation_hint: String,
+    pub admin_navigation_trending: String,
+    pub admin_navigation_forums: String,
+    pub admin_navigation_latest: String,
+    pub admin_navigation_unanswered: String,
+    pub admin_navigation_top: String,
+    pub admin_navigation_guides: String,
+    pub admin_custom_links_title: String,
+    pub admin_custom_links_hint: String,
+    pub admin_custom_link_label: String,
+    pub admin_custom_link_url: String,
+    pub admin_custom_link_new_tab: String,
+    pub admin_custom_link_add: String,
+    pub admin_custom_link_remove: String,
+    pub admin_custom_link_move_up: String,
+    pub admin_custom_link_move_down: String,
+    pub admin_navigation_invalid: String,
     pub admin_policies_title: String,
     pub admin_policies_hint: String,
     pub admin_registration_label: String,

@@ -3,8 +3,8 @@ mod forum;
 mod user;
 
 pub use admin::{
-    AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, AuditLogEntry, ForumExtendedSettings,
-    ReportItem,
+    AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, AuditLogEntry, CustomNavigationLink,
+    ForumExtendedSettings, PrimaryNavigationSettings, ReportItem,
 };
 pub use forum::{
     BookmarkItem, Category, EditablePost, ForumGroup, ForumStats, NewReplyForm, NewThreadForm,

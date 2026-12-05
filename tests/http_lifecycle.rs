@@ -609,6 +609,143 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
         .unwrap();
     assert!(set_cookie_hdr.contains("Path=/social"));
 
+    let default_home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
+    let expected_tabs = [
+        ("/social/trending", "Trending"),
+        ("/social/forums", "Forums"),
+        ("/social/new-posts", "Latest"),
+        ("/social/unanswered", "Unanswered"),
+        ("/social/popular", "Top"),
+        ("/social/guides", "Guides"),
+    ];
+    let mut previous_position = 0;
+    for (path, label) in expected_tabs {
+        let needle = format!("href=\"{path}\"");
+        let position = default_home
+            .body
+            .find(&needle)
+            .expect("default navigation tab");
+        assert!(
+            position >= previous_position,
+            "built-in tabs keep their order"
+        );
+        previous_position = position;
+        assert!(default_home.body[position..].contains(label));
+    }
+
+    let settings_page = send_http(
+        addr,
+        "GET",
+        "/social/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(settings_page.status, 200);
+    assert!(settings_page.body.contains("Primary navigation"));
+    let settings_csrf = extract_hidden_csrf(&settings_page.body);
+    let settings_body = format!(
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&homepage_content=forums&nav_show_trending_present=1&nav_show_forums_present=1&custom_nav_links_present=1&custom_nav_label_0=Docs&custom_nav_url_0=https%3A%2F%2Fexample.com%2Fdocs&custom_nav_new_tab_0=1&custom_nav_label_1=About&custom_nav_url_1=%2Fabout&csrf_token={settings_csrf}"
+    );
+    let settings_saved = send_http(
+        addr,
+        "POST",
+        "/social/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        Some(&settings_body),
+    )
+    .await;
+    assert_eq!(settings_saved.status, 303);
+    let configured_home = send_http(addr, "GET", "/social/", Some(&sess_cookie), &[], None).await;
+    assert!(configured_home
+        .body
+        .contains("href=\"/social/forums\" class=\"is-active\">Forums</a>"));
+    assert!(!configured_home.body.contains("href=\"/social/trending\""));
+    assert!(configured_home
+        .body
+        .contains("target=\"_blank\" rel=\"noopener noreferrer\">Docs</a>"));
+    assert!(configured_home.body.contains("href=\"/social/about\""));
+    assert!(configured_home.body.contains(">About</a>"));
+
+    // Restore the test site's default homepage before its later pagination checks.
+    let restore_home = format!(
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&homepage_content=latest&nav_show_trending_present=1&nav_show_forums_present=1&custom_nav_links_present=1&csrf_token={settings_csrf}"
+    );
+    let restored_settings = send_http(
+        addr,
+        "POST",
+        "/social/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        Some(&restore_home),
+    )
+    .await;
+    assert_eq!(restored_settings.status, 303);
+
+    let hidden_view = send_http(
+        addr,
+        "GET",
+        "/social/trending",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(
+        hidden_view.status, 200,
+        "hidden tabs keep their route available"
+    );
+    assert!(!hidden_view.body.contains("href=\"/social/trending\""));
+    let hidden_forums =
+        send_http(addr, "GET", "/social/forums", Some(&sess_cookie), &[], None).await;
+    assert_eq!(hidden_forums.status, 200);
+    let primary_nav = hidden_forums
+        .body
+        .split("<nav class=\"primary-nav\"")
+        .nth(1)
+        .and_then(|html| html.split("</nav>").next())
+        .expect("primary navigation is rendered");
+    assert!(!primary_nav.contains("href=\"/social/forums\""));
+    let page_tabs = hidden_forums
+        .body
+        .split("class=\"nf-tabs\"")
+        .nth(1)
+        .and_then(|html| html.split("</div>").next())
+        .expect("page tabs are rendered");
+    assert!(!page_tabs.contains("href=\"/social/forums\""));
+
+    let invalid_nav_body = format!(
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&custom_nav_links_present=1&custom_nav_label_0=Unsafe&custom_nav_url_0=javascript%3Aalert%281%29&csrf_token={settings_csrf}"
+    );
+    let invalid_nav = send_http(
+        addr,
+        "POST",
+        "/social/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        Some(&invalid_nav_body),
+    )
+    .await;
+    assert_eq!(invalid_nav.status, 303);
+    assert_eq!(
+        invalid_nav.header("location"),
+        Some("/social/admin/settings?err=invalid_navigation")
+    );
+    let invalid_notice = send_http(
+        addr,
+        "GET",
+        "/social/admin/settings?err=invalid_navigation",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert!(invalid_notice
+        .body
+        .contains("valid http://, https://, or site-relative URL"));
+
     let legacy_guides = send_http(addr, "GET", "/social/wikipost?page=3", None, &[], None).await;
     assert_eq!(legacy_guides.status, 301);
     assert_eq!(

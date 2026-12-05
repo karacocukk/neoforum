@@ -308,7 +308,7 @@ async fn index_trending_with_title(
     pagination_base_url: String,
 ) -> Response {
     let start = Instant::now();
-    let chrome = load_page_chrome(&state, &headers);
+    let mut chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
     let mut all_threads = match state.db.list_trending_for(None, actor) {
         Ok(v) => v,
@@ -329,6 +329,7 @@ async fn index_trending_with_title(
     let stats = default_stats(&state.db);
     let page_title = chrome.ui.latest_page_title.clone();
     let is_homepage = title_override.is_some();
+    chrome.ui.nav_force_trending = is_homepage;
     let document_title =
         title_override.unwrap_or_else(|| compose_document_title(&page_title, &chrome.site_name));
     let page_subtitle = chrome.ui.latest_page_subtitle.clone();
@@ -767,7 +768,7 @@ async fn forum_list_page_with_title(
     title_override: String,
 ) -> Response {
     let start = Instant::now();
-    let chrome = load_page_chrome(&state, &headers);
+    let mut chrome = load_page_chrome(&state, &headers);
     let actor = chrome.session.actor();
     let groups = match state.db.list_forum_groups_for(actor) {
         Ok(v) => v,
@@ -775,6 +776,7 @@ async fn forum_list_page_with_title(
     };
     let stats = default_stats(&state.db);
     let is_homepage = !title_override.is_empty();
+    chrome.ui.nav_force_forums = is_homepage;
     let document_title = if title_override.is_empty() {
         compose_document_title(&chrome.ui.nav_forum_list, &chrome.site_name)
     } else {

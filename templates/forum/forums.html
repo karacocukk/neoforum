@@ -33,11 +33,12 @@
 </div>
 
 <div class="nf-tabs" role="tablist">
-  <a href="{{ base_path }}/forums" class="nf-tab is-active">{{ ui.nav_forum_list }}</a>
-  <a href="{{ base_path }}/trending" class="nf-tab">{{ ui.nav_latest }}</a>
-  <a href="{{ base_path }}/new-posts" class="nf-tab">{{ ui.nav_new_posts }}</a>
-  <a href="{{ base_path }}/unanswered" class="nf-tab">{{ ui.nav_unanswered }}</a>
-  <a href="{{ base_path }}/guides" class="nf-tab">{{ ui.nav_guides }}</a>
+  {% if ui.nav_show_trending || (is_homepage && active_tab == "trending") %}<a href="{{ base_path }}/trending" class="nf-tab">{{ ui.nav_latest }}</a>{% endif %}
+  {% if ui.nav_show_forums || (is_homepage && active_tab == "forums") %}<a href="{{ base_path }}/forums" class="nf-tab is-active">{{ ui.nav_forums }}</a>{% endif %}
+  {% if ui.nav_show_latest %}<a href="{{ base_path }}/new-posts" class="nf-tab">{{ ui.nav_new_posts }}</a>{% endif %}
+  {% if ui.nav_show_unanswered %}<a href="{{ base_path }}/unanswered" class="nf-tab">{{ ui.nav_unanswered }}</a>{% endif %}
+  {% if ui.nav_show_top %}<a href="{{ base_path }}/popular" class="nf-tab">{{ ui.nav_popular }}</a>{% endif %}
+  {% if ui.nav_show_guides %}<a href="{{ base_path }}/guides" class="nf-tab">{{ ui.nav_guides }}</a>{% endif %}
 </div>
 
 {% if groups.is_empty() %}

@@ -3,9 +3,9 @@ use crate::{
     mail::{EmailTemplateRow, MailLogEntry, MailSettings},
     models::{
         AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, BookmarkItem, Category,
-        EditablePost, ForumExtendedSettings, ForumGroup, ForumStats, Pagination, PostView,
-        ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
-        ThreadSummary, UserProfile,
+        CustomNavigationLink, EditablePost, ForumExtendedSettings, ForumGroup, ForumStats,
+        Pagination, PostView, ProfilePostSummary, ReactionCount, ReportItem, SearchHit,
+        ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
     },
 };
 use askama::Template;
@@ -261,6 +261,7 @@ pub(crate) struct AdminSettingsTemplate {
     pub(crate) notice_text: String,
     pub(crate) error_text: String,
     pub(crate) settings: ForumExtendedSettings,
+    pub(crate) custom_nav_slots: Vec<CustomNavigationLink>,
 }
 
 #[derive(Template)]

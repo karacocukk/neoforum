@@ -83,12 +83,13 @@
     <div class="header-primary">
       <div class="container header-primary-inner">
         <nav class="primary-nav" aria-label="{{ ui.aria_primary_navigation }}">
-          <a href="{{ base_path }}/trending" class="{% if active_tab == "trending" %}is-active{% endif %}">{{ ui.nav_latest }}</a>
-          <a href="{{ base_path }}/forums" class="{% if active_tab == "forums" %}is-active{% endif %}">{{ ui.nav_forums }}</a>
-          <a href="{{ base_path }}/new-posts" class="{% if active_tab == "new_posts" %}is-active{% endif %}">{{ ui.nav_new_posts }}</a>
-          <a href="{{ base_path }}/unanswered" class="{% if active_tab == "unanswered" %}is-active{% endif %}">{{ ui.nav_unanswered }}</a>
-          <a href="{{ base_path }}/popular" class="{% if active_tab == "popular" %}is-active{% endif %}">{{ ui.nav_popular }}</a>
-          <a href="{{ base_path }}/guides" class="{% if active_tab == "guides" %}is-active{% endif %}">{{ ui.nav_guides }}</a>
+          {% if ui.nav_show_trending || ui.nav_force_trending %}<a href="{{ base_path }}/trending" class="{% if active_tab == "trending" %}is-active{% endif %}">{{ ui.nav_latest }}</a>{% endif %}
+          {% if ui.nav_show_forums || ui.nav_force_forums %}<a href="{{ base_path }}/forums" class="{% if active_tab == "forums" %}is-active{% endif %}">{{ ui.nav_forums }}</a>{% endif %}
+          {% if ui.nav_show_latest %}<a href="{{ base_path }}/new-posts" class="{% if active_tab == "new_posts" %}is-active{% endif %}">{{ ui.nav_new_posts }}</a>{% endif %}
+          {% if ui.nav_show_unanswered %}<a href="{{ base_path }}/unanswered" class="{% if active_tab == "unanswered" %}is-active{% endif %}">{{ ui.nav_unanswered }}</a>{% endif %}
+          {% if ui.nav_show_top %}<a href="{{ base_path }}/popular" class="{% if active_tab == "popular" %}is-active{% endif %}">{{ ui.nav_popular }}</a>{% endif %}
+          {% if ui.nav_show_guides %}<a href="{{ base_path }}/guides" class="{% if active_tab == "guides" %}is-active{% endif %}">{{ ui.nav_guides }}</a>{% endif %}
+          {% for link in ui.custom_nav_links %}{% if link.new_tab %}<a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.label }}</a>{% else %}<a href="{{ link.url }}">{{ link.label }}</a>{% endif %}{% endfor %}
         </nav>
 
         <div class="header-account">
@@ -123,9 +124,7 @@
           {% if account_name != ui.sign_in %}<a href="{{ base_path }}/bookmarks">{{ ui.nav_bookmarks }}</a>{% endif %}
           {% if account_name != ui.sign_in %}<a href="{{ base_path }}/followed">{{ ui.nav_followed }}</a>{% endif %}
           {% if account_name != ui.sign_in %}<a href="{{ base_path }}/u/{{ account_name }}">{{ ui.nav_your_content }}</a>{% endif %}
-          <a href="{{ base_path }}/new">{{ ui.nav_post_thread }}</a>
-          <a href="{{ base_path }}/account">{{ ui.nav_account }}</a>
-          {% if account_name != ui.sign_in %}<a href="{{ base_path }}/notifications">{{ ui.notifications_title }}</a><form method="post" action="{{ base_path }}/forums/read"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit" class="sub-nav-action">{{ ui.nav_mark_read }}</button></form>{% endif %}
+          {% if account_name != ui.sign_in %}<form method="post" action="{{ base_path }}/forums/read"><input type="hidden" name="csrf_token" value="{{ csrf_token }}" /><button type="submit" class="sub-nav-action">{{ ui.nav_mark_read }}</button></form>{% endif %}
         </nav>
 
         <div class="search-box">

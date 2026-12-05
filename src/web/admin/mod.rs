@@ -99,6 +99,7 @@ pub(super) fn resolve_error_text(ui: &UiText, code: Option<&str>) -> String {
         Some("mail_disabled") => ui.mail_err_disabled.clone(),
         Some("mail_test_failed") => ui.admin_err_mail_test_failed.clone(),
         Some("mail_template_invalid") => ui.admin_err_mail_template_invalid.clone(),
+        Some("invalid_navigation") => ui.admin_navigation_invalid.clone(),
         _ => String::new(),
     }
 }
@@ -246,6 +247,8 @@ pub(crate) async fn admin_settings_page(
     };
     let ui = ui_text(&state);
     let settings = state.db.forum_extended_settings();
+    let mut custom_nav_slots = settings.navigation.custom_links.clone();
+    custom_nav_slots.resize_with(5, Default::default);
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
@@ -270,6 +273,7 @@ pub(crate) async fn admin_settings_page(
         notice_text,
         error_text,
         settings,
+        custom_nav_slots,
     })
 }
 
@@ -485,6 +489,83 @@ pub(crate) async fn admin_settings_action(
         None => existing.analytics_ga_id,
     };
 
+    let mut navigation = existing.navigation.clone();
+    navigation.trending = parse_checkbox(
+        form.nav_show_trending.as_deref(),
+        form.nav_show_trending_present.as_deref(),
+        navigation.trending,
+    );
+    navigation.forums = parse_checkbox(
+        form.nav_show_forums.as_deref(),
+        form.nav_show_forums_present.as_deref(),
+        navigation.forums,
+    );
+    navigation.latest = parse_checkbox(
+        form.nav_show_latest.as_deref(),
+        form.nav_show_latest_present.as_deref(),
+        navigation.latest,
+    );
+    navigation.unanswered = parse_checkbox(
+        form.nav_show_unanswered.as_deref(),
+        form.nav_show_unanswered_present.as_deref(),
+        navigation.unanswered,
+    );
+    navigation.top = parse_checkbox(
+        form.nav_show_top.as_deref(),
+        form.nav_show_top_present.as_deref(),
+        navigation.top,
+    );
+    navigation.guides = parse_checkbox(
+        form.nav_show_guides.as_deref(),
+        form.nav_show_guides_present.as_deref(),
+        navigation.guides,
+    );
+    if form.custom_nav_links_present.is_some() {
+        let submitted_links = [
+            (
+                form.custom_nav_label_0.as_deref().unwrap_or(""),
+                form.custom_nav_url_0.as_deref().unwrap_or(""),
+                form.custom_nav_new_tab_0.as_deref(),
+            ),
+            (
+                form.custom_nav_label_1.as_deref().unwrap_or(""),
+                form.custom_nav_url_1.as_deref().unwrap_or(""),
+                form.custom_nav_new_tab_1.as_deref(),
+            ),
+            (
+                form.custom_nav_label_2.as_deref().unwrap_or(""),
+                form.custom_nav_url_2.as_deref().unwrap_or(""),
+                form.custom_nav_new_tab_2.as_deref(),
+            ),
+            (
+                form.custom_nav_label_3.as_deref().unwrap_or(""),
+                form.custom_nav_url_3.as_deref().unwrap_or(""),
+                form.custom_nav_new_tab_3.as_deref(),
+            ),
+            (
+                form.custom_nav_label_4.as_deref().unwrap_or(""),
+                form.custom_nav_url_4.as_deref().unwrap_or(""),
+                form.custom_nav_new_tab_4.as_deref(),
+            ),
+        ];
+        let mut custom_links = Vec::new();
+        for (label, url, new_tab) in submitted_links {
+            if label.trim().is_empty() && url.trim().is_empty() {
+                continue;
+            }
+            let Some(link) = crate::models::CustomNavigationLink::validated(
+                label,
+                url,
+                matches!(new_tab, Some("1") | Some("on") | Some("true")),
+            ) else {
+                return Redirect::to(&state.url("/admin/settings?err=invalid_navigation"))
+                    .into_response();
+            };
+            custom_links.push(link);
+        }
+        navigation.custom_links = custom_links;
+    }
+
     let updated = ForumExtendedSettings {
         forum_name: name.to_string(),
         logo_url: resolved_logo,
@@ -497,6 +578,7 @@ pub(crate) async fn admin_settings_action(
         announcement_style,
         new_account_cooldown_mins,
         analytics_ga_id,
+        navigation,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
         Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),

@@ -13,7 +13,10 @@ use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, Result};
 use std::sync::{Arc, Mutex};
 
-use crate::models::{ForumExtendedSettings, ProfilePostSummary, ThreadSummary, UserProfile};
+use crate::models::{
+    CustomNavigationLink, ForumExtendedSettings, PrimaryNavigationSettings, ProfilePostSummary,
+    ThreadSummary, UserProfile,
+};
 use crate::permissions::Actor;
 
 pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
@@ -249,6 +252,17 @@ impl Db {
             .clamp(0, 1440);
         let analytics_ga_id =
             crate::security::normalize_ga_measurement_id(&get_str("analytics_ga_id", ""));
+        let mut navigation =
+            serde_json::from_str::<PrimaryNavigationSettings>(&get_str("primary_navigation", ""))
+                .unwrap_or_default();
+        navigation.custom_links = navigation
+            .custom_links
+            .iter()
+            .filter_map(|link| {
+                CustomNavigationLink::validated(&link.label, &link.url, link.new_tab)
+            })
+            .take(5)
+            .collect();
         ForumExtendedSettings {
             forum_name,
             logo_url,
@@ -261,6 +275,7 @@ impl Db {
             announcement_style,
             new_account_cooldown_mins,
             analytics_ga_id,
+            navigation,
         }
     }
 
@@ -308,6 +323,11 @@ impl Db {
         upsert("new_account_cooldown_mins", &cooldown)?;
         let ga_id = crate::security::normalize_ga_measurement_id(&settings.analytics_ga_id);
         upsert("analytics_ga_id", &ga_id)?;
+        let navigation = serde_json::to_string(&settings.navigation).unwrap_or_else(|err| {
+            tracing::error!(?err, "failed to serialize primary navigation settings");
+            "{}".into()
+        });
+        upsert("primary_navigation", &navigation)?;
         record_audit_log(
             &conn,
             actor_id,

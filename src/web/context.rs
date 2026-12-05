@@ -133,6 +133,23 @@ pub(crate) fn set_session_email_verification_banner(
 
 pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChrome {
     let mut ui = ui_text(state);
+    let navigation = state.db.forum_extended_settings().navigation;
+    ui.nav_show_trending = navigation.trending;
+    ui.nav_show_forums = navigation.forums;
+    ui.nav_show_latest = navigation.latest;
+    ui.nav_show_unanswered = navigation.unanswered;
+    ui.nav_show_top = navigation.top;
+    ui.nav_show_guides = navigation.guides;
+    ui.custom_nav_links = navigation
+        .custom_links
+        .into_iter()
+        .map(|mut link| {
+            if link.url.starts_with('/') {
+                link.url = state.url(&link.url);
+            }
+            link
+        })
+        .collect();
     let (site_name, logo_url) = branded(state);
     let session = match session_token(headers).and_then(|token| {
         state

@@ -798,6 +798,33 @@ html[data-theme="dark"] .thread-form select {
   box-shadow: 0 0 0 3px var(--adm-focus-ring);
 }
 
+.adm-field > label:has(input[type="checkbox"]),
+.adm-custom-nav-options > label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.adm-custom-nav { margin-top: 22px; }
+.adm-custom-nav > .adm-card-head { margin: 0 0 12px; }
+.adm-custom-nav-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.8fr) minmax(220px, 1.5fr) minmax(220px, auto);
+  align-items: end;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--adm-border);
+}
+.adm-custom-nav-options {
+  display: grid;
+  gap: 10px;
+}
+.adm-custom-nav-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.adm-custom-nav-actions .adm-btn { min-height: 34px; padding: 5px 9px; }
+
 .adm-preview-tagline {
   display: block;
   font-size: 0.78rem;
@@ -1139,6 +1166,10 @@ html[data-theme="dark"] .adm-danger-note {
   }
   .adm-form-grid {
     grid-template-columns: 1fr;
+  }
+  .adm-custom-nav-row {
+    grid-template-columns: 1fr;
+    align-items: stretch;
   }
   .adm-cat-row,
   .adm-report-card,

@@ -1,4 +1,70 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CustomNavigationLink {
+    pub label: String,
+    pub url: String,
+    pub new_tab: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PrimaryNavigationSettings {
+    pub trending: bool,
+    pub forums: bool,
+    pub latest: bool,
+    pub unanswered: bool,
+    pub top: bool,
+    pub guides: bool,
+    pub custom_links: Vec<CustomNavigationLink>,
+}
+
+impl Default for PrimaryNavigationSettings {
+    fn default() -> Self {
+        Self {
+            trending: true,
+            forums: true,
+            latest: true,
+            unanswered: true,
+            top: true,
+            guides: true,
+            custom_links: Vec::new(),
+        }
+    }
+}
+
+impl CustomNavigationLink {
+    pub fn validated(label: &str, url: &str, new_tab: bool) -> Option<Self> {
+        let label = label.trim();
+        let url = url.trim();
+        let url_has_invalid_whitespace = url
+            .chars()
+            .any(|character| character.is_control() || character.is_whitespace());
+        let safe_url = !url_has_invalid_whitespace
+            && if url.starts_with("http://") || url.starts_with("https://") {
+                reqwest::Url::parse(url).is_ok_and(|parsed| {
+                    matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some()
+                })
+            } else {
+                url.starts_with('/')
+                    && !url.starts_with("//")
+                    && !url.contains('\\')
+                    && !url
+                        .chars()
+                        .any(|character| character.is_control() || character.is_whitespace())
+            };
+        (!label.is_empty()
+            && label.chars().count() <= 60
+            && !label.chars().any(char::is_control)
+            && url.len() <= 500
+            && safe_url)
+            .then(|| Self {
+                label: label.to_string(),
+                url: url.to_string(),
+                new_tab,
+            })
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct AuditLogEntry {
@@ -42,6 +108,7 @@ pub struct ForumExtendedSettings {
     pub announcement_style: String,
     pub new_account_cooldown_mins: i64,
     pub analytics_ga_id: String,
+    pub navigation: PrimaryNavigationSettings,
 }
 
 #[derive(Debug, Clone, Serialize)]
