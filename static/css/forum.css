@@ -1,3 +1,5 @@
+@charset "UTF-8";
+
 /* Public forum pages, feeds, threads, profiles, and account hub */
 /* ---------- Header and global navigation ---------- */
 
@@ -968,7 +970,7 @@ html[data-theme="dark"] .thread-header h1 {
   gap: 6px 0;
 }
 .thread-meta-item + .thread-meta-item::before {
-  content: "·";
+  content: "\00b7";
   display: inline-block;
   margin: 0 6px;
   color: var(--text-muted);
@@ -1578,7 +1580,7 @@ html[data-theme="dark"] .thread-header h1 {
   font-weight: 500;
 }
 
-/* Crisp Outlined Post Footer Buttons (Report | Like · + Quote · Reply) */
+/* Mobile post actions: Report | Like / Quote / Reply */
 .post-footer {
   display: flex;
   align-items: center;
@@ -1669,11 +1671,13 @@ html[data-theme="dark"] .thread-header h1 {
   height: 10px;
 }
 
-.like-picker-wrap:hover .like-picker-popover,
-.like-picker-wrap:focus-within .like-picker-popover {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
+@media (hover: hover) and (pointer: fine) {
+  .like-picker-wrap:hover .like-picker-popover,
+  .like-picker-wrap:focus-within .like-picker-popover {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+  }
 }
 
 .picker-emoji-btn {
@@ -3373,32 +3377,54 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .thread-header-title { overflow-wrap: anywhere; }
   .thread-header h1 { font-size: 1.3rem; }
   .thread-header-meta {
-    gap: 3px 0;
+    gap: 4px 12px;
     margin-top: 4px;
     line-height: 1.4;
+    font-size: .78rem;
   }
   .thread-meta-item { min-width: 0; overflow-wrap: anywhere; }
-  .thread-meta-item + .thread-meta-item::before { margin: 0 8px; }
+  .thread-meta-label { display: none; }
+  .thread-meta-item + .thread-meta-item::before { content: none; }
 
   .thread-toolbar {
-    align-items: center;
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
     gap: 6px;
     margin-bottom: 8px;
-    padding-top: 7px;
-    padding-bottom: 7px;
+    padding: 7px 12px;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
     background: var(--bg-ice);
   }
-  .thread-toolbar .toolbar-left { width: auto; flex: 0 0 auto; }
+  .thread-toolbar .toolbar-left { display: block; width: 100%; min-width: 0; }
+  .thread-toolbar .sort-menu,
+  .thread-toolbar .sort-menu > summary { width: 100%; }
+  .thread-toolbar .sort-menu > summary { justify-content: space-between; }
   .thread-toolbar .toolbar-right {
-    width: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
     min-width: 0;
-    flex: 1 1 auto;
-    justify-content: flex-end;
+    gap: 6px;
   }
+  .thread-toolbar .toolbar-right > *,
+  .thread-toolbar .toolbar-right .mod-inline-form,
+  .thread-toolbar .toolbar-right .mod-inline-form > .toolbar-btn {
+    width: 100%;
+    min-width: 0;
+  }
+  .thread-toolbar .toolbar-right .mod-inline-form > .toolbar-btn,
+  .thread-toolbar .toolbar-right > .toolbar-btn,
+  .thread-toolbar .moderation-menu > summary {
+    justify-content: center;
+    padding-right: 8px;
+    padding-left: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .thread-toolbar .toolbar-right > :only-child { grid-column: 1 / -1; }
   .thread-toolbar .toolbar-btn { max-width: 100%; }
 
   .posts-stream { gap: 0; }
@@ -3422,55 +3448,35 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .post-footer {
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: space-between;
+    flex-wrap: nowrap;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 8px 12px 10px;
   }
-  .post-footer-left,
-  .post-footer-right { display: contents; }
+  .post-footer-left { display: flex; flex: 0 0 auto; gap: 5px; min-width: 0; }
+  .post-footer-right { display: flex; flex: 0 1 auto; flex-wrap: nowrap; justify-content: flex-end; gap: 5px; min-width: 0; }
   .post-footer-right > * { flex: 0 0 auto; }
-  .post-footer .nf-post-btn,
-  .post-footer .reaction-picker-toggle {
-    min-height: 44px;
-    height: 44px;
+  .post-footer .nf-post-btn {
+    min-height: 36px;
+    height: 36px;
     border-radius: 4px;
-    font-size: .9rem;
-  }
-  .post-footer .nf-post-btn { padding-right: 10px; padding-left: 10px; }
-  .post-footer .nf-post-btn svg { width: 16px; height: 16px; }
-  .post-footer .like-action-primary { border-radius: 4px 0 0 4px; }
-  .post-footer .reaction-picker-toggle { border-radius: 0 4px 4px 0; }
-  .post-report-btn {
-    order: 1;
-    width: 44px;
-    min-width: 44px;
-    padding: 0;
-    justify-content: center;
-  }
-  .post-report-btn span { display: none; }
-  .like-picker-wrap { display: inline-flex; align-items: stretch; }
-  .like-action-primary {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-  .reaction-picker-toggle {
-    display: inline-flex;
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    flex: 0 0 44px;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 1px solid var(--border-btn);
-    border-left: 0;
-    border-radius: 0 3px 3px 0;
+    font-size: .78rem;
+    font-weight: 500;
     color: var(--text-secondary);
-    background: var(--bg-surface);
-    font-size: 1.15rem;
-    cursor: pointer;
+    border-color: color-mix(in srgb, var(--border-btn) 72%, var(--text-secondary));
   }
-  .like-picker-wrap > .nf-post-btn { height: 44px; }
+  .post-footer .reaction-picker-toggle { display: none !important; }
+  .post-footer .nf-post-btn { gap: 4px; padding-right: 7px; padding-left: 7px; }
+  .post-footer .nf-post-btn svg { width: 14px; height: 14px; }
+  .post-footer .like-action-primary { border-radius: 4px; }
+  .post-report-btn {
+    width: auto;
+    min-width: 0;
+    padding: 0 8px;
+    justify-content: center;
+  }
+  .post-footer .like-picker-wrap { display: inline-flex; align-items: stretch; flex: 0 0 auto; }
+  .like-picker-wrap > .nf-post-btn { height: 36px; }
   .like-picker-wrap.is-open .like-picker-popover { display: flex; }
 
   .quick-reply-panel {
@@ -4224,6 +4230,14 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     padding: 0 9px;
     font-size: 0.78rem;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 767px) {
+  .post-footer,
+  .post-footer-left,
+  .post-footer-right {
+    flex-wrap: nowrap;
   }
 }
 

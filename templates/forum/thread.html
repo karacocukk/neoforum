@@ -47,8 +47,8 @@
   </div>
 
   <div class="thread-header-meta">
-    <span class="thread-meta-item">{{ ui.thread_starter }} <a href="{{ base_path }}/u/{{ thread.author_name }}" class="meta-starter"><strong>{{ thread.author_name }}</strong></a></span>
-    <span class="thread-meta-item">{{ ui.start_date }} <time datetime="{{ thread.created_at_raw }}" data-local-time>{{ thread.created_display }}</time></span>
+    <span class="thread-meta-item" aria-label="{{ ui.thread_starter }}: {{ thread.author_name }}"><span class="thread-meta-label" aria-hidden="true">{{ ui.thread_starter }}</span> <a href="{{ base_path }}/u/{{ thread.author_name }}" class="meta-starter"><strong>{{ thread.author_name }}</strong></a></span>
+    <span class="thread-meta-item" aria-label="{{ ui.start_date }}: {{ thread.created_display }}"><span class="thread-meta-label" aria-hidden="true">{{ ui.start_date }}</span> <time datetime="{{ thread.created_at_raw }}" data-local-time>{{ thread.created_display }}</time></span>
     <span class="thread-meta-item">{{ thread.reply_count }} {% if thread.reply_count == 1 %}{{ ui.reply_count_singular }}{% else %}{{ ui.reply_count }}{% endif %}</span>
     <span class="thread-meta-item">{{ thread.view_count }} {{ ui.view_count }}</span>
   </div>

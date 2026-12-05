@@ -170,6 +170,9 @@
           <button
             type="button"
             class="nf-post-btn like-action-primary"
+            aria-controls="reaction-picker-{{ post.id }}"
+            aria-expanded="false"
+            aria-label="{{ ui.like }}, {{ ui.reaction }}"
             hx-post="{{ base_path }}/posts/{{ post.id }}/react"
             hx-vals='{"kind": "like"}'
             hx-target="#reactions-{{ post.id }}"

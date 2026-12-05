@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=46" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=47" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -488,27 +488,86 @@
 
       document.addEventListener('click', function (event) {
         var reactionToggle = event.target.closest('.reaction-picker-toggle');
+        var likeAction = event.target.closest('.like-action-primary');
+        var selectedReaction = event.target.closest('.picker-emoji-btn');
         if (reactionToggle) {
           var reactionWrap = reactionToggle.closest('.like-picker-wrap');
           var willOpen = reactionWrap && !reactionWrap.classList.contains('is-open');
           document.querySelectorAll('.like-picker-wrap.is-open').forEach(function (openWrap) {
             openWrap.classList.remove('is-open');
+            openWrap.querySelector('.like-action-primary')?.setAttribute('aria-expanded', 'false');
             openWrap.querySelector('.reaction-picker-toggle')?.setAttribute('aria-expanded', 'false');
           });
           if (reactionWrap && willOpen) {
             reactionWrap.classList.add('is-open');
+            reactionWrap.querySelector('.like-action-primary')?.setAttribute('aria-expanded', 'true');
             reactionToggle.setAttribute('aria-expanded', 'true');
           }
           return;
         }
-        var selectedReaction = event.target.closest('.picker-emoji-btn');
         document.querySelectorAll('.like-picker-wrap.is-open').forEach(function (openWrap) {
-          if (selectedReaction || !openWrap.contains(event.target)) {
+          if (likeAction || selectedReaction || !openWrap.contains(event.target)) {
             openWrap.classList.remove('is-open');
+            openWrap.querySelector('.like-action-primary')?.setAttribute('aria-expanded', 'false');
             openWrap.querySelector('.reaction-picker-toggle')?.setAttribute('aria-expanded', 'false');
           }
         });
       });
+
+      var reactionPress = null;
+      function stopReactionPress(event) {
+        if (!reactionPress || (event && event.pointerId !== reactionPress.pointerId)) return;
+        window.clearTimeout(reactionPress.timer);
+        reactionPress = null;
+      }
+      document.addEventListener('pointerdown', function (event) {
+        var likeButton = event.target.closest('.like-action-primary');
+        if (!likeButton || event.pointerType !== 'touch' || window.matchMedia('(min-width: 768px)').matches) return;
+        var reactionWrap = likeButton.closest('.like-picker-wrap');
+        if (!reactionWrap) return;
+        var press = {
+          wrap: reactionWrap,
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          timer: 0
+        };
+        reactionPress = press;
+        press.timer = window.setTimeout(function () {
+          if (reactionPress !== press) return;
+          document.querySelectorAll('.like-picker-wrap.is-open').forEach(function (openWrap) {
+            if (openWrap !== reactionWrap) {
+              openWrap.classList.remove('is-open');
+              openWrap.querySelector('.like-action-primary')?.setAttribute('aria-expanded', 'false');
+              openWrap.querySelector('.reaction-picker-toggle')?.setAttribute('aria-expanded', 'false');
+            }
+          });
+          reactionWrap.classList.add('is-open');
+          likeButton.setAttribute('aria-expanded', 'true');
+          reactionWrap.querySelector('.reaction-picker-toggle')?.setAttribute('aria-expanded', 'true');
+          likeButton.dataset.skipLikeClick = '1';
+          window.setTimeout(function () { delete likeButton.dataset.skipLikeClick; }, 1200);
+        }, 480);
+      });
+      document.addEventListener('pointermove', function (event) {
+        if (!reactionPress || event.pointerId !== reactionPress.pointerId) return;
+        if (Math.hypot(event.clientX - reactionPress.startX, event.clientY - reactionPress.startY) > 10) {
+          stopReactionPress(event);
+        }
+      });
+      document.addEventListener('pointerup', stopReactionPress);
+      document.addEventListener('pointercancel', stopReactionPress);
+      document.addEventListener('contextmenu', function (event) {
+        var likeButton = event.target.closest('.like-action-primary');
+        if (likeButton?.closest('.like-picker-wrap')?.classList.contains('is-open')) event.preventDefault();
+      });
+      document.addEventListener('click', function (event) {
+        var likeButton = event.target.closest('.like-action-primary');
+        if (!likeButton || likeButton.dataset.skipLikeClick !== '1') return;
+        delete likeButton.dataset.skipLikeClick;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, true);
 
       window.toggleFilterMenu = function () {
         var m = document.getElementById('filter-menu');
