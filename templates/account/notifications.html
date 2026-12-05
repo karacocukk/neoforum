@@ -56,7 +56,7 @@
         <button type="submit" class="toolbar-btn">{{ ui.mark_read }}</button>
       </form>
       {% endif %}
-      <time datetime="{{ notification.created_at }}">{{ notification.created_at }}</time>
+      <time datetime="{{ notification.created_at }}" data-local-time>{{ notification.created_at }}</time>
     </li>
     {% endfor %}
   </ul>

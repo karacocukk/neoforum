@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=43" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=45" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -518,7 +518,7 @@
       window.markRowRead = function (btn) {
         var row = btn.closest('.thread-row');
         if (row) row.classList.toggle('is-read');
-        btn.textContent = row && row.classList.contains('is-read') ? 'Read' : 'Mark Read';
+        btn.textContent = row && row.classList.contains('is-read') ? 'Read' : 'Mark as read';
       };
 
       // Collapsible long quotes
