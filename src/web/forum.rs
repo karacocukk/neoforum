@@ -107,10 +107,11 @@ pub(crate) fn seo_public_origin_url(state: &AppState, headers: &HeaderMap) -> St
 
 fn absolute_asset_url(public_base: &str, asset: &str, base_path: &str) -> String {
     if asset.starts_with("https://") || asset.starts_with("http://") {
-        return asset.to_string();
+        return crate::markdown::version_local_asset_image_url(asset, base_path, public_base);
     }
     if asset.starts_with("//") {
-        return format!("https:{asset}");
+        let absolute = format!("https:{asset}");
+        return crate::markdown::version_local_asset_image_url(&absolute, base_path, public_base);
     }
     let origin = if base_path.is_empty() {
         public_base
@@ -127,9 +128,11 @@ fn absolute_asset_url(public_base: &str, asset: &str, base_path: &str) -> String
         } else {
             asset.to_string()
         };
-        format!("{origin}{path}")
+        let absolute = format!("{origin}{path}");
+        crate::markdown::version_local_asset_image_url(&absolute, base_path, public_base)
     } else {
-        format!("{}/{asset}", public_base.trim_end_matches('/'))
+        let absolute = format!("{}/{asset}", public_base.trim_end_matches('/'));
+        crate::markdown::version_local_asset_image_url(&absolute, base_path, public_base)
     }
 }
 
@@ -1262,6 +1265,7 @@ pub(crate) async fn thread_page(
         post.body_html = crate::markdown::adjust_content_images_for_base_path(
             &crate::markdown::adjust_link_rel_for_origin(&post.body_html, &public_origin),
             &state.base_path,
+            &public_origin,
         );
     }
     let public_base = seo_public_base_url(&state, &headers);

@@ -281,6 +281,7 @@ pub(crate) async fn add_reply_htmx(
                     &crate::web::forum::seo_public_origin_url(&state, &headers),
                 ),
                 &state.base_path,
+                &crate::web::forum::seo_public_origin_url(&state, &headers),
             );
             render_html(PostPartial {
                 ui: ui_text(&state),

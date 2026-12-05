@@ -67,12 +67,9 @@ pub fn adjust_link_rel_for_origin(html: &str, origin: &str) -> String {
     out
 }
 
-/// Adds the forum's mount prefix to root-relative image sources in rendered post HTML.
-/// This keeps manually entered `/static/...` images working when NeoForum is mounted below `/`.
-pub fn adjust_content_images_for_base_path(html: &str, base_path: &str) -> String {
-    if base_path.is_empty() {
-        return html.to_string();
-    }
+/// Adds the forum mount prefix to local post images and versions migrated asset URLs
+/// so a CDN's cached 404 response cannot keep hiding a restored image.
+pub fn adjust_content_images_for_base_path(html: &str, base_path: &str, origin: &str) -> String {
     let mut out = String::with_capacity(html.len() + 32);
     let mut rest = html;
     while let Some(start) = rest.find("<img ") {
@@ -84,20 +81,26 @@ pub fn adjust_content_images_for_base_path(html: &str, base_path: &str) -> Strin
         };
         let mut tag = rest[..=end].to_string();
         rest = &rest[end + 1..];
-        if let Some(src) = quoted_attribute(&tag, "src") {
+        if let Some(src) = quoted_attribute(&tag, "src").map(str::to_string) {
+            let mut resolved_src = src.clone();
             if src.starts_with('/') && !src.starts_with("//") {
-                let already_prefixed = src == base_path
+                let already_prefixed = base_path.is_empty()
+                    || src == base_path
                     || src.strip_prefix(base_path).is_some_and(|suffix| {
                         suffix.starts_with('/')
                             || suffix.starts_with('?')
                             || suffix.starts_with('#')
                     });
                 if !already_prefixed {
-                    let needle = format!("src=\"{src}\"");
-                    let replacement = format!("src=\"{base_path}{src}\"");
-                    if let Some(position) = tag.find(&needle) {
-                        tag.replace_range(position..position + needle.len(), &replacement);
-                    }
+                    resolved_src = format!("{base_path}{src}");
+                }
+            }
+            resolved_src = version_local_asset_image_url(&resolved_src, base_path, origin);
+            if resolved_src != src {
+                let needle = format!("src=\"{src}\"");
+                let replacement = format!("src=\"{resolved_src}\"");
+                if let Some(position) = tag.find(&needle) {
+                    tag.replace_range(position..position + needle.len(), &replacement);
                 }
             }
         }
@@ -105,6 +108,48 @@ pub fn adjust_content_images_for_base_path(html: &str, base_path: &str) -> Strin
     }
     out.push_str(rest);
     out
+}
+
+/// Adds a stable cache key to same-origin `/assets/` images after their files change routes.
+pub fn version_local_asset_image_url(value: &str, base_path: &str, origin: &str) -> String {
+    let Some((origin_scheme, origin_authority)) = split_origin(origin) else {
+        return value.to_string();
+    };
+    let is_local = (value.starts_with('/') && !value.starts_with("//"))
+        || is_same_origin(value, origin_scheme, origin_authority);
+    if !is_local || value.contains("nf_asset_v=") {
+        return value.to_string();
+    }
+    let path_start = if let Some((_, rest)) = value.split_once("://") {
+        rest.find('/')
+            .map(|index| index + (value.len() - rest.len()))
+            .unwrap_or(value.len())
+    } else if let Some(rest) = value.strip_prefix("//") {
+        rest.find('/').map(|index| index + 2).unwrap_or(value.len())
+    } else {
+        0
+    };
+    let path = value[path_start..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
+    let assets_prefix = if base_path.is_empty() {
+        "/assets/".to_string()
+    } else {
+        format!("{}/assets/", base_path.trim_end_matches('/'))
+    };
+    if !path.starts_with(&assets_prefix) {
+        return value.to_string();
+    }
+
+    let fragment_start = value.find('#').unwrap_or(value.len());
+    let (before_fragment, fragment) = value.split_at(fragment_start);
+    let separator = if before_fragment.contains('?') {
+        '&'
+    } else {
+        '?'
+    };
+    format!("{before_fragment}{separator}nf_asset_v=1{fragment}")
 }
 
 fn split_origin(value: &str) -> Option<(&str, &str)> {
