@@ -767,5 +767,8 @@
   "admin_security_enabled": "Etkin",
   "admin_security_disabled": "Devre dışı",
   "admin_security_manage_email": "E-posta ayarlarını yönet",
-  "admin_security_env_hint": "Güvenli çerezler ve proxy güveni servis ortamındaki NEOFORUM_COOKIE_SECURE=1 ve NEOFORUM_TRUST_PROXY=1 değişkenleriyle ayarlanır. Değişiklikten sonra servisi yeniden başlatın."
+  "admin_security_env_hint": "Güvenli çerezler ve proxy güveni servis ortamındaki NEOFORUM_COOKIE_SECURE=1 ve NEOFORUM_TRUST_PROXY=1 değişkenleriyle ayarlanır. Değişiklikten sonra servisi yeniden başlatın.",
+  "admin_security_https_hint": "Sunucudaki NEOFORUM_COOKIE_SECURE=1 ayarıyla etkinleşir; oturum çerezlerini korur ve HTTPS üzerinden HSTS gönderir.",
+  "admin_security_proxy_hint": "Sunucudaki NEOFORUM_TRUST_PROXY=1 ayarıyla etkinleşir; hız sınırı için ziyaretçi IP adresini güvenilen proxy'den alır.",
+  "admin_security_email_verification_hint": "Bu bir e-posta politikası ayarıdır, sunucu bayrağı değildir. Üyeler gönderi yazmadan önce e-posta adresini doğrulamalıdır."
 }

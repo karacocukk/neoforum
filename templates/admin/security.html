@@ -8,14 +8,14 @@
   <section class="adm-card">
     <div class="adm-card-head"><div><h2>{{ ui.admin_security_overview }}</h2><p>{{ ui.admin_security_overview_hint }}</p></div></div>
     <div class="adm-form-grid">
-      <div class="adm-field"><strong>{{ ui.admin_security_https }}</strong><p class="field-help">{% if cookie_secure %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %}</p></div>
-      <div class="adm-field"><strong>{{ ui.admin_security_proxy }}</strong><p class="field-help">{% if trust_proxy %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %}</p></div>
-      <div class="adm-field"><strong>{{ ui.admin_security_email_verification }}</strong><p class="field-help">{% if require_email_verification %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %} · <a href="{{ base_path }}/admin/email">{{ ui.admin_security_manage_email }}</a></p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_https }}</strong><p class="field-help">{% if cookie_secure %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %} · {{ ui.admin_security_https_hint }}</p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_proxy }}</strong><p class="field-help">{% if trust_proxy %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %} · {{ ui.admin_security_proxy_hint }}</p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_email_verification }}</strong><p class="field-help">{% if require_email_verification %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %} · {{ ui.admin_security_email_verification_hint }} <a href="{{ base_path }}/admin/email">{{ ui.admin_security_manage_email }}</a></p></div>
       <div class="adm-field"><strong>{{ ui.admin_security_csrf_rate }}</strong><p class="field-help">{{ ui.admin_security_csrf_rate_hint }}</p></div>
       <div class="adm-field"><strong>{{ ui.admin_security_password_sessions }}</strong><p class="field-help">{{ ui.admin_security_password_sessions_hint }}</p></div>
       <div class="adm-field"><strong>{{ ui.admin_security_uploads }}</strong><p class="field-help">{{ ui.admin_security_uploads_hint }}</p></div>
     </div>
-    <p class="field-help">{{ ui.admin_security_env_hint }}</p>
+    <div class="adm-form-grid"><div class="adm-field adm-field-full"><p class="field-help">{{ ui.admin_security_env_hint }}</p></div></div>
   </section>
 
   <form method="post" action="{{ base_path }}/admin/security/settings" class="adm-card">

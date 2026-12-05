@@ -767,5 +767,8 @@
   "admin_security_enabled": "Enabled",
   "admin_security_disabled": "Disabled",
   "admin_security_manage_email": "Manage email settings",
-  "admin_security_env_hint": "Secure cookies and trusted proxy behavior are configured with NEOFORUM_COOKIE_SECURE=1 and NEOFORUM_TRUST_PROXY=1 in the service environment. Restart the service after changing them."
+  "admin_security_env_hint": "Secure cookies and trusted proxy behavior are configured with NEOFORUM_COOKIE_SECURE=1 and NEOFORUM_TRUST_PROXY=1 in the service environment. Restart the service after changing them.",
+  "admin_security_https_hint": "Set by the server's NEOFORUM_COOKIE_SECURE=1 setting; protects session cookies and enables HSTS over HTTPS.",
+  "admin_security_proxy_hint": "Set by the server's NEOFORUM_TRUST_PROXY=1 setting; reads visitor IPs from the trusted reverse proxy for rate limits.",
+  "admin_security_email_verification_hint": "This is an email policy setting, not a server flag. Members must verify their address before posting."
 }
