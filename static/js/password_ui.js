@@ -51,6 +51,7 @@
 
     function update() {
       var val = pwInput.value || "";
+      meter.hidden = val.length === 0;
       var level = scorePassword(val);
       meter.dataset.level = String(level);
       if (labelEl) labelEl.textContent = labels[level] || "";

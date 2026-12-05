@@ -25,8 +25,8 @@ pub(crate) async fn admin_login_page(
     if !state.db.has_admin().unwrap_or(false) {
         return Redirect::to(&state.url("/install")).into_response();
     }
-    let (site_name, logo_url) = branded(&state);
-    let mut ui = ui_text(&state);
+    let chrome = load_page_chrome(&state, &headers);
+    let mut ui = chrome.ui.clone();
     set_session_email_verification_banner(&state, &headers, &mut ui);
     let notice_text = match query.notice.as_deref() {
         Some("password_reset") => ui.reset_pw_notice_done.clone(),
@@ -35,24 +35,25 @@ pub(crate) async fn admin_login_page(
     };
     let error_text = match query.err.as_deref() {
         Some("invalid_token") => ui.reset_pw_err_invalid.clone(),
+        Some("credentials") => ui.error_credentials.clone(),
         _ => String::new(),
     };
-    let mail_enabled = state.db.mail_settings().is_enabled();
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(AdminAccessTemplate {
-        account_name: ui.sign_in.clone(),
-        account_avatar_url: String::new(),
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         ui,
-        base_path: state.base_path.clone(),
+        base_path: chrome.base_path,
         mode: "login".into(),
-        site_name,
-        logo_url,
-        is_admin: false,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
         csrf_token: csrf_token.clone(),
-        active_tab: "admin".into(),
+        active_tab: "login".into(),
         notice_text,
         error_text,
-        mail_enabled,
+        turnstile_enabled: false,
+        turnstile_site_key: String::new(),
         stats: default_stats(&state.db),
         render_us: 0,
     });
@@ -77,9 +78,16 @@ pub(crate) async fn admin_login_action(
         return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
     }
     if form.login.trim().len() > 254 || form.password.len() > 128 {
-        return (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response();
+        return Redirect::to(&state.url("/login?err=credentials")).into_response();
     }
-    match state.db.login_user(&form.login, &form.password) {
+    let remember_me = matches!(
+        form.remember_me.as_deref(),
+        Some("1") | Some("on") | Some("true")
+    );
+    match state
+        .db
+        .login_user_with_persistence(&form.login, &form.password, remember_me)
+    {
         Ok(Some(token)) => {
             if let Some(old_token) = session_token(&headers) {
                 let _ = state.db.logout_user(&old_token);
@@ -99,9 +107,9 @@ pub(crate) async fn admin_login_action(
                 Redirect::to(&state.url(target)).into_response(),
                 state.cookie_path(),
             );
-            session_cookie_response(res, &token, state.cookie_path())
+            session_cookie_response_with_persistence(res, &token, state.cookie_path(), remember_me)
         }
-        Ok(None) => (StatusCode::UNAUTHORIZED, ui_text(&state).error_credentials).into_response(),
+        Ok(None) => Redirect::to(&state.url("/login?err=credentials")).into_response(),
         Err(err) => {
             tracing::error!(?err, "failed to sign in user");
             (
@@ -113,7 +121,11 @@ pub(crate) async fn admin_login_action(
     }
 }
 
-pub(crate) async fn register_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub(crate) async fn register_page(
+    State(state): State<AppState>,
+    Query(query): Query<AuthPageQuery>,
+    headers: HeaderMap,
+) -> Response {
     if !state.db.registration_open() {
         return (
             StatusCode::FORBIDDEN,
@@ -121,25 +133,39 @@ pub(crate) async fn register_page(State(state): State<AppState>, headers: Header
         )
             .into_response();
     }
-    let (site_name, logo_url) = branded(&state);
-    let mut ui = ui_text(&state);
+    let chrome = load_page_chrome(&state, &headers);
+    let mut ui = chrome.ui.clone();
     set_session_email_verification_banner(&state, &headers, &mut ui);
-    let mail_enabled = state.db.mail_settings().is_enabled();
+    let turnstile = state
+        .db
+        .forum_extended_settings()
+        .turnstile
+        .with_env_fallback();
+    let turnstile_enabled = turnstile.is_enabled();
+    let error_text = match query.err.as_deref() {
+        Some("turnstile") => ui.auth_turnstile_error.clone(),
+        _ => String::new(),
+    };
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(AdminAccessTemplate {
-        account_name: ui.sign_in.clone(),
-        account_avatar_url: String::new(),
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         ui,
-        base_path: state.base_path.clone(),
+        base_path: chrome.base_path,
         mode: "register".into(),
-        site_name,
-        logo_url,
-        is_admin: false,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
         csrf_token: csrf_token.clone(),
         active_tab: "register".into(),
         notice_text: String::new(),
-        error_text: String::new(),
-        mail_enabled,
+        error_text,
+        turnstile_enabled,
+        turnstile_site_key: if turnstile_enabled {
+            turnstile.site_key
+        } else {
+            String::new()
+        },
         stats: default_stats(&state.db),
         render_us: 0,
     });
@@ -196,6 +222,21 @@ pub(crate) async fn register_action(
             ui_text(&state).error_password_invalid,
         )
             .into_response();
+    }
+    let turnstile = state
+        .db
+        .forum_extended_settings()
+        .turnstile
+        .with_env_fallback();
+    if !verify_registration_turnstile(
+        &turnstile,
+        form.turnstile_token.as_deref().unwrap_or_default(),
+        Some(&ip),
+        TURNSTILE_SITEVERIFY_URL,
+    )
+    .await
+    {
+        return Redirect::to(&state.url("/register?err=turnstile")).into_response();
     }
     match state.db.register_user(username, email, &form.password) {
         Ok(new_user_id) => {
@@ -342,6 +383,68 @@ pub(crate) fn valid_email(email: &str) -> bool {
         })
 }
 
+const TURNSTILE_SITEVERIFY_URL: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+#[derive(serde::Deserialize)]
+struct TurnstileSiteverifyResponse {
+    success: bool,
+}
+
+async fn verify_registration_turnstile(
+    settings: &crate::models::TurnstileSettings,
+    token: &str,
+    remote_ip: Option<&str>,
+    endpoint: &str,
+) -> bool {
+    registration_turnstile_check(settings, || async move {
+        if token.trim().is_empty() || token.len() > 2048 {
+            return false;
+        }
+        let Ok(client) = reqwest::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .build()
+        else {
+            return false;
+        };
+        let mut fields = vec![
+            ("secret", settings.secret_key.as_str()),
+            ("response", token),
+        ];
+        if let Some(remote_ip) = remote_ip {
+            fields.push(("remoteip", remote_ip));
+        }
+        let response = match client.post(endpoint).form(&fields).send().await {
+            Ok(response) if response.status().is_success() => response,
+            _ => return false,
+        };
+        response
+            .text()
+            .await
+            .is_ok_and(|body| parse_turnstile_siteverify(true, &body))
+    })
+    .await
+}
+
+async fn registration_turnstile_check<F, Fut>(
+    settings: &crate::models::TurnstileSettings,
+    verify: F,
+) -> bool
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    if !settings.is_enabled() {
+        return true;
+    }
+    verify().await
+}
+
+fn parse_turnstile_siteverify(status_success: bool, response_body: &str) -> bool {
+    status_success
+        && serde_json::from_str::<TurnstileSiteverifyResponse>(response_body)
+            .is_ok_and(|result| result.success)
+}
+
 pub(crate) async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -368,8 +471,8 @@ pub(crate) async fn forgot_password_page(
     Query(query): Query<AuthPageQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let (site_name, logo_url) = branded(&state);
-    let mut ui = ui_text(&state);
+    let chrome = load_page_chrome(&state, &headers);
+    let mut ui = chrome.ui.clone();
     set_session_email_verification_banner(&state, &headers, &mut ui);
     let mail_enabled = state.db.mail_settings().is_enabled();
     let sent = query.notice.as_deref() == Some("sent");
@@ -379,15 +482,15 @@ pub(crate) async fn forgot_password_page(
     };
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(ForgotPasswordTemplate {
-        account_name: ui.sign_in.clone(),
-        account_avatar_url: String::new(),
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         ui,
-        base_path: state.base_path.clone(),
-        site_name,
-        logo_url,
-        is_admin: false,
+        base_path: chrome.base_path,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
         csrf_token: csrf_token.clone(),
-        active_tab: "admin".into(),
+        active_tab: "forgot-password".into(),
         mail_enabled,
         sent,
         error_text,
@@ -476,8 +579,8 @@ pub(crate) async fn reset_password_page(
     Query(query): Query<AuthPageQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let (site_name, logo_url) = branded(&state);
-    let mut ui = ui_text(&state);
+    let chrome = load_page_chrome(&state, &headers);
+    let mut ui = chrome.ui.clone();
     set_session_email_verification_banner(&state, &headers, &mut ui);
     let peek = state
         .db
@@ -494,15 +597,15 @@ pub(crate) async fn reset_password_page(
     };
     let csrf_token = pre_auth_csrf_token(&headers);
     let response = render_html(ResetPasswordTemplate {
-        account_name: ui.sign_in.clone(),
-        account_avatar_url: String::new(),
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
         ui,
-        base_path: state.base_path.clone(),
-        site_name,
-        logo_url,
-        is_admin: false,
+        base_path: chrome.base_path,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
         csrf_token: csrf_token.clone(),
-        active_tab: "admin".into(),
+        active_tab: "reset-password".into(),
         token,
         token_valid,
         target_username,
@@ -581,7 +684,14 @@ pub(crate) async fn verify_email_page(
 
 #[cfg(test)]
 mod tests {
-    use super::valid_email;
+    use super::{
+        parse_turnstile_siteverify, registration_turnstile_check, valid_email, AdminAccessTemplate,
+    };
+    use crate::{
+        i18n::UiText,
+        models::{ForumStats, SubnavShortcut, TurnstileSettings},
+    };
+    use askama::Template;
 
     #[test]
     fn validates_basic_emails() {
@@ -589,5 +699,102 @@ mod tests {
         assert!(!valid_email("not-an-email"));
         assert!(!valid_email("user@localhost"));
         assert!(!valid_email("bad email@example.com"));
+    }
+
+    #[tokio::test]
+    async fn turnstile_is_skipped_when_optional_keys_are_not_both_configured() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let settings = TurnstileSettings {
+            site_key: "public-site-key".into(),
+            secret_key: String::new(),
+        };
+        let verifier_called = AtomicBool::new(false);
+        let accepted = registration_turnstile_check(&settings, || async {
+            verifier_called.store(true, Ordering::SeqCst);
+            false
+        })
+        .await;
+        assert!(accepted);
+        assert!(!verifier_called.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn enabled_turnstile_requires_a_successful_siteverify_response() {
+        let settings = TurnstileSettings {
+            site_key: "public-site-key".into(),
+            secret_key: "private-secret-key".into(),
+        };
+        assert!(registration_turnstile_check(&settings, || async { true }).await);
+        assert!(!registration_turnstile_check(&settings, || async { false }).await);
+        assert!(parse_turnstile_siteverify(true, r#"{"success":true}"#));
+        assert!(!parse_turnstile_siteverify(true, r#"{"success":false}"#));
+        assert!(!parse_turnstile_siteverify(false, r#"{"success":true}"#));
+        assert!(!parse_turnstile_siteverify(true, "not-json"));
+    }
+
+    fn render_access(mode: &str, turnstile_enabled: bool) -> String {
+        let mut ui = UiText::new("en");
+        ui.site_nav_show_home = true;
+        ui.category_subnav_links = vec![SubnavShortcut {
+            id: 1,
+            label: "Example category".into(),
+            url: "/forums/example".into(),
+        }];
+        AdminAccessTemplate {
+            ui,
+            base_path: String::new(),
+            mode: mode.into(),
+            site_name: "Example Forum".into(),
+            logo_url: String::new(),
+            is_admin: false,
+            account_name: "Sign in".into(),
+            account_avatar_url: String::new(),
+            csrf_token: "csrf-token".into(),
+            active_tab: mode.into(),
+            notice_text: String::new(),
+            error_text: String::new(),
+            turnstile_enabled,
+            turnstile_site_key: if turnstile_enabled {
+                "site-key".into()
+            } else {
+                String::new()
+            },
+            stats: ForumStats {
+                total_threads: 0,
+                total_posts: 0,
+                total_users: 0,
+                unanswered_threads: 0,
+                site_tagline: String::new(),
+                announcement_text: String::new(),
+                announcement_style: "info".into(),
+                analytics_ga_id: String::new(),
+            },
+            render_us: 0,
+        }
+        .render()
+        .expect("render auth page")
+    }
+
+    #[test]
+    fn auth_templates_render_integrated_forms_and_conditional_turnstile() {
+        let login = render_access("login", true);
+        assert!(login.contains("class=\"forum-auth-board\""));
+        assert!(login.contains("Log in"));
+        assert!(login.contains("Example category"));
+        assert!(login.contains(">Home</a>"));
+        assert!(login.contains("Stay logged in"));
+        assert!(!login.contains("cf-turnstile"));
+        assert!(!login.contains("Back to forum"));
+        assert!(!login.contains("Passkey"));
+
+        let register_enabled = render_access("register", true);
+        assert!(register_enabled.contains("data-sitekey=\"site-key\""));
+        assert!(register_enabled.contains("turnstile_token"));
+        assert!(register_enabled.contains("https://challenges.cloudflare.com/turnstile/v0/api.js"));
+        assert!(register_enabled.contains("Already registered?"));
+
+        let register_disabled = render_access("register", false);
+        assert!(!register_disabled.contains("cf-turnstile"));
+        assert!(!register_disabled.contains("api.js"));
     }
 }

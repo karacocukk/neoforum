@@ -233,6 +233,11 @@ fn admin_routes() -> Router<AppState> {
             "/admin/settings",
             post(admin::admin_settings_action).layer(DefaultBodyLimit::max(512 * 1024)),
         )
+        .route("/admin/security", get(admin::admin_security_page))
+        .route(
+            "/admin/security/settings",
+            post(admin::admin_security_settings_action),
+        )
         .route("/admin/email", get(admin::email::admin_email_page))
         .route(
             "/admin/email/settings",

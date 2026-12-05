@@ -38,6 +38,51 @@ fn moderation_pin_lock_delete_and_audit_log_work() {
 }
 
 #[test]
+fn remember_me_controls_server_session_lifetime() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let session_only = db
+        .login_user_with_persistence("admin", "strong-pass-1234", false)
+        .unwrap()
+        .unwrap();
+    let persistent = db
+        .login_user_with_persistence("admin", "strong-pass-1234", true)
+        .unwrap()
+        .unwrap();
+    let conn = db.conn.lock().unwrap();
+    let expiry = |token: &str| -> String {
+        conn.query_row(
+            "SELECT expires_at FROM user_sessions WHERE token = ?1",
+            [token],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    let session_expiry = chrono::DateTime::parse_from_rfc3339(&expiry(&session_only)).unwrap();
+    let persistent_expiry = chrono::DateTime::parse_from_rfc3339(&expiry(&persistent)).unwrap();
+    let difference = (persistent_expiry - session_expiry).num_hours();
+    assert!((12 * 24..14 * 24).contains(&difference));
+}
+
+#[test]
+fn turnstile_settings_roundtrip_through_forum_settings() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let mut settings = db.forum_extended_settings();
+    settings.turnstile.site_key = "public-site-key".into();
+    settings.turnstile.secret_key = "private-secret-key".into();
+
+    db.save_extended_settings(1, &settings).unwrap();
+
+    let saved = db.forum_extended_settings();
+    assert_eq!(saved.turnstile.site_key, "public-site-key");
+    assert_eq!(saved.turnstile.secret_key, "private-secret-key");
+    assert!(saved.turnstile.is_enabled());
+}
+
+#[test]
 fn profiles_bookmarks_and_report_queue_work() {
     let db = Db::open(":memory:").expect("in-memory db");
     db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")

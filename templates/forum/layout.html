@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=39" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=40" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -242,13 +242,13 @@
           <a href="{{ base_path }}/login" class="account-name">{{ ui.sign_in }}</a>
           <a href="{{ base_path }}/register" class="account-admin-link">{{ ui.register }}</a>
           {% endif %}
-          <a href="{% if account_name != ui.sign_in %}{{ base_path }}/notifications{% else %}{{ base_path }}/unanswered{% endif %}" class="account-icon-link" title="{% if account_name != ui.sign_in %}{{ ui.notifications_title }}{% else %}{{ ui.unanswered_title }}{% endif %}" aria-label="{% if account_name != ui.sign_in %}{{ ui.notifications_title }}{% else %}{{ ui.unanswered_title }}{% endif %}">
+          {% if account_name != ui.sign_in %}<a href="{{ base_path }}/notifications" class="account-icon-link" title="{{ ui.notifications_title }}" aria-label="{{ ui.notifications_title }}">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
               <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
             </svg>
-            {% if account_name != ui.sign_in %}<span hx-get="{{ base_path }}/notifications/unread-count" hx-trigger="load, every 60s" hx-swap="outerHTML" aria-live="polite"></span>{% endif %}
-          </a>
+            <span hx-get="{{ base_path }}/notifications/unread-count" hx-trigger="load, every 60s" hx-swap="outerHTML" aria-live="polite"></span>
+          </a>{% endif %}
         </div>
       </div>
     </div>

@@ -202,7 +202,11 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert_eq!(res.body, "ok");
     assert_eq!(res.header("x-frame-options"), Some("DENY"));
     assert_eq!(res.header("x-content-type-options"), Some("nosniff"));
-    assert!(res.header("content-security-policy").is_some());
+    let csp = res
+        .header("content-security-policy")
+        .expect("content security policy");
+    assert!(csp.contains("script-src") && csp.contains("https://challenges.cloudflare.com"));
+    assert!(csp.contains("frame-src https://challenges.cloudflare.com"));
 
     // 2. Uninstalled forum redirects to /install
     let res = send_http(addr, "GET", "/", None, &[], None).await;
@@ -802,10 +806,29 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert_eq!(admin_forums.status, 200);
     assert!(admin_forums.body.contains("Staff Lounge"));
 
-    // 12. Public forgot-password & invalid reset/verify token endpoints render cleanly
+    // 12. Public auth routes use populated forum chrome and render cleanly
+    let login = send_http(addr, "GET", "/login", None, &[], None).await;
+    assert_eq!(login.status, 200);
+    assert!(login
+        .body
+        .contains("class=\"forum-auth-heading\">Log in</h1>"));
+    assert!(login.body.contains(">Rust Talk</a>"));
+    assert!(!login.body.contains("class=\"account-icon-link\""));
+    assert!(login.body.contains("name=\"remember_me\""));
+
+    let register = send_http(addr, "GET", "/register", None, &[], None).await;
+    assert_eq!(register.status, 200);
+    assert!(register
+        .body
+        .contains("class=\"forum-auth-heading\">Register</h1>"));
+    assert!(register.body.contains(">Rust Talk</a>"));
+    assert!(!register.body.contains("cf-turnstile"));
+
+    // Public forgot-password & invalid reset/verify token endpoints render cleanly
     let fp = send_http(addr, "GET", "/forgot-password", None, &[], None).await;
     assert_eq!(fp.status, 200);
     assert!(fp.body.contains("Send reset link"));
+    assert!(fp.body.contains(">Rust Talk</a>"));
 
     let bad_reset = send_http(
         addr,
@@ -818,6 +841,7 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     .await;
     assert_eq!(bad_reset.status, 200);
     assert!(bad_reset.body.contains("invalid or has expired"));
+    assert!(bad_reset.body.contains(">Rust Talk</a>"));
 
     let bad_verify = send_http(
         addr,

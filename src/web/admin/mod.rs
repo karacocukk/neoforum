@@ -6,7 +6,9 @@ pub mod moderation;
 use crate::{
     db::SessionContext,
     i18n::UiText,
-    models::{AdminSystemInfo, AuditLogEntry, ForumExtendedSettings, SocialLinks},
+    models::{
+        AdminSystemInfo, AuditLogEntry, ForumExtendedSettings, SocialLinks, TurnstileSettings,
+    },
     ops,
     security::{cookie_secure_flag, save_uploaded_logo, trust_proxy_enabled},
     web::{context::*, forms::*, templates::*},
@@ -101,6 +103,7 @@ pub(super) fn resolve_error_text(ui: &UiText, code: Option<&str>) -> String {
         Some("mail_template_invalid") => ui.admin_err_mail_template_invalid.clone(),
         Some("invalid_navigation") => ui.admin_navigation_invalid.clone(),
         Some("invalid_social_links") => ui.admin_social_links_invalid.clone(),
+        Some("invalid_turnstile") => ui.admin_turnstile_invalid.clone(),
         _ => String::new(),
     }
 }
@@ -276,6 +279,92 @@ pub(crate) async fn admin_settings_page(
         settings,
         custom_nav_slots,
     })
+}
+
+pub(crate) async fn admin_security_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AdminNoticeQuery>,
+) -> Response {
+    let (_token, ctx) = match require_admin_session(&state, &headers) {
+        Ok(value) => value,
+        Err(response) => return *response,
+    };
+    let ui = ui_text(&state);
+    let settings = state.db.forum_extended_settings();
+    let effective_turnstile = settings.turnstile.clone().with_env_fallback();
+    let open_reports_count = state
+        .db
+        .admin_dashboard_metrics()
+        .map(|metrics| metrics.open_reports)
+        .unwrap_or(0);
+    let (site_name, logo_url) = branded(&state);
+    render_html(AdminSecurityTemplate {
+        ui: ui.clone(),
+        base_path: state.base_path.clone(),
+        section: "security".into(),
+        site_name,
+        logo_url,
+        admin_name: ctx.username,
+        csrf_token: ctx.csrf_token,
+        open_reports_count,
+        notice_text: resolve_notice_text(&ui, query.notice.as_deref()),
+        error_text: resolve_error_text(&ui, query.err.as_deref()),
+        turnstile_site_key: settings.turnstile.site_key,
+        turnstile_secret_saved: !settings.turnstile.secret_key.is_empty(),
+        turnstile_secret_configured: !effective_turnstile.secret_key.is_empty(),
+        cookie_secure: !cookie_secure_flag().is_empty(),
+        trust_proxy: trust_proxy_enabled(),
+        require_email_verification: state.db.mail_settings().require_email_verification,
+    })
+}
+
+pub(crate) async fn admin_security_settings_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AdminSecuritySettingsForm>,
+) -> Response {
+    let ctx = match require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(value) => value,
+        Err(response) => return *response,
+    };
+    let mut settings = state.db.forum_extended_settings();
+    let site_key = form
+        .turnstile_site_key
+        .as_deref()
+        .unwrap_or(&settings.turnstile.site_key)
+        .trim();
+    let secret_key = if matches!(
+        form.clear_turnstile_secret.as_deref(),
+        Some("1") | Some("on") | Some("true")
+    ) {
+        String::new()
+    } else {
+        form.turnstile_secret_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(&settings.turnstile.secret_key)
+            .to_string()
+    };
+    if !TurnstileSettings::valid_key(site_key) || !TurnstileSettings::valid_key(&secret_key) {
+        return Redirect::to(&state.url("/admin/security?err=invalid_turnstile")).into_response();
+    }
+    settings.turnstile = TurnstileSettings {
+        site_key: site_key.to_string(),
+        secret_key,
+    };
+    match state.db.save_extended_settings(ctx.user_id, &settings) {
+        Ok(()) => Redirect::to(&state.url("/admin/security?notice=settings_saved")).into_response(),
+        Err(err) => {
+            tracing::error!(?err, "failed to save security settings");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_settings_save,
+            )
+                .into_response()
+        }
+    }
 }
 
 pub(crate) async fn admin_system_page(
@@ -664,6 +753,7 @@ pub(crate) async fn admin_settings_action(
         site_navigation,
         site_navigation_custom_links_configured,
         social_links,
+        turnstile: existing.turnstile,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
         Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),

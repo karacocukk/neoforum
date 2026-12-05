@@ -148,7 +148,8 @@ pub(crate) struct AdminAccessTemplate {
     pub(crate) active_tab: String,
     pub(crate) notice_text: String,
     pub(crate) error_text: String,
-    pub(crate) mail_enabled: bool,
+    pub(crate) turnstile_enabled: bool,
+    pub(crate) turnstile_site_key: String,
     pub(crate) stats: ForumStats,
     pub(crate) render_us: u128,
 }
@@ -263,6 +264,27 @@ pub(crate) struct AdminSettingsTemplate {
     pub(crate) error_text: String,
     pub(crate) settings: ForumExtendedSettings,
     pub(crate) custom_nav_slots: Vec<CustomNavigationLink>,
+}
+
+#[derive(Template)]
+#[template(path = "admin/security.html")]
+pub(crate) struct AdminSecurityTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) turnstile_site_key: String,
+    pub(crate) turnstile_secret_saved: bool,
+    pub(crate) turnstile_secret_configured: bool,
+    pub(crate) cookie_secure: bool,
+    pub(crate) trust_proxy: bool,
+    pub(crate) require_email_verification: bool,
 }
 
 #[derive(Template)]

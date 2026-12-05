@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 
 use crate::models::{
     CustomNavigationLink, FeedNavigationSettings, ForumExtendedSettings, PrimaryNavigationSettings,
-    ProfilePostSummary, SiteNavigationSettings, SocialLinks, ThreadSummary, UserProfile,
+    ProfilePostSummary, SiteNavigationSettings, SocialLinks, ThreadSummary, TurnstileSettings,
+    UserProfile,
 };
 use crate::permissions::Actor;
 
@@ -270,6 +271,10 @@ impl Db {
             discord: SocialLinks::validated_url(&get_str("social_discord_url", ""))
                 .unwrap_or_default(),
         };
+        let turnstile = TurnstileSettings {
+            site_key: get_str("turnstile_site_key", ""),
+            secret_key: get_str("turnstile_secret_key", ""),
+        };
         let legacy_navigation =
             serde_json::from_str::<PrimaryNavigationSettings>(&get_str("primary_navigation", ""))
                 .unwrap_or_default();
@@ -324,6 +329,7 @@ impl Db {
             site_navigation,
             site_navigation_custom_links_configured,
             social_links,
+            turnstile,
         }
     }
 
@@ -378,6 +384,8 @@ impl Db {
         upsert("social_youtube_url", &settings.social_links.youtube)?;
         upsert("social_github_url", &settings.social_links.github)?;
         upsert("social_discord_url", &settings.social_links.discord)?;
+        upsert("turnstile_site_key", &settings.turnstile.site_key)?;
+        upsert("turnstile_secret_key", &settings.turnstile.secret_key)?;
         upsert(
             "site_navigation_custom_links_configured",
             if settings.site_navigation_custom_links_configured {

@@ -169,6 +169,36 @@ impl SocialLinks {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TurnstileSettings {
+    pub site_key: String,
+    #[serde(skip_serializing)]
+    pub secret_key: String,
+}
+
+impl TurnstileSettings {
+    pub fn is_enabled(&self) -> bool {
+        !self.site_key.trim().is_empty() && !self.secret_key.trim().is_empty()
+    }
+
+    pub fn with_env_fallback(mut self) -> Self {
+        if self.site_key.trim().is_empty() {
+            self.site_key = std::env::var("NEOFORUM_TURNSTILE_SITE_KEY").unwrap_or_default();
+        }
+        if self.secret_key.trim().is_empty() {
+            self.secret_key = std::env::var("NEOFORUM_TURNSTILE_SECRET_KEY").unwrap_or_default();
+        }
+        self
+    }
+
+    pub fn valid_key(value: &str) -> bool {
+        value.len() <= 512
+            && !value
+                .chars()
+                .any(|character| character.is_control() || character.is_whitespace())
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AuditLogEntry {
     pub id: i64,
@@ -215,11 +245,12 @@ pub struct ForumExtendedSettings {
     pub site_navigation: SiteNavigationSettings,
     pub site_navigation_custom_links_configured: bool,
     pub social_links: SocialLinks,
+    pub turnstile: TurnstileSettings,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::SocialLinks;
+    use super::{SocialLinks, TurnstileSettings};
 
     #[test]
     fn validates_optional_social_links_as_http_or_https_urls() {
@@ -257,6 +288,20 @@ mod tests {
                 "unexpectedly accepted {value:?}"
             );
         }
+    }
+
+    #[test]
+    fn turnstile_requires_both_keys_and_rejects_unsafe_key_values() {
+        let mut settings = TurnstileSettings {
+            site_key: "site-key".into(),
+            secret_key: String::new(),
+        };
+        assert!(!settings.is_enabled());
+        settings.secret_key = "secret-key".into();
+        assert!(settings.is_enabled());
+        assert!(TurnstileSettings::valid_key(&settings.site_key));
+        assert!(!TurnstileSettings::valid_key("site key"));
+        assert!(!TurnstileSettings::valid_key(&"x".repeat(513)));
     }
 }
 

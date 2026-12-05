@@ -144,6 +144,7 @@ pub(crate) struct AdminSetupForm {
 pub(crate) struct AdminLoginForm {
     pub(crate) login: String,
     pub(crate) password: String,
+    pub(crate) remember_me: Option<String>,
     pub(crate) csrf_token: String,
 }
 
@@ -153,6 +154,7 @@ pub(crate) struct RegisterForm {
     pub(crate) email: String,
     pub(crate) password: String,
     pub(crate) password_confirm: String,
+    pub(crate) turnstile_token: Option<String>,
     pub(crate) csrf_token: String,
 }
 
@@ -216,6 +218,14 @@ pub(crate) struct AdminSettingsForm {
     pub(crate) custom_nav_label_4: Option<String>,
     pub(crate) custom_nav_url_4: Option<String>,
     pub(crate) custom_nav_new_tab_4: Option<String>,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AdminSecuritySettingsForm {
+    pub(crate) turnstile_site_key: Option<String>,
+    pub(crate) turnstile_secret_key: Option<String>,
+    pub(crate) clear_turnstile_secret: Option<String>,
     pub(crate) csrf_token: String,
 }
 

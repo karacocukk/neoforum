@@ -11,6 +11,8 @@ NeoForum compiles into a single Rust binary backed by SQLite in WAL mode. It is 
 | `NEOFORUM_UPLOADS_DIR` | Sibling `uploads/` directory beside `NEOFORUM_DB` | Optional persistent directory for logos, avatars, and post images |
 | `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` behind HTTPS to enable `Secure` session/CSRF cookies and HSTS |
 | `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limits read `X-Forwarded-For` / `X-Real-IP` |
+| `NEOFORUM_TURNSTILE_SITE_KEY` | *(unset)* | Optional Cloudflare Turnstile public site key; used when the database setting is blank |
+| `NEOFORUM_TURNSTILE_SECRET_KEY` | *(unset)* | Optional Cloudflare Turnstile secret; used when the database setting is blank |
 | `RUST_LOG` | `neo_forum=info` | Structured tracing log filter |
 
 ## 2. Linux `systemd` Service
@@ -86,6 +88,8 @@ server {
 ```
 
 Always set `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` when serving behind Caddy or Nginx so cookies carry the `Secure` flag, HSTS is enabled, and per-IP rate limiting tracks real client IPs rather than `127.0.0.1`.
+
+Registration Turnstile protection is optional. Configure both keys under **Admin → Security → Cloudflare Turnstile**, or provide both environment variables above. Database values take precedence over environment values. The registration widget and server-side Cloudflare Siteverify check are enabled only when both effective keys are present; leaving both unset keeps registration usable without an external challenge. To disable environment-provided keys, remove them from the service environment and restart NeoForum.
 
 ## 4. Docker Compose
 

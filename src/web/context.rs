@@ -324,13 +324,23 @@ pub(crate) fn db_error_response(
 }
 
 pub(crate) fn session_cookie_response(
-    mut response: Response,
+    response: Response,
     token: &str,
     cookie_path: &str,
 ) -> Response {
+    session_cookie_response_with_persistence(response, token, cookie_path, true)
+}
+
+pub(crate) fn session_cookie_response_with_persistence(
+    mut response: Response,
+    token: &str,
+    cookie_path: &str,
+    remember_me: bool,
+) -> Response {
     let secure = cookie_secure_flag();
+    let max_age = if remember_me { "; Max-Age=1209600" } else { "" };
     let value = format!(
-        "{SESSION_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=1209600{secure}"
+        "{SESSION_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict{max_age}{secure}"
     );
     if let Ok(value) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -440,4 +450,41 @@ pub(crate) async fn installation_guard(
         return Redirect::to(&state.url("/install")).into_response();
     }
     next.run(req).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::session_cookie_response_with_persistence;
+    use axum::{http::StatusCode, response::IntoResponse};
+
+    #[test]
+    fn remember_me_controls_cookie_persistence() {
+        let persistent = session_cookie_response_with_persistence(
+            StatusCode::OK.into_response(),
+            "session-token",
+            "/",
+            true,
+        );
+        let session_only = session_cookie_response_with_persistence(
+            StatusCode::OK.into_response(),
+            "session-token",
+            "/",
+            false,
+        );
+
+        let persistent_cookie = persistent
+            .headers()
+            .get(axum::http::header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        let session_cookie = session_only
+            .headers()
+            .get(axum::http::header::SET_COOKIE)
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert!(persistent_cookie.contains("Max-Age=1209600"));
+        assert!(!session_cookie.contains("Max-Age="));
+    }
 }

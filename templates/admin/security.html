@@ -1,0 +1,40 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}{{ site_name }} · {{ ui.admin_nav_security }} · {{ ui.administration }}{% endblock %}
+{% block page_heading %}{{ ui.admin_nav_security }}{% endblock %}
+
+{% block content %}
+<div class="adm-stack">
+  <section class="adm-card">
+    <div class="adm-card-head"><div><h2>{{ ui.admin_security_overview }}</h2><p>{{ ui.admin_security_overview_hint }}</p></div></div>
+    <div class="adm-form-grid">
+      <div class="adm-field"><strong>{{ ui.admin_security_https }}</strong><p class="field-help">{% if cookie_secure %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %}</p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_proxy }}</strong><p class="field-help">{% if trust_proxy %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %}</p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_email_verification }}</strong><p class="field-help">{% if require_email_verification %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %} · <a href="{{ base_path }}/admin/email">{{ ui.admin_security_manage_email }}</a></p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_csrf_rate }}</strong><p class="field-help">{{ ui.admin_security_csrf_rate_hint }}</p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_password_sessions }}</strong><p class="field-help">{{ ui.admin_security_password_sessions_hint }}</p></div>
+      <div class="adm-field"><strong>{{ ui.admin_security_uploads }}</strong><p class="field-help">{{ ui.admin_security_uploads_hint }}</p></div>
+    </div>
+    <p class="field-help">{{ ui.admin_security_env_hint }}</p>
+  </section>
+
+  <form method="post" action="{{ base_path }}/admin/security/settings" class="adm-card">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <div class="adm-card-head"><div><h2>{{ ui.admin_turnstile_title }}</h2><p>{{ ui.admin_turnstile_hint }}</p></div></div>
+    <div class="adm-form-grid">
+      <div class="adm-field adm-field-full">
+        <label for="turnstile_site_key">{{ ui.admin_turnstile_site_key }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="turnstile_site_key" name="turnstile_site_key" value="{{ turnstile_site_key }}" maxlength="512" autocomplete="off" />
+      </div>
+      <div class="adm-field adm-field-full">
+        <label for="turnstile_secret_key">{{ ui.admin_turnstile_secret_key }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="turnstile_secret_key" name="turnstile_secret_key" type="password" value="" maxlength="512" autocomplete="new-password" />
+        {% if turnstile_secret_configured %}<p class="field-help">{{ ui.admin_turnstile_secret_saved }}</p>{% endif %}
+      </div>
+      {% if turnstile_secret_saved %}<div class="adm-field adm-field-full"><label><input type="checkbox" name="clear_turnstile_secret" value="1" /> {{ ui.admin_turnstile_clear_secret }}</label></div>{% endif %}
+      <div class="adm-field adm-field-full"><p class="field-help">{{ ui.admin_turnstile_env_hint }}</p></div>
+    </div>
+    <div class="adm-save-bar"><button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button></div>
+  </form>
+</div>
+{% endblock %}

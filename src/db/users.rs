@@ -188,6 +188,15 @@ impl Db {
     }
 
     pub fn login_user(&self, login: &str, password: &str) -> Result<Option<String>> {
+        self.login_user_with_persistence(login, password, true)
+    }
+
+    pub fn login_user_with_persistence(
+        &self,
+        login: &str,
+        password: &str,
+        remember_me: bool,
+    ) -> Result<Option<String>> {
         let conn = self.conn.lock().unwrap();
         let row: rusqlite::Result<(i64, String, i64)> = conn.query_row(
             "SELECT id, password_hash, COALESCE(is_banned, 0) FROM users WHERE (username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE) AND password_hash IS NOT NULL",
@@ -218,7 +227,7 @@ impl Db {
         );
         let token = crate::security::generate_token();
         let csrf = crate::security::generate_token();
-        let expires = (now + Duration::days(14)).to_rfc3339();
+        let expires = (now + Duration::days(if remember_me { 14 } else { 1 })).to_rfc3339();
         conn.execute("INSERT INTO user_sessions (token, user_id, csrf_token, expires_at) VALUES (?1, ?2, ?3, ?4)", params![token, user_id, csrf, expires])?;
         Ok(Some(token))
     }

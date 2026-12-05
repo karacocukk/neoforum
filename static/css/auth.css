@@ -164,3 +164,49 @@
   margin-top: 6px;
 }
 
+/* Integrated public forum login and registration forms */
+.forum-auth-page { padding: 30px 0 48px; }
+.forum-auth-heading { margin: 0; color: var(--text); font-size: clamp(1.65rem, 3vw, 2rem); line-height: 1.2; letter-spacing: -.025em; }
+.forum-auth-intro { margin: 8px 0 22px; color: var(--text-secondary); }
+.forum-auth-page > .account-banner { margin: 0 0 16px; }
+.forum-auth-board { width: 100%; overflow: hidden; border: 1px solid var(--border); border-top: 3px solid var(--steel); background: var(--bg-surface); }
+.forum-auth-form { display: grid; }
+.forum-auth-row, .forum-auth-submit-row { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-width: 0; }
+.forum-auth-row + .forum-auth-row { border-top: 1px solid var(--border-soft); }
+.forum-auth-label { display: flex; min-width: 0; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; padding: 18px 20px; color: var(--text); background: var(--bg-ice); text-align: right; }
+.forum-auth-label label, .forum-auth-label > span { margin: 0; font-size: .91rem; font-weight: 650; }
+.forum-auth-label small { color: var(--text-muted); font-size: .72rem; }
+.forum-auth-field { display: grid; min-width: 0; align-content: center; gap: 7px; padding: 16px 22px; }
+.forum-auth-field > input, .forum-auth-field .password-field-wrap input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: var(--bg-surface); font: inherit; }
+.forum-auth-field > input:focus, .forum-auth-field .password-field-wrap input:focus { outline: 2px solid color-mix(in srgb, var(--steel) 30%, transparent); border-color: var(--steel); }
+.forum-auth-field > small { color: var(--text-muted); font-size: .78rem; line-height: 1.45; }
+.forum-auth-field .pw-strength { margin: 2px 0; }
+.forum-auth-field .pw-strength[hidden] { display: none; }
+.forum-auth-field .pw-match-label:empty { display: none; }
+.forum-auth-field .auth-forgot-link { justify-self: start; }
+.forum-auth-checkbox { display: inline-flex; min-height: 28px; align-items: center; gap: 9px; color: var(--text-secondary); font-size: .9rem; cursor: pointer; }
+.forum-auth-checkbox input { width: 17px; height: 17px; margin: 0; accent-color: var(--steel); }
+.forum-auth-submit-row { border-top: 1px solid var(--border); background: var(--bg-ice); }
+.forum-auth-submit-row > div { display: flex; min-width: 0; align-items: center; padding: 14px 22px; }
+.forum-auth-submit { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 9px; margin: 0; padding: 10px 20px; font-size: .92rem; text-transform: none; cursor: pointer; }
+.forum-auth-submit svg { flex: 0 0 auto; }
+.forum-auth-switch { margin: 22px 0 0; color: var(--text-secondary); text-align: center; }
+.forum-auth-switch a { font-weight: 650; }
+.forum-auth-turnstile-row .forum-auth-field { align-items: start; }
+.forum-auth-turnstile-row .cf-turnstile { min-height: 65px; }
+
+@media (max-width: 767px) {
+  .forum-auth-page { padding: 22px 0 36px; }
+  .forum-auth-intro { margin-bottom: 18px; }
+  .forum-auth-row, .forum-auth-submit-row { grid-template-columns: minmax(0, 1fr); }
+  .forum-auth-label { align-items: flex-start; padding: 13px 16px 3px; background: transparent; text-align: left; }
+  .forum-auth-label small { display: inline; }
+  .forum-auth-label label, .forum-auth-label > span { display: flex; align-items: baseline; gap: 8px; }
+  .forum-auth-field { padding: 8px 16px 16px; }
+  .forum-auth-submit-row > span { display: none; }
+  .forum-auth-submit-row > div { padding: 14px 16px; }
+  .forum-auth-submit { width: 100%; }
+  .forum-auth-remember-row .forum-auth-label { display: none; }
+  .forum-auth-remember-row .forum-auth-field { padding-top: 12px; }
+}
+
