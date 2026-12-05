@@ -641,10 +641,11 @@
   });
   document.getElementById('reply-emoji-close').addEventListener('click', closeEmojiPicker);
   emojiSearch.addEventListener('input', renderEmojis);
-  document.querySelectorAll('[data-emoji-category]').forEach((button) => button.addEventListener('click', () => {
+  document.querySelectorAll('[data-emoji-category]').forEach((button) => button.addEventListener('click', (event) => {
     activeEmojiCategory = button.dataset.emojiCategory;
     document.querySelectorAll('[data-emoji-category]').forEach((tab) => tab.setAttribute('aria-pressed', String(tab === button)));
     renderEmojis();
+    if (event.detail > 0) button.blur();
   }));
   document.addEventListener('click', (event) => {
     if (!emojiPicker.hidden && !emojiPicker.contains(event.target) && !emojiToggle.contains(event.target)) closeEmojiPicker();
