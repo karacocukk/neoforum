@@ -4101,19 +4101,9 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     margin-left: 0;
   }
 
-  .thread-toolbar,
-  .thread-header-meta,
   .thread-bottom-bar {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .thread-toolbar .toolbar-left,
-  .thread-toolbar .toolbar-right {
-    display: flex;
-    width: 100%;
-    flex-wrap: wrap;
-    gap: 6px;
   }
 
   .quick-reply-panel {
