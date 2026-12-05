@@ -3360,6 +3360,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .main-shell > .nf-subforums-block,
   .main-shell > .forum-list-empty-board {
     width: calc(100% + 36px);
+    max-width: none;
     margin-right: -18px;
     margin-left: -18px;
   }
