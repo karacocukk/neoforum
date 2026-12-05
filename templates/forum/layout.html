@@ -48,7 +48,7 @@
         </a>
 
         <div class="masthead-right">
-          <span class="masthead-tip">{{ ui.masthead_tip_lead }} <a href="{{ base_path }}/new">{{ ui.masthead_tip_link }}</a></span>
+          <span class="masthead-tip">{{ ui.masthead_tip_lead }} {% if ui.can_create_threads %}<a href="{{ base_path }}/new">{{ ui.masthead_tip_link }}</a>{% else %}{{ ui.masthead_tip_link }}{% endif %}</span>
           <div class="masthead-icons">
             <button type="button" class="masthead-icon-btn" id="width-toggle" title="{{ ui.wide_layout_toggle }}" aria-label="{{ ui.wide_layout_toggle }}">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

@@ -188,6 +188,12 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
             csrf_token: String::new(),
         },
     };
+    ui.can_create_threads = session.user_id.is_some()
+        && state
+            .db
+            .list_postable_forums_for(session.actor())
+            .map(|forums| !forums.is_empty())
+            .unwrap_or(false);
     ui.show_email_verification_banner = email_verification_banner_visible(
         state,
         session.user_id,

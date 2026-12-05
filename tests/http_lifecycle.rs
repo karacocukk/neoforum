@@ -1,4 +1,8 @@
-use neo_forum::{build_router, db::Db, AppState};
+use neo_forum::{
+    build_router,
+    db::{Db, MailSettingsUpdate, NodeInput},
+    AppState,
+};
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -123,6 +127,67 @@ async fn spawn_app(state: AppState) -> SocketAddr {
         .unwrap();
     });
     addr
+}
+
+fn create_test_forum(db: &Db, name: &str, post_access: &str, reply_access: &str) -> i64 {
+    db.create_node(
+        1,
+        &NodeInput {
+            node_type: "forum",
+            parent_id: None,
+            name,
+            custom_slug: None,
+            description: "Permission test forum",
+            sort_order: None,
+            display_in_list: true,
+            allow_posting: true,
+            view_access: "everyone",
+            post_access,
+            reply_access,
+            link_url: "",
+            subnav_enabled: false,
+            subnav_label: "",
+            subnav_order: 0,
+        },
+    )
+    .unwrap()
+}
+
+fn login_session(db: &Db, username: &str, password: &str) -> (String, String, i64) {
+    let token = db.login_user(username, password).unwrap().unwrap();
+    let context = db.session_context(&token).unwrap().unwrap();
+    (
+        format!("neoforum_session={token}"),
+        context.csrf_token,
+        context.user_id,
+    )
+}
+
+fn update_test_mail_settings(db: &Db, require_email_verification: bool) {
+    db.update_mail_settings(
+        1,
+        &MailSettingsUpdate {
+            site_base_url: "http://localhost",
+            provider: "smtp",
+            from_name: "NeoForum",
+            from_email: "forum@example.test",
+            reply_to: "",
+            smtp_host: "localhost",
+            smtp_port: 2525,
+            smtp_security: "none",
+            smtp_username: "",
+            smtp_password: "",
+            clear_smtp_password: false,
+            api_key: "",
+            clear_api_key: false,
+            mailgun_domain: "",
+            mailgun_region: "us",
+            postmark_stream: "",
+            require_email_verification,
+            send_welcome_email: false,
+        },
+    )
+    .unwrap();
 }
 
 #[tokio::test]
@@ -1192,4 +1257,701 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(sitemap
         .body
         .contains("<loc>http://getneotiler.com/social/forums/apple-silicon.1/</loc>"));
+}
+
+#[tokio::test]
+async fn guests_and_non_writers_do_not_see_thread_creation_controls() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let staff_forum = create_test_forum(&db, "Staff Only", "staff", "members");
+    let member_id = db
+        .register_user("reader", "reader@example.test", "strong-pass-5678")
+        .unwrap();
+    let (member_cookie, member_csrf, _) = login_session(&db, "reader", "strong-pass-5678");
+    let category = db.get_category_by_id(staff_forum).unwrap().unwrap();
+    let addr = spawn_app(AppState::new(db)).await;
+
+    let guest_forums = send_http(addr, "GET", "/forums", None, &[], None).await;
+    assert_eq!(guest_forums.status, 200);
+    assert!(!guest_forums.body.contains("href=\"/new\""));
+    let guest_home = send_http(addr, "GET", "/", None, &[], None).await;
+    assert_eq!(guest_home.status, 200);
+    assert!(!guest_home.body.contains("href=\"/new\""));
+    let guest_new = send_http(addr, "GET", "/new", None, &[], None).await;
+    assert_eq!(guest_new.status, 303);
+    assert_eq!(guest_new.header("location"), Some("/login"));
+
+    let member_forums = send_http(addr, "GET", "/forums", Some(&member_cookie), &[], None).await;
+    assert_eq!(member_forums.status, 200);
+    assert!(!member_forums.body.contains("href=\"/new\""));
+    let member_home = send_http(addr, "GET", "/", Some(&member_cookie), &[], None).await;
+    assert_eq!(member_home.status, 200);
+    assert!(!member_home.body.contains("href=\"/new\""));
+    let member_category = send_http(
+        addr,
+        "GET",
+        &format!("/forums/{}.{}/", category.slug, staff_forum),
+        Some(&member_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(member_category.status, 200);
+    assert!(!member_category
+        .body
+        .contains(&format!("href=\"/new?cat={staff_forum}\"")));
+    let member_new = send_http(addr, "GET", "/new", Some(&member_cookie), &[], None).await;
+    assert_eq!(member_new.status, 200);
+    assert!(!member_new.body.contains("action=\"/new\""));
+    assert!(!member_new.body.contains("href=\"/new\""));
+    let denied_thread = send_http(
+        addr,
+        "POST",
+        "/new",
+        Some(&member_cookie),
+        &[],
+        Some(&format!("category_id={staff_forum}&title=Denied+thread&body=Denied+body&csrf_token={member_csrf}")),
+    )
+    .await;
+    assert_eq!(denied_thread.status, 403);
+    assert_ne!(member_id, 1);
+}
+
+#[tokio::test]
+async fn post_controls_follow_login_reply_and_hidden_post_permissions() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let general = create_test_forum(&db, "General", "members", "members");
+    let no_replies = create_test_forum(&db, "Read Only Replies", "members", "staff");
+    let (thread_id, slug) = db
+        .create_thread(
+            general,
+            1,
+            "Permission thread",
+            None,
+            "Opening content",
+            false,
+        )
+        .unwrap();
+    let reply = db.add_reply(thread_id, 1, "Hidden reply content").unwrap();
+    db.set_post_hidden(reply.id, 1, true).unwrap();
+    let (closed_id, closed_slug) = db
+        .create_thread(
+            no_replies,
+            1,
+            "Reply closed",
+            None,
+            "No replies allowed",
+            false,
+        )
+        .unwrap();
+    db.register_user("member", "member@example.test", "strong-pass-5678")
+        .unwrap();
+    let moderator_id = db
+        .register_user("moderator", "moderator@example.test", "strong-pass-9012")
+        .unwrap();
+    db.set_user_moderator(moderator_id, 1, true).unwrap();
+    let (member_cookie, member_csrf, _) = login_session(&db, "member", "strong-pass-5678");
+    let (moderator_cookie, moderator_csrf, _) = login_session(&db, "moderator", "strong-pass-9012");
+    let (_, posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    let opening_post_id = posts[0].id;
+    let thread_path = format!("/threads/{slug}.{thread_id}/");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    let guest_thread = send_http(addr, "GET", &thread_path, None, &[], None).await;
+    assert_eq!(guest_thread.status, 200);
+    assert!(!guest_thread.body.contains("class=\"like-picker-wrap\""));
+    assert!(!guest_thread
+        .body
+        .contains(&format!("hx-post=\"/posts/{opening_post_id}/bookmark\"")));
+    assert!(!guest_thread
+        .body
+        .contains(&format!("hx-post=\"/posts/{opening_post_id}/report\"")));
+    assert!(!guest_thread
+        .body
+        .contains("class=\"nf-post-btn post-quote-button\""));
+    assert!(!guest_thread.body.contains("onclick=\"quotePost(this)\""));
+
+    let member_thread = send_http(addr, "GET", &thread_path, Some(&member_cookie), &[], None).await;
+    assert_eq!(member_thread.status, 200);
+    assert!(member_thread.body.contains("class=\"like-picker-wrap\""));
+    assert!(member_thread
+        .body
+        .contains(&format!("hx-post=\"/posts/{opening_post_id}/bookmark\"")));
+    assert!(member_thread
+        .body
+        .contains(&format!("hx-post=\"/posts/{opening_post_id}/report\"")));
+    assert!(member_thread
+        .body
+        .contains("class=\"nf-post-btn post-quote-button\""));
+    assert!(member_thread.body.contains("onclick=\"quotePost(this)\""));
+    let hidden_card = member_thread
+        .body
+        .split_once(&format!("id=\"post-{}\"", reply.id))
+        .unwrap()
+        .1
+        .split_once("</article>")
+        .unwrap()
+        .0;
+    assert!(hidden_card.contains("post-hidden-notice"));
+    assert!(!hidden_card.contains("/report\""));
+    assert!(!hidden_card.contains("/bookmark\""));
+    assert!(!hidden_card.contains("/react\""));
+    assert!(!hidden_card.contains("post-quote-button"));
+    assert!(!hidden_card.contains("quotePost(this)"));
+
+    let hidden_react = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/react", reply.id),
+        Some(&member_cookie),
+        &[("X-CSRF-Token", &member_csrf)],
+        Some("kind=like"),
+    )
+    .await;
+    assert_eq!(hidden_react.status, 404);
+    let hidden_bookmark = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/bookmark", reply.id),
+        Some(&member_cookie),
+        &[("X-CSRF-Token", &member_csrf)],
+        None,
+    )
+    .await;
+    assert_eq!(hidden_bookmark.status, 404);
+    let hidden_report = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/report", reply.id),
+        Some(&member_cookie),
+        &[("X-CSRF-Token", &member_csrf)],
+        None,
+    )
+    .await;
+    assert_eq!(hidden_report.status, 404);
+    let guest_report = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/report", opening_post_id),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(guest_report.status, 401);
+    let guest_react = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{opening_post_id}/react"),
+        None,
+        &[],
+        Some("kind=like"),
+    )
+    .await;
+    assert_eq!(guest_react.status, 401);
+    let guest_bookmark = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{opening_post_id}/bookmark"),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(guest_bookmark.status, 401);
+
+    for (path, body) in [
+        (format!("/posts/{}/react", reply.id), Some("kind=like")),
+        (format!("/posts/{}/bookmark", reply.id), None),
+        (format!("/posts/{}/report", reply.id), None),
+    ] {
+        let response = send_http(
+            addr,
+            "POST",
+            &path,
+            Some(&moderator_cookie),
+            &[("X-CSRF-Token", &moderator_csrf)],
+            body,
+        )
+        .await;
+        assert_eq!(response.status, 200, "{path}");
+    }
+
+    let closed_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{closed_slug}.{closed_id}/"),
+        Some(&member_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(closed_page.status, 200);
+    assert!(!closed_page
+        .body
+        .contains("class=\"nf-post-btn post-quote-button\""));
+    assert!(!closed_page.body.contains("onclick=\"quotePost(this)\""));
+    db.toggle_thread_lock(thread_id, 1).unwrap();
+    let locked_page = send_http(addr, "GET", &thread_path, Some(&member_cookie), &[], None).await;
+    assert_eq!(locked_page.status, 200);
+    assert!(!locked_page
+        .body
+        .contains("class=\"nf-post-btn post-quote-button\""));
+    assert!(!locked_page.body.contains("onclick=\"quotePost(this)\""));
+    let draft = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_id}/draft"),
+        Some(&member_cookie),
+        &[],
+        Some(&format!("body=Draft+text&csrf_token={member_csrf}")),
+    )
+    .await;
+    assert_eq!(draft.status, 403);
+    assert_ne!(moderator_id, 1);
+}
+
+#[tokio::test]
+async fn attachment_upload_enforces_scope_verification_cooldown_mute_and_rate_limit() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let general = create_test_forum(&db, "General", "members", "members");
+    let staff_only = create_test_forum(&db, "Staff Posting", "staff", "members");
+    let replies_closed = create_test_forum(&db, "No Replies", "members", "staff");
+    let (thread_id, _) = db
+        .create_thread(
+            general,
+            1,
+            "Attachment thread",
+            None,
+            "Opening content",
+            false,
+        )
+        .unwrap();
+    let (closed_thread_id, _) = db
+        .create_thread(
+            replies_closed,
+            1,
+            "Closed replies",
+            None,
+            "Opening content",
+            false,
+        )
+        .unwrap();
+    let member_id = db
+        .register_user("uploader", "uploader@example.test", "strong-pass-5678")
+        .unwrap();
+    let (member_cookie, csrf, _) = login_session(&db, "uploader", "strong-pass-5678");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+    let guest = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        None,
+        &[],
+        Some("data_url=invalid&thread_id=1&csrf_token=guest"),
+    )
+    .await;
+    assert_eq!(guest.status, 401);
+
+    let category_upload = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&category_id={general}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(
+        category_upload.status, 400,
+        "authorized category scope reaches image validation"
+    );
+    let reply_upload = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&thread_id={thread_id}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(
+        reply_upload.status, 400,
+        "authorized reply scope reaches image validation"
+    );
+    let denied_category = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&category_id={staff_only}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(denied_category.status, 403);
+    let denied_reply = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&thread_id={closed_thread_id}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(denied_reply.status, 403);
+
+    db.toggle_thread_lock(thread_id, 1).unwrap();
+    let locked_upload = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&thread_id={thread_id}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(locked_upload.status, 403);
+    db.toggle_thread_lock(thread_id, 1).unwrap();
+
+    update_test_mail_settings(&db, true);
+    let unverified_upload = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&thread_id={thread_id}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(unverified_upload.status, 403);
+    update_test_mail_settings(&db, false);
+
+    let admin_cookie = login_session(&db, "admin", "strong-pass-1234").0;
+    let admin_csrf = db
+        .session_context(admin_cookie.trim_start_matches("neoforum_session="))
+        .unwrap()
+        .unwrap()
+        .csrf_token;
+    let cooldown_settings = send_http(
+        addr,
+        "POST",
+        "/admin/settings",
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("forum_name=NeoForum&forum_logo_url=&language=en&new_account_cooldown_mins=5&csrf_token={admin_csrf}")),
+    )
+    .await;
+    assert_eq!(cooldown_settings.status, 303);
+    let cooldown_upload = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&thread_id={thread_id}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(cooldown_upload.status, 429);
+    let clear_cooldown = send_http(
+        addr,
+        "POST",
+        "/admin/settings",
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("forum_name=NeoForum&forum_logo_url=&language=en&new_account_cooldown_mins=0&csrf_token={admin_csrf}")),
+    )
+    .await;
+    assert_eq!(clear_cooldown.status, 303);
+
+    assert!(db.mute_user(member_id, 1, 1, "test mute").unwrap());
+    let muted_upload = send_http(
+        addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&thread_id={thread_id}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(muted_upload.status, 429);
+    db.unmute_user(member_id, 1).unwrap();
+
+    let rate_addr = spawn_app(AppState::new(db)).await;
+    for _ in 0..20 {
+        let response = send_http(
+            rate_addr,
+            "POST",
+            "/attachments",
+            Some(&member_cookie),
+            &[],
+            Some(&format!(
+                "data_url=invalid&thread_id={thread_id}&csrf_token={csrf}"
+            )),
+        )
+        .await;
+        assert_eq!(response.status, 400);
+    }
+    let rate_limited = send_http(
+        rate_addr,
+        "POST",
+        "/attachments",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "data_url=invalid&thread_id={thread_id}&csrf_token={csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(rate_limited.status, 429);
+}
+
+#[tokio::test]
+async fn notification_reads_are_post_only_and_moderators_only_get_the_report_queue() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let forum = create_test_forum(&db, "General", "members", "members");
+    let (thread_id, _) = db
+        .create_thread(
+            forum,
+            1,
+            "Queue and notification",
+            None,
+            "Opening content",
+            false,
+        )
+        .unwrap();
+    let (_, posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    let post_id = posts[0].id;
+    let member_id = db
+        .register_user("reporter", "reporter@example.test", "strong-pass-5678")
+        .unwrap();
+    let moderator_id = db
+        .register_user("queue-mod", "queue-mod@example.test", "strong-pass-9012")
+        .unwrap();
+    let _other_id = db
+        .register_user("other", "other@example.test", "strong-pass-3456")
+        .unwrap();
+    db.set_user_moderator(moderator_id, 1, true).unwrap();
+    db.react_to_post(post_id, member_id, "like").unwrap();
+    assert_eq!(
+        db.toggle_post_report(post_id, member_id).unwrap(),
+        Some(true)
+    );
+    let (admin_cookie, admin_csrf, admin_id) = login_session(&db, "admin", "strong-pass-1234");
+    let (member_cookie, _, _) = login_session(&db, "reporter", "strong-pass-5678");
+    let (moderator_cookie, moderator_csrf, _) = login_session(&db, "queue-mod", "strong-pass-9012");
+    let (other_cookie, _, _) = login_session(&db, "other", "strong-pass-3456");
+    let admin_actor = db
+        .session_context(admin_cookie.trim_start_matches("neoforum_session="))
+        .unwrap()
+        .unwrap()
+        .actor();
+    let notification = db.list_notifications(admin_id, admin_actor).unwrap()[0].clone();
+    let report_id = db.list_reports_filtered("open", 10).unwrap()[0].id;
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    let notifications_page = send_http(
+        addr,
+        "GET",
+        "/notifications",
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(notifications_page.status, 200);
+    assert!(notifications_page.body.contains(&format!(
+        "action=\"/notifications/{}/read\"",
+        notification.id
+    )));
+    assert!(notifications_page
+        .body
+        .contains("action=\"/notifications/read\""));
+
+    let open_notification = send_http(
+        addr,
+        "GET",
+        &format!("/notifications/{}", notification.id),
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(open_notification.status, 303);
+    let expected_post_location = format!("/posts/{post_id}");
+    assert_eq!(
+        open_notification.header("location"),
+        Some(expected_post_location.as_str())
+    );
+    assert!(!db.list_notifications(admin_id, admin_actor).unwrap()[0].is_read);
+
+    let guest_open = send_http(
+        addr,
+        "GET",
+        &format!("/notifications/{}", notification.id),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(guest_open.status, 303);
+    assert_eq!(guest_open.header("location"), Some("/login"));
+    let bad_csrf = send_http(
+        addr,
+        "POST",
+        &format!("/notifications/{}/read", notification.id),
+        Some(&admin_cookie),
+        &[],
+        Some("csrf_token=wrong"),
+    )
+    .await;
+    assert_eq!(bad_csrf.status, 403);
+    let wrong_owner = send_http(
+        addr,
+        "POST",
+        &format!("/notifications/{}/read", notification.id),
+        Some(&other_cookie),
+        &[],
+        Some("csrf_token=wrong"),
+    )
+    .await;
+    assert_eq!(wrong_owner.status, 403);
+    let wrong_owner_valid_csrf = send_http(
+        addr,
+        "POST",
+        &format!("/notifications/{}/read", notification.id),
+        Some(&other_cookie),
+        &[],
+        Some(&format!(
+            "csrf_token={}",
+            db.session_context(other_cookie.trim_start_matches("neoforum_session="))
+                .unwrap()
+                .unwrap()
+                .csrf_token
+        )),
+    )
+    .await;
+    assert_eq!(wrong_owner_valid_csrf.status, 404);
+    let guest_mark_read = send_http(
+        addr,
+        "POST",
+        &format!("/notifications/{}/read", notification.id),
+        None,
+        &[],
+        Some("csrf_token=guest"),
+    )
+    .await;
+    assert_eq!(guest_mark_read.status, 303);
+    assert_eq!(guest_mark_read.header("location"), Some("/login"));
+
+    let mark_read = send_http(
+        addr,
+        "POST",
+        &format!("/notifications/{}/read", notification.id),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}")),
+    )
+    .await;
+    assert_eq!(mark_read.status, 303);
+    assert_eq!(mark_read.header("location"), Some("/notifications"));
+    assert!(db.list_notifications(admin_id, admin_actor).unwrap()[0].is_read);
+
+    let moderator_queue = send_http(
+        addr,
+        "GET",
+        "/admin/moderation",
+        Some(&moderator_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(moderator_queue.status, 200);
+    assert!(moderator_queue.body.contains("Queue and notification"));
+    assert!(!moderator_queue.body.contains("href=\"/admin/settings\""));
+    assert!(!moderator_queue.body.contains("href=\"/admin/forums\""));
+    assert!(!moderator_queue.body.contains("id=\"audit-log\""));
+    let moderator_settings = send_http(
+        addr,
+        "GET",
+        "/admin/settings",
+        Some(&moderator_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(moderator_settings.status, 303);
+    assert_eq!(moderator_settings.header("location"), Some("/"));
+
+    let resolve_report = send_http(
+        addr,
+        "POST",
+        &format!("/admin/reports/{report_id}/resolve"),
+        Some(&moderator_cookie),
+        &[],
+        Some(&format!("resolution=resolved&csrf_token={moderator_csrf}")),
+    )
+    .await;
+    assert_eq!(resolve_report.status, 303);
+    assert_eq!(db.list_reports_filtered("resolved", 10).unwrap().len(), 1);
+
+    let admin_cookie = login_session(&db, "admin", "strong-pass-1234").0;
+    let admin_csrf = db
+        .session_context(admin_cookie.trim_start_matches("neoforum_session="))
+        .unwrap()
+        .unwrap()
+        .csrf_token;
+    let editable_forum = create_test_forum(&db, "Editable Forum", "members", "members");
+    let admin_forums =
+        send_http(addr, "GET", "/admin/forums", Some(&admin_cookie), &[], None).await;
+    assert_eq!(admin_forums.status, 200);
+    assert!(admin_forums.body.contains(&format!(
+        "action=\"/admin/categories/{editable_forum}/update\""
+    )));
+    let update_body = format!("node_type=forum&name=Updated+Forum&description=New+description&view_access=everyone&post_access=members&reply_access=members&csrf_token={admin_csrf}");
+    let stale_route = send_http(
+        addr,
+        "POST",
+        &format!("/admin/categories/{editable_forum}/edit"),
+        Some(&admin_cookie),
+        &[],
+        Some(&update_body),
+    )
+    .await;
+    assert_eq!(stale_route.status, 404);
+    let updated = send_http(
+        addr,
+        "POST",
+        &format!("/admin/categories/{editable_forum}/update"),
+        Some(&admin_cookie),
+        &[],
+        Some(&update_body),
+    )
+    .await;
+    assert_eq!(updated.status, 303);
+
+    assert_ne!(member_cookie, other_cookie);
+    assert_ne!(moderator_id, member_id);
 }

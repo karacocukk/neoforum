@@ -177,6 +177,32 @@ pub(crate) async fn open_notification(
     }
 }
 
+pub(crate) async fn mark_notification_read_action(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.mark_notification_read(ctx.user_id, id) {
+        Ok(Some(_)) => Redirect::to(&state.url("/notifications")).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "mark_notification_read"),
+    }
+}
+
 pub(crate) async fn unread_notification_count(
     State(state): State<AppState>,
     headers: HeaderMap,

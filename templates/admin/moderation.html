@@ -12,10 +12,10 @@
         <p>{{ ui.report_queue_hint }}</p>
       </div>
       <div class="adm-filter-tabs">
-        <a href="{{ base_path }}/admin/moderation?report_status=open&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "open" %} is-active{% endif %}">{{ ui.admin_report_status_open }}</a>
-        <a href="{{ base_path }}/admin/moderation?report_status=resolved&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "resolved" %} is-active{% endif %}">{{ ui.report_resolve }}</a>
-        <a href="{{ base_path }}/admin/moderation?report_status=dismissed&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "dismissed" %} is-active{% endif %}">{{ ui.admin_report_status_dismissed }}</a>
-        <a href="{{ base_path }}/admin/moderation?report_status=all&amp;log_filter={{ log_filter }}" class="adm-tab{% if report_status == "all" %} is-active{% endif %}">{{ ui.admin_filter_all }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=open{% if section != "moderation_mod" %}&amp;log_filter={{ log_filter }}{% endif %}" class="adm-tab{% if report_status == "open" %} is-active{% endif %}">{{ ui.admin_report_status_open }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=resolved{% if section != "moderation_mod" %}&amp;log_filter={{ log_filter }}{% endif %}" class="adm-tab{% if report_status == "resolved" %} is-active{% endif %}">{{ ui.report_resolve }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=dismissed{% if section != "moderation_mod" %}&amp;log_filter={{ log_filter }}{% endif %}" class="adm-tab{% if report_status == "dismissed" %} is-active{% endif %}">{{ ui.admin_report_status_dismissed }}</a>
+        <a href="{{ base_path }}/admin/moderation?report_status=all{% if section != "moderation_mod" %}&amp;log_filter={{ log_filter }}{% endif %}" class="adm-tab{% if report_status == "all" %} is-active{% endif %}">{{ ui.admin_filter_all }}</a>
       </div>
     </div>
 
@@ -60,7 +60,7 @@
     {% endif %}
   </section>
 
-  <section class="adm-card" id="audit-log">
+  {% if section != "moderation_mod" %}<section class="adm-card" id="audit-log">
     <div class="adm-card-head">
       <div>
         <h2>{{ ui.audit_log_title }}</h2>
@@ -112,6 +112,6 @@
       <p>{{ ui.audit_log_empty }}</p>
     </div>
     {% endif %}
-  </section>
+  </section>{% endif %}
 </div>
 {% endblock %}

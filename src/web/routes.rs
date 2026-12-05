@@ -91,6 +91,10 @@ fn account_routes() -> Router<AppState> {
         .route("/notifications", get(account::notifications_page))
         .route("/notifications/{id}", get(account::open_notification))
         .route(
+            "/notifications/{id}/read",
+            post(account::mark_notification_read_action),
+        )
+        .route(
             "/notifications/read",
             post(account::mark_notifications_read),
         )

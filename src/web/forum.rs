@@ -1405,6 +1405,7 @@ pub(crate) async fn thread_page(
         }
         json_ld(schema)
     });
+    let thread_locked = thread.is_locked;
     let response = render_html(ThreadTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
@@ -1427,6 +1428,7 @@ pub(crate) async fn thread_page(
         is_admin: chrome.session.is_admin,
         can_moderate: actor.can_moderate(),
         can_reply,
+        thread_locked,
         account_name: chrome.session.account_name,
         account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,

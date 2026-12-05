@@ -142,6 +142,20 @@ impl Db {
 
     pub fn open_notification(&self, user_id: i64, notification_id: i64) -> Result<Option<i64>> {
         let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT post_id FROM user_notifications WHERE id=?1 AND user_id=?2",
+            params![notification_id, user_id],
+            |r| r.get(0),
+        )
+        .optional()
+    }
+
+    pub fn mark_notification_read(
+        &self,
+        user_id: i64,
+        notification_id: i64,
+    ) -> Result<Option<i64>> {
+        let conn = self.conn.lock().unwrap();
         let post_id: Option<i64> = conn
             .query_row(
                 "SELECT post_id FROM user_notifications WHERE id=?1 AND user_id=?2",

@@ -1,5 +1,5 @@
 use super::{db_language, record_audit_log, Db, NodeInput};
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Connection, OptionalExtension, Result};
 use std::collections::HashSet;
 
 use crate::i18n::format_relative_time;
@@ -575,6 +575,25 @@ impl Db {
             Some(tid) => self.can_view_thread(tid, actor),
             None => Ok(false),
         }
+    }
+
+    pub fn can_interact_with_post(&self, post_id: i64, actor: Actor) -> Result<bool> {
+        let hidden: Option<bool> = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT is_hidden FROM posts WHERE id = ?1",
+                params![post_id],
+                |row| Ok(row.get::<_, i64>(0)? == 1),
+            )
+            .optional()?
+        };
+        let Some(hidden) = hidden else {
+            return Ok(false);
+        };
+        if hidden && !actor.can_moderate() {
+            return Ok(false);
+        }
+        self.can_view_post(post_id, actor)
     }
 
     pub fn get_category_by_slug(&self, slug: &str) -> Result<Option<Category>> {

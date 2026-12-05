@@ -22,7 +22,7 @@
   <div class="adm-shell">
     <aside class="adm-sidebar" aria-label="{{ ui.administration }}">
       <div class="adm-brand">
-        <a href="{{ base_path }}/admin" class="adm-brand-link">
+        <a href="{% if section == "moderation_mod" %}{{ base_path }}/admin/moderation{% else %}{{ base_path }}/admin{% endif %}" class="adm-brand-link">
           <img class="adm-brand-logo" src="{% if logo_url != "" %}{{ logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" alt="" />
           <div class="adm-brand-text">
             <strong>{{ site_name }}</strong>
@@ -32,6 +32,7 @@
       </div>
 
       <nav class="adm-nav">
+        {% if section != "moderation_mod" %}
         <a href="{{ base_path }}/admin" class="adm-nav-item{% if section == "dashboard" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
           <span>{{ ui.admin_nav_dashboard }}</span>
@@ -52,15 +53,16 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
           <span>{{ ui.admin_nav_members }}</span>
         </a>
-        <a href="{{ base_path }}/admin/moderation" class="adm-nav-item{% if section == "moderation" %} is-active{% endif %}">
+        {% endif %}
+        <a href="{{ base_path }}/admin/moderation" class="adm-nav-item{% if section == "moderation" || section == "moderation_mod" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
           <span>{{ ui.admin_nav_moderation }}</span>
           {% if open_reports_count > 0 %}<span class="adm-nav-badge">{{ open_reports_count }}</span>{% endif %}
         </a>
-        <a href="{{ base_path }}/admin/system" class="adm-nav-item{% if section == "system" %} is-active{% endif %}">
+        {% if section != "moderation_mod" %}<a href="{{ base_path }}/admin/system" class="adm-nav-item{% if section == "system" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
           <span>{{ ui.admin_nav_system }}</span>
-        </a>
+        </a>{% endif %}
       </nav>
 
       <div class="adm-sidebar-foot">
@@ -93,7 +95,7 @@
             <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
             <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
           </button>
-          <a href="{{ base_path }}/admin/forums#new-forum" class="adm-btn adm-btn-primary adm-btn-sm">+ {{ ui.create_forum }}</a>
+          {% if section != "moderation_mod" %}<a href="{{ base_path }}/admin/forums#new-forum" class="adm-btn adm-btn-primary adm-btn-sm">+ {{ ui.create_forum }}</a>{% endif %}
         </div>
       </header>
 

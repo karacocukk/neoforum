@@ -37,7 +37,7 @@
   <h1>{{ page_title }}</h1>
   {% match active_category %}
   {% when Some with (cat) %}
-    {% if can_post_in_category %}
+    {% if account_name != ui.sign_in && can_post_in_category %}
     <a href="{{ base_path }}/new?cat={{ cat.id }}" class="btn-nf-primary">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
@@ -47,13 +47,13 @@
     </a>
     {% endif %}
   {% when None %}
-  <a href="{{ base_path }}/new" class="btn-nf-primary">
+  {% if ui.can_create_threads %}<a href="{{ base_path }}/new" class="btn-nf-primary">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
     </svg>
     <span>{{ ui.post_thread }}</span>
-  </a>
+  </a>{% endif %}
   {% endmatch %}
 </div>
 
@@ -163,7 +163,11 @@
   {% if threads.is_empty() %}
   <div class="empty-state">
     <p>{{ ui.empty_discussions }}</p>
-    <a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>
+    {% if active_category.is_some() %}
+      {% if account_name != ui.sign_in && can_post_in_category %}<a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>{% endif %}
+    {% else %}
+      {% if ui.can_create_threads %}<a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>{% endif %}
+    {% endif %}
   </div>
   {% else %}
   <div class="thread-list">

@@ -1,4 +1,4 @@
-use super::{format_audit_rows, require_admin_session, resolve_error_text, resolve_notice_text};
+use super::{format_audit_rows, resolve_error_text, resolve_notice_text};
 use crate::{
     models::Pagination,
     web::{context::*, forms::*, templates::*},
@@ -17,10 +17,21 @@ pub(crate) async fn admin_moderation_page(
     headers: HeaderMap,
     Query(query): Query<AdminModerationQuery>,
 ) -> Response {
-    let (_token, ctx) = match require_admin_session(&state, &headers) {
-        Ok(v) => v,
-        Err(resp) => return *resp,
+    let Some(token) = session_token(&headers) else {
+        let path = if state.db.has_admin().unwrap_or(false) {
+            "/admin/login"
+        } else {
+            "/install"
+        };
+        return Redirect::to(&state.url(path)).into_response();
     };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !ctx.actor().can_moderate() {
+        return Redirect::to(&state.url("/")).into_response();
+    }
+    let is_admin = ctx.actor().can_admin();
     let ui = ui_text(&state);
     let (site_name, logo_url) = branded(&state);
     let report_status = match query.report_status.as_deref() {
@@ -42,33 +53,46 @@ pub(crate) async fn admin_moderation_page(
         .db
         .list_reports_filtered(&report_status, 40)
         .unwrap_or_default();
-    let (_, total_logs) = state
-        .db
-        .list_audit_logs_filtered(&log_filter, 0, 1)
-        .unwrap_or((Vec::new(), 0));
-    let mut extras = Vec::new();
-    if report_status != "open" {
-        extras.push(format!("report_status={report_status}"));
-    }
-    if log_filter != "all" {
-        extras.push(format!("log_filter={log_filter}"));
-    }
-    let pagination = Pagination::build(
-        query.page,
-        total_logs,
-        ADMIN_LOGS_PER_PAGE,
-        state.url("/admin/moderation"),
-        extras.join("&"),
-    );
-    let (raw_logs, _) = state
-        .db
-        .list_audit_logs_filtered(
-            &log_filter,
-            pagination.offset(ADMIN_LOGS_PER_PAGE),
+    let (audit_logs, pagination) = if is_admin {
+        let (_, total_logs) = state
+            .db
+            .list_audit_logs_filtered(&log_filter, 0, 1)
+            .unwrap_or((Vec::new(), 0));
+        let mut extras = Vec::new();
+        if report_status != "open" {
+            extras.push(format!("report_status={report_status}"));
+        }
+        if log_filter != "all" {
+            extras.push(format!("log_filter={log_filter}"));
+        }
+        let pagination = Pagination::build(
+            query.page,
+            total_logs,
             ADMIN_LOGS_PER_PAGE,
+            state.url("/admin/moderation"),
+            extras.join("&"),
+        );
+        let (raw_logs, _) = state
+            .db
+            .list_audit_logs_filtered(
+                &log_filter,
+                pagination.offset(ADMIN_LOGS_PER_PAGE),
+                ADMIN_LOGS_PER_PAGE,
+            )
+            .unwrap_or((Vec::new(), 0));
+        (format_audit_rows(raw_logs, &ui), pagination)
+    } else {
+        (
+            Vec::new(),
+            Pagination::build(
+                Some(1),
+                0,
+                ADMIN_LOGS_PER_PAGE,
+                state.url("/admin/moderation"),
+                "",
+            ),
         )
-        .unwrap_or((Vec::new(), 0));
-    let audit_logs = format_audit_rows(raw_logs, &ui);
+    };
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
@@ -79,7 +103,11 @@ pub(crate) async fn admin_moderation_page(
     render_html(AdminModerationTemplate {
         ui,
         base_path: state.base_path.clone(),
-        section: "moderation".into(),
+        section: if is_admin {
+            "moderation".into()
+        } else {
+            "moderation_mod".into()
+        },
         site_name,
         logo_url,
         admin_name: ctx.username,

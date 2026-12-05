@@ -18,6 +18,7 @@ const POST_RATE_LIMIT: usize = 12;
 const POST_RATE_WINDOW: Duration = Duration::from_secs(300);
 const REACT_RATE_LIMIT: usize = 45;
 const REACT_RATE_WINDOW: Duration = Duration::from_secs(60);
+const ATTACHMENT_RATE_LIMIT: usize = 20;
 const SEARCH_RATE_LIMIT: usize = 60;
 const SEARCH_RATE_WINDOW: Duration = Duration::from_secs(60);
 const MAX_TITLE_CHARS: usize = 160;
@@ -283,6 +284,8 @@ pub(crate) async fn add_reply_htmx(
                 base_path: state.base_path.clone(),
                 post,
                 can_moderate,
+                can_reply: true,
+                thread_locked: false,
                 account_name: ctx.username,
                 csrf_token,
             })
@@ -343,6 +346,14 @@ pub(crate) async fn save_reply_draft(
     {
         return StatusCode::FORBIDDEN.into_response();
     }
+    match state.db.is_thread_locked(thread_id) {
+        Ok(Some(true)) => {
+            return (StatusCode::FORBIDDEN, ui_text(&state).error_thread_locked).into_response();
+        }
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Ok(Some(false)) => {}
+        Err(err) => return db_error_response(&state, err, "draft_thread_lock"),
+    }
     let body: String = form.body.chars().take(MAX_REPLY_BODY_CHARS).collect();
     let result = if body.trim().is_empty() {
         state.db.delete_reply_draft(ctx.user_id, thread_id)
@@ -357,6 +368,7 @@ pub(crate) async fn save_reply_draft(
 
 pub(crate) async fn upload_attachment(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Form(form): Form<AttachmentUploadForm>,
 ) -> Response {
@@ -372,6 +384,96 @@ pub(crate) async fn upload_attachment(
         .unwrap_or(false)
     {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) = state.rate_limiter.check(
+        &ip,
+        "attachment_upload",
+        ATTACHMENT_RATE_LIMIT,
+        POST_RATE_WINDOW,
+    ) {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if form.thread_id.is_some() == form.category_id.is_some() {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let actor = ctx.actor();
+    if let Some(thread_id) = form.thread_id {
+        match state.db.can_reply_in_thread_for(thread_id, actor) {
+            Ok(Some((false, _))) | Ok(None) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    ui_text(&state).error_discussion_not_found,
+                )
+                    .into_response();
+            }
+            Ok(Some((true, false))) => {
+                return (
+                    StatusCode::FORBIDDEN,
+                    ui_text(&state).error_forum_reply_disabled,
+                )
+                    .into_response();
+            }
+            Ok(Some((true, true))) => {}
+            Err(err) => return db_error_response(&state, err, "attachment_reply_permission"),
+        }
+        match state.db.is_thread_locked(thread_id) {
+            Ok(Some(true)) => {
+                return (StatusCode::FORBIDDEN, ui_text(&state).error_thread_locked)
+                    .into_response();
+            }
+            Ok(None) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    ui_text(&state).error_discussion_not_found,
+                )
+                    .into_response();
+            }
+            Ok(Some(false)) => {}
+            Err(err) => return db_error_response(&state, err, "attachment_thread_lock"),
+        }
+    } else {
+        match state
+            .db
+            .can_post_in_category_for(form.category_id.unwrap_or_default(), actor)
+        {
+            Ok(true) => {}
+            Ok(false) => {
+                return (
+                    StatusCode::FORBIDDEN,
+                    ui_text(&state).error_forum_posting_disabled,
+                )
+                    .into_response();
+            }
+            Err(err) => return db_error_response(&state, err, "attachment_category_permission"),
+        }
+    }
+    if let Some(remaining_secs) = state.db.new_account_cooldown_remaining_secs(ctx.user_id) {
+        return rate_limited_response(
+            remaining_secs.max(1) as u64,
+            ui_text(&state).error_new_account_cooldown,
+        );
+    }
+    if let Some(remaining_secs) = state.db.posting_mute_remaining_secs(ctx.user_id) {
+        return rate_limited_response(
+            remaining_secs.max(1) as u64,
+            ui_text(&state).error_posting_muted,
+        );
+    }
+    let mail_cfg = state.db.mail_settings();
+    if mail_cfg.is_enabled()
+        && mail_cfg.require_email_verification
+        && !actor.can_moderate()
+        && !state
+            .db
+            .is_user_email_verified(ctx.user_id)
+            .unwrap_or(false)
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_email_verification_required,
+        )
+            .into_response();
     }
     if form.data_url.len() > 5 * 1024 * 1024 {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
@@ -575,7 +677,7 @@ pub(crate) async fn react_htmx(
     }
     if !state
         .db
-        .can_view_post(post_id, ctx.actor())
+        .can_interact_with_post(post_id, ctx.actor())
         .unwrap_or(false)
     {
         return StatusCode::NOT_FOUND.into_response();
@@ -997,7 +1099,7 @@ pub(crate) async fn toggle_bookmark_htmx(
     }
     if !state
         .db
-        .can_view_post(post_id, ctx.actor())
+        .can_interact_with_post(post_id, ctx.actor())
         .unwrap_or(false)
     {
         return StatusCode::NOT_FOUND.into_response();
@@ -1052,7 +1154,7 @@ pub(crate) async fn report_post_htmx(
     }
     if !state
         .db
-        .can_view_post(post_id, ctx.actor())
+        .can_interact_with_post(post_id, ctx.actor())
         .unwrap_or(false)
     {
         return StatusCode::NOT_FOUND.into_response();

@@ -97,6 +97,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) is_admin: bool,
     pub(crate) can_moderate: bool,
     pub(crate) can_reply: bool,
+    pub(crate) thread_locked: bool,
     pub(crate) account_name: String,
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
@@ -381,6 +382,8 @@ pub(crate) struct PostPartial {
     pub(crate) base_path: String,
     pub(crate) post: PostView,
     pub(crate) can_moderate: bool,
+    pub(crate) can_reply: bool,
+    pub(crate) thread_locked: bool,
     pub(crate) account_name: String,
     pub(crate) csrf_token: String,
 }

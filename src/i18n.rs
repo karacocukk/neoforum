@@ -57,6 +57,8 @@ pub struct UiText {
     #[serde(skip)]
     pub nav_force_forums: bool,
     #[serde(skip)]
+    pub can_create_threads: bool,
+    #[serde(skip)]
     pub custom_nav_links: Vec<CustomNavigationLink>,
     #[serde(skip)]
     pub site_nav_show_home: bool,

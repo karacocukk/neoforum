@@ -15,7 +15,7 @@
 
 <div class="nf-board form-panel">
   {% if categories.is_empty() %}
-  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="{{ base_path }}/admin/forums" class="btn-nf-primary">{{ ui.create_forum }}</a>{% else %}<a href="{{ base_path }}/login">{{ ui.sign_in }}</a>{% endif %}</div>
+  <div class="empty-state"><p>{{ ui.empty_forums }}</p>{% if is_admin %}<a href="{{ base_path }}/admin/forums" class="btn-nf-primary">{{ ui.create_forum }}</a>{% endif %}</div>
   {% else %}
   <form method="post" action="{{ base_path }}/new" class="thread-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

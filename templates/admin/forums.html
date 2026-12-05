@@ -220,7 +220,7 @@
         </div>
 
         <div id="cat-edit-{{ category.id }}" class="adm-drawer" hidden>
-          <form method="post" action="{{ base_path }}/admin/categories/{{ category.id }}/edit" class="adm-form-grid" data-node-form>
+          <form method="post" action="{{ base_path }}/admin/categories/{{ category.id }}/update" class="adm-form-grid" data-node-form>
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="display_in_list_present" value="1" />
             <input type="hidden" name="allow_posting_present" value="1" />

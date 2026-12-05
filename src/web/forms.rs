@@ -14,6 +14,8 @@ pub(crate) struct PreviewBodyQuery {
 pub(crate) struct AttachmentUploadForm {
     pub(crate) data_url: String,
     pub(crate) csrf_token: String,
+    pub(crate) thread_id: Option<i64>,
+    pub(crate) category_id: Option<i64>,
 }
 
 #[derive(Deserialize)]

@@ -30,6 +30,12 @@
         {% if notification.kind == "reply" %}{{ ui.notification_reply }}{% else if notification.kind == "mention" %}{{ ui.notification_mention }}{% else if notification.kind == "quote" %}{{ ui.notification_quote }}{% else %}{{ ui.notification_reaction }}{% endif %}
         <span>{{ notification.thread_title }}</span>
       </a>
+      {% if !notification.is_read %}
+      <form method="post" action="{{ base_path }}/notifications/{{ notification.id }}/read" class="notification-read-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="toolbar-btn">{{ ui.mark_read }}</button>
+      </form>
+      {% endif %}
       <time datetime="{{ notification.created_at }}">{{ notification.created_at }}</time>
     </li>
     {% endfor %}
