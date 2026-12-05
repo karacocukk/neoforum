@@ -1,4 +1,4 @@
-<button type="button" class="nf-post-btn{% if is_reported %} is-reported{% endif %}" aria-pressed="{{ is_reported }}" hx-post="{{ base_path }}/posts/{{ post_id }}/report" hx-swap="outerHTML">
+<button type="button" class="nf-post-btn post-report-btn{% if is_reported %} is-reported{% endif %}" aria-label="{% if is_reported %}{{ ui.reported_status }}{% else %}{{ ui.report }}{% endif %}" title="{% if is_reported %}{{ ui.reported_status }}{% else %}{{ ui.report }}{% endif %}" aria-pressed="{{ is_reported }}" hx-post="{{ base_path }}/posts/{{ post_id }}/report" hx-swap="outerHTML">
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <circle cx="12" cy="12" r="10"></circle>
     <line x1="12" y1="8" x2="12" y2="12"></line>

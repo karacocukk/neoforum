@@ -21,6 +21,7 @@
 {% endblock %}
 
 {% block content %}
+<div class="thread-view">
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
   <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
@@ -46,13 +47,10 @@
   </div>
 
   <div class="thread-header-meta">
-    <span>{{ ui.thread_starter }} <a href="{{ base_path }}/u/{{ thread.author_name }}" class="meta-starter"><strong>{{ thread.author_name }}</strong></a></span>
-    <span class="meta-dot">&middot;</span>
-    <span>{{ ui.start_date }} <time datetime="{{ thread.created_at_raw }}" data-local-time>{{ thread.created_display }}</time></span>
-    <span class="meta-dot">&middot;</span>
-    <span>{{ thread.reply_count }} {{ ui.reply_count }}</span>
-    <span class="meta-dot">&middot;</span>
-    <span>{{ thread.view_count }} {{ ui.view_count }}</span>
+    <span class="thread-meta-item">{{ ui.thread_starter }} <a href="{{ base_path }}/u/{{ thread.author_name }}" class="meta-starter"><strong>{{ thread.author_name }}</strong></a></span>
+    <span class="thread-meta-item">{{ ui.start_date }} <time datetime="{{ thread.created_at_raw }}" data-local-time>{{ thread.created_display }}</time></span>
+    <span class="thread-meta-item">{{ thread.reply_count }} {% if thread.reply_count == 1 %}{{ ui.reply_count_singular }}{% else %}{{ ui.reply_count }}{% endif %}</span>
+    <span class="thread-meta-item">{{ thread.view_count }} {{ ui.view_count }}</span>
   </div>
 </header>
 
@@ -248,7 +246,8 @@
       </label>
       <input id="reply-image-input" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="reply-attachment-hint" />
       <span id="attachment-status" class="reply-attachment-status" aria-live="polite"></span>
-      <span id="reply-attachment-hint" class="reply-hint">{{ ui.attachment_drop_hint }}</span>
+      <span id="reply-attachment-hint" class="reply-hint reply-attachment-hint-desktop">{{ ui.attachment_drop_hint }}</span>
+      <span class="reply-hint reply-attachment-hint-mobile">{{ ui.attachment_mobile_hint }}</span>
     </div>
     <div id="reply-preview" class="markdown-preview" hidden></div>
     <div class="reply-actions">
@@ -826,4 +825,5 @@ window.shareThread = async function (button) {
   }
 };
 </script>
+</div>
 {% endblock %}

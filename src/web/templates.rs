@@ -282,6 +282,7 @@ pub(crate) struct AdminSecurityTemplate {
     pub(crate) turnstile_site_key: String,
     pub(crate) turnstile_secret_saved: bool,
     pub(crate) turnstile_secret_configured: bool,
+    pub(crate) turnstile_active: bool,
     pub(crate) cookie_secure: bool,
     pub(crate) trust_proxy: bool,
     pub(crate) require_email_verification: bool,

@@ -313,6 +313,7 @@ pub(crate) async fn admin_security_page(
         turnstile_site_key: settings.turnstile.site_key,
         turnstile_secret_saved: !settings.turnstile.secret_key.is_empty(),
         turnstile_secret_configured: !effective_turnstile.secret_key.is_empty(),
+        turnstile_active: effective_turnstile.is_enabled(),
         cookie_secure: !cookie_secure_flag().is_empty(),
         trust_proxy: trust_proxy_enabled(),
         require_email_verification: state.db.mail_settings().require_email_verification,

@@ -7,10 +7,10 @@
     {% endif %}
     <div class="post-author-info">
       <a href="{{ base_path }}/u/{{ post.author_name }}" class="post-author-name">{{ post.author_name }}</a>
-      <div class="post-author-role">{{ post.author_role }}</div>
-      {% if post.is_op %}
-      <div class="op-badge">{{ ui.original_poster }}</div>
-      {% endif %}
+      <div class="post-author-subline">
+        <div class="post-author-role">{{ post.author_role }}</div>
+        {% if post.is_op %}<div class="op-badge">{{ ui.original_poster }}</div>{% endif %}
+      </div>
     </div>
     <dl class="author-meta">
       <div><dt>{{ ui.joined }}</dt><dd>{{ post.author_joined }}</dd></div>
@@ -97,14 +97,6 @@
     {% if account_name != ui.sign_in || post.can_edit || (!post.is_first_post && (can_moderate || account_name == post.author_name)) %}
     <footer class="post-footer">
       <div class="post-footer-left">
-        {% if account_name != ui.sign_in %}<button type="button" class="nf-post-btn{% if post.is_reported %} is-reported{% endif %}" aria-pressed="{{ post.is_reported }}" hx-post="{{ base_path }}/posts/{{ post.id }}/report" hx-swap="outerHTML">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-          <span>{% if post.is_reported %}{{ ui.reported_status }}{% else %}{{ ui.report }}{% endif %}</span>
-        </button>{% endif %}
         {% if post.can_edit %}
         <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="nf-post-btn">{{ ui.edit_post_btn }}</a>
         {% endif %}
@@ -113,6 +105,11 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="nf-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>
         </form>
+        {% endif %}
+        {% if account_name != ui.sign_in %}
+        {% let post_id = post.id %}
+        {% let is_reported = post.is_reported %}
+        {% include "partials/report_btn.html" %}
         {% endif %}
       </div>
 
@@ -170,10 +167,9 @@
               hx-swap="outerHTML"
             ><img class="picker-rx-icon" src="{{ base_path }}/static/img/reactions/insight.svg" alt="{{ ui.reaction_helpful }}" width="28" height="28" /></button>
           </div>
-          <button type="button" class="reaction-picker-toggle" aria-controls="reaction-picker-{{ post.id }}" aria-expanded="false" aria-label="{{ ui.reaction }}" title="{{ ui.reaction }}">☺</button>
           <button
             type="button"
-            class="nf-post-btn"
+            class="nf-post-btn like-action-primary"
             hx-post="{{ base_path }}/posts/{{ post.id }}/react"
             hx-vals='{"kind": "like"}'
             hx-target="#reactions-{{ post.id }}"
@@ -184,6 +180,7 @@
             </svg>
             <span>{{ ui.like }}</span>
           </button>
+          <button type="button" class="reaction-picker-toggle" aria-controls="reaction-picker-{{ post.id }}" aria-expanded="false" aria-label="{{ ui.reaction }}" title="{{ ui.reaction }}">☺</button>
         </div>{% endif %}
 
         {% if account_name != ui.sign_in && can_reply && !thread_locked %}
@@ -216,6 +213,7 @@
           <span>{{ ui.reply }}</span>
         </button>
         {% endif %}
+
       </div>
     </footer>
     {% endif %}

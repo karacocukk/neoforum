@@ -26,6 +26,19 @@
     });
   });
 
+  document.querySelectorAll('[data-adm-secret-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var inputId = btn.getAttribute('data-adm-secret-toggle');
+      var input = inputId && document.getElementById(inputId);
+      if (!input) return;
+      var showing = input.type === 'password';
+      input.type = showing ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', showing ? 'true' : 'false');
+      btn.setAttribute('aria-label', showing ? btn.getAttribute('data-hide-label') : btn.getAttribute('data-show-label'));
+      btn.classList.toggle('is-visible', showing);
+    });
+  });
+
   document.querySelectorAll('[data-adm-confirm]').forEach(function (form) {
     form.addEventListener('submit', function (ev) {
       var msg = form.getAttribute('data-adm-confirm');
