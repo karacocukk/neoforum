@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=31" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=32" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -91,27 +91,14 @@
 
         <div class="header-account">
           {% if is_admin || account_name != ui.sign_in %}
-          <details class="account-menu">
-            <summary class="header-profile-link">
-              {% if account_avatar_url != "" %}
-              <img class="account-avatar" src="{{ account_avatar_url }}" alt="{{ account_name }}" />
-              {% else %}
-              <span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>
-              {% endif %}
-              <span class="account-name">{{ account_name }}</span>
-              <span class="account-menu-chevron" aria-hidden="true">⌄</span>
-            </summary>
-            <div class="account-menu-panel">
-              <a href="{{ base_path }}/account">{{ ui.nav_account }}</a>
-              <a href="{{ base_path }}/bookmarks">{{ ui.nav_bookmarks }}</a>
-              <a href="{{ base_path }}/followed">{{ ui.nav_followed }}</a>
-              <a href="{{ base_path }}/u/{{ account_name }}#posts">{{ ui.nav_your_content }}</a>
-              <form method="post" action="{{ base_path }}/forums/read">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <button type="submit">{{ ui.nav_mark_read }}</button>
-              </form>
-            </div>
-          </details>
+          <a href="{{ base_path }}/u/{{ account_name }}" class="header-profile-link">
+            {% if account_avatar_url != "" %}
+            <img class="account-avatar" src="{{ account_avatar_url }}" alt="{{ account_name }}" />
+            {% else %}
+            <span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>
+            {% endif %}
+            <span class="account-name">{{ account_name }}</span>
+          </a>
           {% else %}
           <a href="{{ base_path }}/login" class="account-name">{{ ui.sign_in }}</a>
           <a href="{{ base_path }}/register" class="account-admin-link">{{ ui.register }}</a>
