@@ -3527,6 +3527,8 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .post-footer .post-report-btn { width: 44px; min-width: 44px; }
   .like-picker-wrap > .nf-post-btn { height: 44px; }
 }
+
+@media (max-width: 767px) {
   .header-masthead,
   .header-primary,
   .header-secondary {
