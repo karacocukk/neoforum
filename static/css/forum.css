@@ -4164,16 +4164,29 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 
   .reply-format-toolbar {
-    flex-wrap: wrap;
-    gap: 4px;
+    flex-wrap: nowrap;
+    gap: 3px;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
     padding: 6px;
   }
 
   .reply-format-group {
+    flex: 0 0 auto;
     padding-right: 3px;
   }
 
+  .reply-format-toolbar button,
+  .reply-tool-more,
+  .reply-toolbar-attach {
+    flex: 0 0 auto;
+  }
+
   .reply-preview-toggle {
+    flex: 0 0 auto;
     margin-left: 0;
   }
 
