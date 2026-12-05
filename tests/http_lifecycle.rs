@@ -951,17 +951,50 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     }
     assert!(default_home
         .body
-        .contains("href=\"/social/account\">Account</a>"));
-    assert!(default_home
+        .contains("href=\"/social/u/admin\" class=\"header-profile-link\">"));
+    assert!(!default_home
         .body
-        .contains("href=\"/social/bookmarks\">Bookmarks</a>"));
-    assert!(default_home
+        .contains("<details class=\"account-menu\">"));
+    assert!(!default_home.body.contains("class=\"account-menu-panel\""));
+
+    let profile_page = send_http(
+        addr,
+        "GET",
+        "/social/u/admin",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(profile_page.status, 200);
+    for path in [
+        "/social/u/admin#posts",
+        "/social/account",
+        "/social/account/security",
+        "/social/bookmarks",
+        "/social/followed",
+        "/social/notifications",
+    ] {
+        assert!(profile_page.body.contains(&format!("href=\"{path}\"")));
+    }
+    assert!(profile_page.body.contains("action=\"/social/forums/read\""));
+
+    let followed_page = send_http(
+        addr,
+        "GET",
+        "/social/followed",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(followed_page.status, 200);
+    assert!(followed_page
         .body
-        .contains("href=\"/social/followed\">Following</a>"));
-    assert!(default_home
+        .contains("href=\"/social/u/admin\">admin</a>"));
+    assert!(followed_page
         .body
-        .contains("href=\"/social/u/admin#posts\">My posts</a>"));
-    assert!(default_home.body.contains("action=\"/social/forums/read\""));
+        .contains("href=\"/social/followed\" class=\"profile-hub-link is-active\""));
     let secondary_nav = default_home
         .body
         .split("<nav class=\"sub-nav\"")
