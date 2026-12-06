@@ -9,6 +9,27 @@
     });
   }
 
+  var admAlerts = document.querySelectorAll('[data-adm-alert]');
+  if (admAlerts.length) {
+    try {
+      var admUrl = new URL(window.location.href);
+      if (admUrl.searchParams.has('notice') || admUrl.searchParams.has('err')) {
+        admUrl.searchParams.delete('notice');
+        admUrl.searchParams.delete('err');
+        window.history.replaceState(null, '', admUrl.pathname + admUrl.search + admUrl.hash);
+      }
+    } catch (e) {}
+    admAlerts.forEach(function (alert) {
+      if (alert.classList.contains('is-ok')) {
+        var timer = setTimeout(function () { alert.remove(); }, 4500);
+        alert.addEventListener('mouseenter', function () { clearTimeout(timer); });
+        alert.addEventListener('mouseleave', function () {
+          timer = setTimeout(function () { alert.remove(); }, 2000);
+        });
+      }
+    });
+  }
+
   document.querySelectorAll('[data-adm-dismiss]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var alert = btn.closest('[data-adm-alert]');

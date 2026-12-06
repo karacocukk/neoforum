@@ -2999,11 +2999,34 @@ html[data-theme="dark"] .profile-logout-btn:hover {
 }
 
 .account-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
   padding: 11px 15px;
   border-radius: 6px;
   font-size: 0.88rem;
   font-weight: 600;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.account-banner.is-hiding {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.account-banner-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+.account-banner-close:hover {
+  opacity: 1;
 }
 .account-banner.is-ok {
   background: #f7ffed;

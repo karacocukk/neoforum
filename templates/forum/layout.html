@@ -10,7 +10,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=26" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=54" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=55" />
   {% block head_extra %}{% endblock %}
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
   {% if stats.analytics_ga_id != "" %}
@@ -820,6 +820,39 @@
           }, 1600);
         });
       };
+      // Auto-dismiss success banners and strip flash query params from URL
+      (function () {
+        var banners = document.querySelectorAll('.account-banner');
+        if (!banners.length) return;
+        try {
+          var url = new URL(window.location.href);
+          if (url.searchParams.has('notice') || url.searchParams.has('err')) {
+            url.searchParams.delete('notice');
+            url.searchParams.delete('err');
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+          }
+        } catch (e) {}
+        banners.forEach(function (banner) {
+          var dismiss = function () {
+            if (banner.dataset.dismissed) return;
+            banner.dataset.dismissed = '1';
+            banner.classList.add('is-hiding');
+            setTimeout(function () { banner.remove(); }, 260);
+          };
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'account-banner-close';
+          btn.setAttribute('aria-label', 'Close');
+          btn.innerHTML = '&times;';
+          btn.addEventListener('click', dismiss);
+          banner.appendChild(btn);
+          if (banner.classList.contains('is-ok')) {
+            var timer = setTimeout(dismiss, 4500);
+            banner.addEventListener('mouseenter', function () { clearTimeout(timer); });
+            banner.addEventListener('mouseleave', function () { timer = setTimeout(dismiss, 2000); });
+          }
+        });
+      })();
     })();
   </script>
 </body>
