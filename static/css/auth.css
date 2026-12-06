@@ -141,12 +141,6 @@
 }
 
 /* ===== Public Auth Recovery, Email Verification & Node Access Pills ===== */
-.auth-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .auth-forgot-link {
   font-size: 0.81rem;
   font-weight: 600;

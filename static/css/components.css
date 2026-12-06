@@ -1,5 +1,5 @@
 /* Shared form helpers, upload picker, and password widgets */
-.admin-panel-heading p, .field-help { margin: 0; color: var(--text-secondary); font-size: .86rem; }
+.field-help { margin: 0; color: var(--text-secondary); font-size: .86rem; }
 .field-optional { color: var(--text-muted); font-size: .8rem; font-weight: 400; }
 .admin-empty-note { color: var(--text-secondary); font-size: .85rem; }
 

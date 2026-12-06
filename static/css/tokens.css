@@ -15,7 +15,6 @@
   --bg-code: #f4f9fc;
 
   --navy: #142942;
-  --navy-deep: #0f2036;
   --steel: #4d6b99;
   --steel-hover: #3f587d;
   --steel-top: #4d6b99;
@@ -61,7 +60,6 @@ html[data-theme="dark"] {
   --bg-code: #272d37;
 
   --navy: #102035;
-  --navy-deep: #0a1524;
   --steel: #4f73a6;
   --steel-hover: #6085b8;
   --steel-top: #5d7ea8;

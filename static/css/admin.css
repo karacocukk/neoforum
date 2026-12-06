@@ -2,14 +2,7 @@
 .admin-preview { display: grid; gap: 8px; margin-top: 8px; padding: 14px; border: 1px dashed var(--border); border-radius: 5px; }
 .admin-preview-label { color: var(--text-muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
 .admin-preview-brand { display: flex; align-items: center; gap: 10px; color: var(--navy); font-size: 1.2rem; }
-.admin-preview-brand img, .admin-preview-mark { width: 30px; height: 30px; object-fit: contain; border-radius: 4px; }
-.admin-preview-mark { display: grid; place-items: center; color: white; background: var(--navy); font-weight: 800; }
-.admin-divider { height: 1px; margin: 28px 0; background: var(--border-soft); }
-.admin-category-form { max-width: 620px; }
-.admin-category-list { display: grid; margin-top: 22px; border-top: 1px solid var(--border-soft); }
-.admin-category-row { display: grid; grid-template-columns: minmax(120px, .7fr) minmax(180px, 2fr) auto; gap: 14px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--border-soft); }
-.admin-category-row span, .admin-category-row small, .admin-empty-note { color: var(--text-secondary); font-size: .85rem; }
-@media (max-width: 680px) { .admin-layout { grid-template-columns: 1fr; } .admin-card { padding: 24px; } }
+.admin-preview-brand img { width: 30px; height: 30px; object-fit: contain; border-radius: 4px; }
 
 /* ==========================================================================
    Modern Admin Shell (/admin/*)
@@ -780,8 +773,7 @@ html[data-theme="dark"] .adm-btn-danger-ghost {
   box-sizing: border-box;
 }
 .adm-field select,
-.adm-delete-cat-row select,
-.thread-form select {
+.adm-delete-cat-row select {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 38px;
@@ -792,8 +784,7 @@ html[data-theme="dark"] .adm-btn-danger-ghost {
   cursor: pointer;
 }
 html[data-theme="dark"] .adm-field select,
-html[data-theme="dark"] .adm-delete-cat-row select,
-html[data-theme="dark"] .thread-form select {
+html[data-theme="dark"] .adm-delete-cat-row select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%239aa8bc' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 .adm-field input:focus,
@@ -843,62 +834,11 @@ html[data-theme="dark"] .thread-form select {
   justify-content: flex-end;
 }
 
-.adm-color-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.adm-color-input {
-  width: 44px;
-  height: 40px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-surface);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.adm-cat-list {
-  display: grid;
-  border-top: 1px solid var(--border-soft);
-}
-.adm-cat-item {
-  border-bottom: 1px solid var(--border-soft);
-}
-.adm-cat-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 15px 4px;
-}
-.adm-cat-info {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
-}
-.adm-cat-swatch {
-  width: 12px;
-  height: 38px;
-  border-radius: 999px;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
 .adm-cat-title-line {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-.adm-slug-pill {
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: var(--bg-code);
-  color: var(--text-secondary);
 }
 .adm-cat-actions,
 .adm-action-group {
@@ -1734,7 +1674,6 @@ html[data-theme="dark"] .adm-perm-head {
   .adm-form-grid {
     grid-template-columns: 1fr;
   }
-  .adm-cat-row,
   .adm-report-card,
   .adm-sec-row,
   .adm-ops-box {
