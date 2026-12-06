@@ -46,7 +46,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`, `notifications.html`).
 - `templates/partials/` holds reusable HTMX fragments (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`).
 - `static/css/` separates design tokens (`tokens.css`), shared UI widgets (`components.css`), public forum styles (`forum.css`), administration console styles (`admin.css`), and auth/installer styles (`auth.css`).
-- `static/js/` holds browser scripts (`admin.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).
+- `static/js/` holds browser scripts (`htmx.min.js`, `admin.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).
 - `static/img/` holds bundled UI images. User-uploaded logos, avatars, and post images live in the persistent uploads directory beside the database by default; `static/uploads/` remains a read-only fallback for legacy files.
 - `locales/en.json` and `locales/tr.json` contain user-facing interface copy.
 

@@ -7,6 +7,7 @@ NeoForum compiles into a single Rust binary backed by SQLite in WAL mode. It is 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NEOFORUM_BIND` | `127.0.0.1:8080` | Socket address to listen on (`0.0.0.0:8080` inside containers) |
+| `NEOFORUM_BASE_PATH` | *(unset / root)* | Optional subpath mount prefix such as `/social` or `/forum` |
 | `NEOFORUM_DB` | `neo_forum.db` | SQLite database file path |
 | `NEOFORUM_UPLOADS_DIR` | Sibling `uploads/` directory beside `NEOFORUM_DB` | Optional persistent directory for logos, avatars, and post images |
 | `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` behind HTTPS to enable `Secure` session/CSRF cookies and HSTS |

@@ -16,7 +16,7 @@ use std::{
 pub const AUTH_CSRF_COOKIE: &str = "neoforum_auth_csrf";
 pub const VISITOR_COOKIE: &str = "neoforum_visitor";
 
-const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 pub fn normalize_ga_measurement_id(raw: &str) -> String {
     let trimmed = raw.trim().to_ascii_uppercase();

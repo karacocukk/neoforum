@@ -22,7 +22,7 @@ Reference: [OWASP ASVS 5.0.0](https://asvs.owasp.org/), [official downloads](htt
 | V6 Stored Cryptography | password hashes and token hashes | Implemented, verify | `src/db/users.rs`, `src/security.rs`; confirm algorithm/parameter policy and key handling. |
 | V7 Error Handling and Logging | HTTP errors, tracing, moderation audit | Implemented, verify | `src/web/context.rs`, `src/db/moderation.rs`; check secrets and personal data are not logged. |
 | V8 Data Protection | profile export, account anonymization, backups | Gap | Define retention/erasure policy for backups, mail logs, reports, and other records tied to a deleted account. |
-| V10 Malicious Code | dependencies and client scripts | Implemented, verify | Review dependency update process, CSP, and third-party HTMX script hosting. |
+| V10 Malicious Code | dependencies and client scripts | Implemented, verify | HTMX 2.0.4 is self-hosted in `static/js/htmx.min.js` and `unpkg.com` removed from CSP; continue dependency update reviews. |
 | V12 Files and Resources | avatar upload and request limits | Implemented, verify | `src/security.rs`; verify image decoding, storage permissions, and cleanup paths. |
 | V13 API and Web Service | Axum routes and HTMX endpoints | Implemented, verify | `src/web/routes.rs`, handlers; review authorization, CSRF, and rate limiting per route. |
 | V14 Configuration | environment settings and deployment | Gap | Review production secrets, debug configuration, trusted proxy assumptions, and secure defaults. |
@@ -32,6 +32,7 @@ Reference: [OWASP ASVS 5.0.0](https://asvs.owasp.org/), [official downloads](htt
 | Date | Reviewer | Scope | Result |
 | --- | --- | --- | --- |
 | 2026-12-04 | NeoForum maintainers | Initial applicability map | Areas and evidence locations recorded; no ASVS conformance claim made. |
+| 2026-12-06 | NeoForum maintainers | V10 client script supply chain | Self-hosted `htmx.min.js` v2.0.4 and removed `https://unpkg.com` from CSP `script-src`. |
 
 ## Updating this tracker
 
