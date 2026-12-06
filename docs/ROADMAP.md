@@ -81,11 +81,11 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts), thread following (`/followed`), per-thread reply drafts, and per-user unread tracking with per-thread and mark-all-read actions. Mark all read uses an authenticated CSRF-protected `POST`; read-only notification links do not mutate state.
 - [x] Reject reply drafts on locked threads; check thread lock/reply permissions before existing-thread attachment uploads while preserving category permission checks for new-thread uploads.
 - [x] Rate-limit image uploads and apply mute and verified-email requirements at the upload endpoint.
-- [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`; thread-reply email digests remain to be added.
+- [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`.
 - [x] Subpath deployment (`NEOFORUM_BASE_PATH`), canonical URLs for homepage/latest feeds, forum directories, categories, and pagination, legacy `/d/{id}` permanent redirects, and public `/sitemap.xml` discovery.
 - [x] Add a `WebSite` JSON-LD block to the homepage with the configured forum name, canonical URL, and search action.
 - [x] Personal notification center wired to the header bell icon (`@username` mentions, post quotes, replies, reactions, and an unread badge counter).
-- [ ] Optional email notification digests for followed-thread replies.
+- [x] Optional email notifications for followed-thread replies (admin-toggleable in `/admin/email` with customizable template, per-member opt-in/out in Account settings, one-email-until-visit throttling, async delivery, and RFC 8058 one-click unsubscribe).
 - [x] Quick Reply formatting toolbar (bold, italic, code blocks, links, and live Markdown preview).
 - [x] Quick Reply drag-and-drop image attachments (validated PNG/JPEG/WebP uploads inserted as Markdown).
 - [x] Schema.org `DiscussionForumPosting` JSON-LD structured data on thread pages (author, timestamps, reply count, and interaction stats) for rich search snippets.

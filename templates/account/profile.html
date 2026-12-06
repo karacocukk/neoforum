@@ -108,6 +108,15 @@
       <input id="account-signature" name="signature" maxlength="160" value="{% match profile.signature %}{% when Some with (sig) %}{{ sig }}{% when None %}{% endmatch %}" placeholder="{{ ui.profile_signature_placeholder }}" />
     </div>
 
+    <input type="hidden" name="email_followed_replies_present" value="1" />
+    <label class="account-check-row" for="account-email-followed">
+      <input id="account-email-followed" type="checkbox" name="email_followed_replies" value="1" {% if profile.email_followed_replies %}checked{% endif %} />
+      <span class="account-check-copy">
+        <strong>{{ ui.account_email_followed_replies_label }}</strong>
+        <small class="field-help">{{ ui.account_email_followed_replies_hint }}</small>
+      </span>
+    </label>
+
     <div class="account-actions">
       <button type="submit" class="btn-nf-primary">{{ ui.save }}</button>
       <a class="toolbar-btn" href="{{ base_path }}/account/export">{{ ui.account_export_data }}</a>

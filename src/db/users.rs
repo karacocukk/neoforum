@@ -313,6 +313,7 @@ impl Db {
             is_moderator: bool,
             is_banned: bool,
             email_verified: bool,
+            email_followed_replies: bool,
             signature: Option<String>,
             joined_raw: String,
             post_count: i64,
@@ -321,7 +322,7 @@ impl Db {
             "SELECT id, username, COALESCE(email, ''), initials, avatar_color,
                     COALESCE(avatar_url, ''), COALESCE(bio, ''), COALESCE(location, ''), COALESCE(website, ''),
                     role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0),
-                    email_verified_at, signature, created_at, post_count
+                    email_verified_at, COALESCE(email_followed_replies, 1), signature, created_at, post_count
              FROM users WHERE username = ?1 COLLATE NOCASE",
             params![username.trim()],
             |r| {
@@ -341,9 +342,10 @@ impl Db {
                     is_moderator: r.get::<_, i64>(11)? == 1,
                     is_banned: r.get::<_, i64>(12)? == 1,
                     email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
-                    signature: r.get(14)?,
-                    joined_raw: r.get(15)?,
-                    post_count: r.get(16)?,
+                    email_followed_replies: r.get::<_, i64>(14)? != 0,
+                    signature: r.get(15)?,
+                    joined_raw: r.get(16)?,
+                    post_count: r.get(17)?,
                 })
             },
         );
@@ -362,6 +364,7 @@ impl Db {
             is_moderator,
             is_banned,
             email_verified,
+            email_followed_replies,
             signature,
             joined_raw,
             post_count,
@@ -499,6 +502,7 @@ impl Db {
                 is_moderator,
                 is_banned,
                 email_verified,
+                email_followed_replies,
                 signature,
                 joined_at_raw: joined_raw.clone(),
                 joined_display: format_joined_date(&joined_raw, &language),
@@ -580,6 +584,15 @@ impl Db {
                 ],
             )?;
         }
+        Ok(())
+    }
+
+    pub fn set_user_email_followed_replies(&self, user_id: i64, enabled: bool) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE users SET email_followed_replies = ?1 WHERE id = ?2",
+            params![i64::from(enabled), user_id],
+        )?;
         Ok(())
     }
 

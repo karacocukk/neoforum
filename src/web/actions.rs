@@ -275,6 +275,82 @@ pub(crate) async fn add_reply_htmx(
     match state.db.add_reply(thread_id, user_id, body) {
         Ok(mut post) => {
             let _ = state.db.delete_reply_draft(user_id, thread_id);
+            if mail_cfg.is_enabled() && mail_cfg.send_followed_reply_emails {
+                if let Ok(targets) = state.db.collect_followed_reply_email_targets(
+                    thread_id,
+                    user_id,
+                    mail_cfg.require_email_verification,
+                ) {
+                    if !targets.is_empty() {
+                        if let Ok(tpl) = state.db.get_email_template("followed_reply") {
+                            let (forum_name, _) = branded(&state);
+                            let base_url = crate::mail::resolve_public_base_url(
+                                &mail_cfg.site_base_url,
+                                &headers,
+                                &state.base_path,
+                            );
+                            let reply_author = ctx.username.clone();
+                            let reply_snippet = crate::markdown::plain_snippet(body, 220);
+                            let post_id = post.id;
+                            let db_bg = state.db.clone();
+                            let mail_cfg_bg = mail_cfg.clone();
+                            tokio::spawn(async move {
+                                for target in targets {
+                                    let action_url = format!("{base_url}/posts/{post_id}");
+                                    let unsub_url = format!(
+                                        "{base_url}/email/unsubscribe?token={}",
+                                        target.unsub_token
+                                    );
+                                    let thread_unsub_url = format!(
+                                        "{base_url}/email/unsubscribe?token={}&thread={thread_id}",
+                                        target.unsub_token
+                                    );
+                                    let rendered = crate::mail::render_followed_reply_template(
+                                        &tpl,
+                                        &crate::mail::TemplateVars {
+                                            forum_name: &forum_name,
+                                            site_url: &base_url,
+                                            username: &target.username,
+                                            email: &target.email,
+                                            action_url: &action_url,
+                                            expires_minutes: 0,
+                                        },
+                                        &crate::mail::FollowedReplyVars {
+                                            thread_title: &target.thread_title,
+                                            reply_author: &reply_author,
+                                            reply_snippet: &reply_snippet,
+                                            unsubscribe_url: &unsub_url,
+                                            thread_unfollow_url: &thread_unsub_url,
+                                        },
+                                    );
+                                    match crate::mail::send_email(
+                                        &mail_cfg_bg,
+                                        &target.email,
+                                        &rendered,
+                                    )
+                                    .await
+                                    {
+                                        Ok(()) => db_bg.record_mail_log(
+                                            "followed_reply",
+                                            &target.email,
+                                            &mail_cfg_bg.provider,
+                                            "sent",
+                                            "",
+                                        ),
+                                        Err(err) => db_bg.record_mail_log(
+                                            "followed_reply",
+                                            &target.email,
+                                            &mail_cfg_bg.provider,
+                                            "failed",
+                                            &err,
+                                        ),
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+            }
             post.body_html = crate::markdown::adjust_content_images_for_base_path(
                 &crate::markdown::adjust_link_rel_for_origin(
                     &post.body_html,

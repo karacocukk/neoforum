@@ -172,6 +172,10 @@ fn account_routes() -> Router<AppState> {
             "/account/resend-verification",
             post(account::resend_verification_action),
         )
+        .route(
+            "/email/unsubscribe",
+            get(account::email_unsubscribe_page).post(account::email_unsubscribe_action),
+        )
 }
 
 fn auth_routes() -> Router<AppState> {

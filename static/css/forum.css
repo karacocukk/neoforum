@@ -2975,6 +2975,33 @@ html[data-theme="dark"] .account-panel-head h2 {
   border-color: var(--steel);
   box-shadow: 0 0 0 3px rgba(77, 107, 153, 0.16);
 }
+.account-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-zebra);
+  cursor: pointer;
+}
+.account-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--steel);
+  cursor: pointer;
+}
+.account-check-copy {
+  display: grid;
+  gap: 2px;
+}
+.account-check-copy strong {
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--text);
+}
 .account-actions {
   display: flex;
   align-items: center;

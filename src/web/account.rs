@@ -375,7 +375,18 @@ pub(crate) async fn update_account_profile_action(
             signature: &signature,
         },
     ) {
-        Ok(()) => Redirect::to(&state.url("/account?notice=profile_saved")).into_response(),
+        Ok(()) => {
+            if form.email_followed_replies_present.is_some() {
+                let enabled = form.email_followed_replies.as_deref() == Some("1");
+                if let Err(err) = state
+                    .db
+                    .set_user_email_followed_replies(ctx.user_id, enabled)
+                {
+                    return db_error_response(&state, err, "set_user_email_followed_replies");
+                }
+            }
+            Redirect::to(&state.url("/account?notice=profile_saved")).into_response()
+        }
         Err(err) => db_error_response(&state, err, "update_user_profile"),
     }
 }
@@ -671,4 +682,107 @@ pub(crate) async fn revoke_other_sessions_action(
             .into_response(),
         Err(err) => db_error_response(&state, err, "revoke_other_user_sessions"),
     }
+}
+
+fn parse_unsub_form_body(body: &str) -> (Option<String>, Option<i64>, Option<String>) {
+    let mut token = None;
+    let mut thread = None;
+    let mut scope = None;
+    for pair in body.split('&') {
+        let Some((k, v)) = pair.split_once('=') else {
+            continue;
+        };
+        let v = v.trim();
+        if v.is_empty() {
+            continue;
+        }
+        match k.trim() {
+            "token" => token = Some(v.to_string()),
+            "thread" => thread = v.parse::<i64>().ok().filter(|&id| id > 0),
+            "scope" => scope = Some(v.to_string()),
+            _ => {}
+        }
+    }
+    (token, thread, scope)
+}
+
+pub(crate) async fn email_unsubscribe_page(
+    State(state): State<AppState>,
+    Query(query): Query<EmailUnsubscribeQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let token = query.token.unwrap_or_default().trim().to_string();
+    let thread_id = query.thread.filter(|&id| id > 0);
+    let (valid, thread_title) = match state.db.lookup_unsub_token_info(&token, thread_id) {
+        Ok(Some((_username, maybe_title))) => (true, maybe_title.unwrap_or_default()),
+        Ok(None) => (false, String::new()),
+        Err(err) => return db_error_response(&state, err, "lookup_unsub_token_info"),
+    };
+    render_html(EmailUnsubscribeTemplate {
+        ui: chrome.ui,
+        base_path: state.base_path.clone(),
+        active_tab: String::new(),
+        stats: default_stats(&state.db),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+        valid,
+        completed: false,
+        token,
+        thread_id: thread_id.unwrap_or(0),
+        thread_title,
+        status_message: String::new(),
+    })
+}
+
+pub(crate) async fn email_unsubscribe_action(
+    State(state): State<AppState>,
+    Query(query): Query<EmailUnsubscribeQuery>,
+    headers: HeaderMap,
+    body: String,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let (body_token, body_thread, body_scope) = parse_unsub_form_body(&body);
+    let token = body_token
+        .or(query.token)
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let target_thread = match body_scope.as_deref() {
+        Some("all") => None,
+        _ => body_thread.or(query.thread).filter(|&id| id > 0),
+    };
+    let (valid, completed, status_message) =
+        match state.db.unsubscribe_by_token(&token, target_thread) {
+            Ok(Some((_username, true))) => (true, true, chrome.ui.email_unsub_done_thread.clone()),
+            Ok(Some((_username, false))) => (true, true, chrome.ui.email_unsub_done_all.clone()),
+            Ok(None) => (false, false, String::new()),
+            Err(err) => return db_error_response(&state, err, "unsubscribe_by_token"),
+        };
+    render_html(EmailUnsubscribeTemplate {
+        ui: chrome.ui,
+        base_path: state.base_path.clone(),
+        active_tab: String::new(),
+        stats: default_stats(&state.db),
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+        valid,
+        completed,
+        token: String::new(),
+        thread_id: 0,
+        thread_title: String::new(),
+        status_message,
+    })
 }

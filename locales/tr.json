@@ -667,6 +667,7 @@
   "admin_mail_postmark_stream_help": "Postmark'ın varsayılan işlemsel akışını (outbound) kullanmak için boş bırakın.",
   "admin_mail_require_verify": "Yeni üyeler konu veya yanıt yazmadan önce e-posta doğrulaması zorunlu olsun",
   "admin_mail_send_welcome": "Kayıt sonrasında otomatik hoş geldin e-postası gönder",
+  "admin_mail_send_followed_replies": "Takip edilen konulara yeni yanıt geldiğinde takipçilere e-posta gönder (konuyu ziyaret edene dek en fazla 1 e-posta)",
   "admin_mail_test_title": "Test E-postası Gönder",
   "admin_mail_test_hint": "Canlı SMTP veya API bağlantınızı test edin ve seçtiğiniz şablonun gelen kutusunda nasıl göründüğünü kontrol edin.",
   "admin_mail_test_recipient": "Alıcı E-posta",
@@ -677,6 +678,7 @@
   "admin_mail_tpl_reset": "Parola Sıfırlama",
   "admin_mail_tpl_verify": "E-posta Doğrulama",
   "admin_mail_tpl_welcome": "Hoş Geldin",
+  "admin_mail_tpl_followed_reply": "Takip Edilen Konu Yanıtı",
   "admin_mail_tpl_test": "Test E-postası",
   "admin_mail_vars_label": "Değişken ekle",
   "admin_mail_subject_label": "Konu",
@@ -804,5 +806,16 @@
   "admin_security_manage_email": "E-posta ayarlarını yönet",
   "admin_security_https_hint": "Sunucuda NEOFORUM_COOKIE_SECURE=1 ayarlayıp yeniden başlatın.",
   "admin_security_proxy_hint": "Sunucuda NEOFORUM_TRUST_PROXY=1 ayarlayıp yeniden başlatın.",
-  "admin_security_email_verification_hint": "Üyeler gönderi öncesi e-postasını doğrular."
+  "admin_security_email_verification_hint": "Üyeler gönderi öncesi e-postasını doğrular.",
+  "account_email_followed_replies_label": "Takip ettiğim konulardaki yeni yanıtlar için e-posta gönder",
+  "account_email_followed_replies_hint": "Konuyu tekrar ziyaret edene kadar konu başına en fazla bir e-posta gönderilir.",
+  "email_unsub_eyebrow": "E-posta Tercihleri",
+  "email_unsub_title": "E-posta bildirimlerinden çık",
+  "email_unsub_confirm_thread": "Bu konudaki yeni yanıtlar için e-posta bildirimlerini durdur:",
+  "email_unsub_confirm_all": "Takip ettiğiniz tüm konulardaki yeni yanıt e-postalarını kapatın.",
+  "email_unsub_thread_btn": "Bu konuyu takipten çık",
+  "email_unsub_all_btn": "Tüm takip e-postalarını kapat",
+  "email_unsub_done_thread": "Bu konuyu takipten çıktınız; artık bu konu için e-posta almayacaksınız.",
+  "email_unsub_done_all": "Takip edilen konu e-posta bildirimleri kapatıldı. İstediğiniz zaman Hesap ayarlarından tekrar açabilirsiniz.",
+  "email_unsub_invalid": "Bu abonelikten çıkış bağlantısı geçersiz veya artık etkin değil."
 }

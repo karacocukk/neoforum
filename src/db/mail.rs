@@ -1,7 +1,7 @@
-use super::{db_language, record_audit_log, Db, MailSettingsUpdate};
+use super::{db_language, record_audit_log, Db, FollowedReplyEmailTarget, MailSettingsUpdate};
 use argon2::{password_hash::PasswordHasher, Argon2};
 use chrono::{Duration, Utc};
-use rusqlite::{params, Result};
+use rusqlite::{params, OptionalExtension, Result};
 
 use crate::i18n::format_relative_time;
 use crate::mail::{
@@ -74,6 +74,7 @@ impl Db {
             postmark_stream: get("mail_postmark_stream", ""),
             require_email_verification: get("require_email_verification", "0") == "1",
             send_welcome_email: get("send_welcome_email", "0") == "1",
+            send_followed_reply_emails: get("send_followed_reply_emails", "0") == "1",
         }
     }
 
@@ -144,6 +145,14 @@ impl Db {
         upsert(
             "send_welcome_email",
             if update.send_welcome_email { "1" } else { "0" },
+        )?;
+        upsert(
+            "send_followed_reply_emails",
+            if update.send_followed_reply_emails {
+                "1"
+            } else {
+                "0"
+            },
         )?;
 
         record_audit_log(
@@ -472,5 +481,167 @@ impl Db {
             params![now, user_id],
         )?;
         Ok(Some(username))
+    }
+
+    pub fn collect_followed_reply_email_targets(
+        &self,
+        thread_id: i64,
+        reply_author_id: i64,
+        require_verified: bool,
+    ) -> Result<Vec<FollowedReplyEmailTarget>> {
+        struct RawCandidate {
+            user_id: i64,
+            username: String,
+            email: String,
+            unsub_token: String,
+            is_admin: bool,
+            is_moderator: bool,
+            thread_title: String,
+            thread_slug: String,
+        }
+        let candidates: Vec<RawCandidate> = {
+            let conn = self.conn.lock().unwrap();
+            let mut stmt = conn.prepare(
+                "SELECT u.id, u.username, COALESCE(u.email, ''), COALESCE(u.email_unsub_token, ''),
+                        u.is_admin, COALESCE(u.is_moderator, 0), t.title, t.slug
+                 FROM thread_follows f
+                 JOIN users u ON u.id = f.user_id
+                 JOIN threads t ON t.id = f.thread_id
+                 LEFT JOIN thread_read_state r ON r.user_id = f.user_id AND r.thread_id = f.thread_id
+                 WHERE f.thread_id = ?1
+                   AND t.deleted_at IS NULL
+                   AND u.id <> ?2
+                   AND COALESCE(u.is_banned, 0) = 0
+                   AND TRIM(COALESCE(u.email, '')) <> ''
+                   AND COALESCE(u.email_followed_replies, 1) = 1
+                   AND (?3 = 0 OR u.email_verified_at IS NOT NULL)
+                   AND (f.last_emailed_at IS NULL OR COALESCE(r.read_at, '') >= f.last_emailed_at)
+                 LIMIT 50",
+            )?;
+            let rows = stmt
+                .query_map(
+                    params![thread_id, reply_author_id, i64::from(require_verified)],
+                    |r| {
+                        Ok(RawCandidate {
+                            user_id: r.get(0)?,
+                            username: r.get(1)?,
+                            email: r.get(2)?,
+                            unsub_token: r.get(3)?,
+                            is_admin: r.get::<_, i64>(4)? != 0,
+                            is_moderator: r.get::<_, i64>(5)? != 0,
+                            thread_title: r.get(6)?,
+                            thread_slug: r.get(7)?,
+                        })
+                    },
+                )?
+                .collect::<Result<Vec<_>>>()?;
+            rows
+        };
+
+        let now = Utc::now().to_rfc3339();
+        let mut out = Vec::new();
+        for cand in candidates {
+            let actor = crate::permissions::Actor {
+                user_id: Some(cand.user_id),
+                is_admin: cand.is_admin,
+                is_moderator: cand.is_moderator,
+                is_banned: false,
+            };
+            if !self.can_view_thread(thread_id, actor)? {
+                continue;
+            }
+            let conn = self.conn.lock().unwrap();
+            let token = if cand.unsub_token.len() >= 32 {
+                cand.unsub_token
+            } else {
+                let generated = crate::security::generate_token();
+                conn.execute(
+                    "UPDATE users SET email_unsub_token = ?1 WHERE id = ?2",
+                    params![generated, cand.user_id],
+                )?;
+                generated
+            };
+            conn.execute(
+                "UPDATE thread_follows SET last_emailed_at = ?1 WHERE user_id = ?2 AND thread_id = ?3",
+                params![now, cand.user_id, thread_id],
+            )?;
+            out.push(FollowedReplyEmailTarget {
+                user_id: cand.user_id,
+                username: cand.username,
+                email: cand.email,
+                unsub_token: token,
+                thread_title: cand.thread_title,
+                thread_slug: cand.thread_slug,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn lookup_unsub_token_info(
+        &self,
+        token: &str,
+        thread_id: Option<i64>,
+    ) -> Result<Option<(String, Option<String>)>> {
+        let token = token.trim();
+        if token.len() < 32 {
+            return Ok(None);
+        }
+        let conn = self.conn.lock().unwrap();
+        let username: Option<String> = conn
+            .query_row(
+                "SELECT username FROM users WHERE email_unsub_token = ?1",
+                params![token],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(username) = username else {
+            return Ok(None);
+        };
+        let thread_title = if let Some(tid) = thread_id {
+            conn.query_row(
+                "SELECT title FROM threads WHERE id = ?1",
+                params![tid],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        } else {
+            None
+        };
+        Ok(Some((username, thread_title)))
+    }
+
+    pub fn unsubscribe_by_token(
+        &self,
+        token: &str,
+        thread_id: Option<i64>,
+    ) -> Result<Option<(String, bool)>> {
+        let token = token.trim();
+        if token.len() < 32 {
+            return Ok(None);
+        }
+        let conn = self.conn.lock().unwrap();
+        let user: Option<(i64, String)> = conn
+            .query_row(
+                "SELECT id, username FROM users WHERE email_unsub_token = ?1",
+                params![token],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((user_id, username)) = user else {
+            return Ok(None);
+        };
+        if let Some(tid) = thread_id {
+            conn.execute(
+                "DELETE FROM thread_follows WHERE user_id = ?1 AND thread_id = ?2",
+                params![user_id, tid],
+            )?;
+            Ok(Some((username, true)))
+        } else {
+            conn.execute(
+                "UPDATE users SET email_followed_replies = 0 WHERE id = ?1",
+                params![user_id],
+            )?;
+            Ok(Some((username, false)))
+        }
     }
 }

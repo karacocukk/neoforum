@@ -72,6 +72,17 @@ pub struct MailSettingsUpdate<'a> {
     pub postmark_stream: &'a str,
     pub require_email_verification: bool,
     pub send_welcome_email: bool,
+    pub send_followed_reply_emails: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct FollowedReplyEmailTarget {
+    pub user_id: i64,
+    pub username: String,
+    pub email: String,
+    pub unsub_token: String,
+    pub thread_title: String,
+    pub thread_slug: String,
 }
 
 #[derive(Debug, Clone)]

@@ -9,6 +9,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <input type="hidden" name="require_email_verification_present" value="1" />
     <input type="hidden" name="send_welcome_email_present" value="1" />
+    <input type="hidden" name="send_followed_reply_emails_present" value="1" />
 
     <div class="adm-card-head">
       <div>
@@ -226,6 +227,10 @@
           <input type="checkbox" name="send_welcome_email" value="1" {% if mail.send_welcome_email %}checked{% endif %} />
           <span>{{ ui.admin_mail_send_welcome }}</span>
         </label>
+        <label class="adm-checkbox">
+          <input type="checkbox" name="send_followed_reply_emails" value="1" {% if mail.send_followed_reply_emails %}checked{% endif %} />
+          <span>{{ ui.admin_mail_send_followed_replies }}</span>
+        </label>
       </div>
     </div>
 
@@ -254,6 +259,7 @@
           <option value="password_reset">{{ ui.admin_mail_tpl_reset }}</option>
           <option value="email_verification">{{ ui.admin_mail_tpl_verify }}</option>
           <option value="welcome">{{ ui.admin_mail_tpl_welcome }}</option>
+          <option value="followed_reply">{{ ui.admin_mail_tpl_followed_reply }}</option>
         </select>
       </div>
       <div class="adm-field adm-mail-test-btn-wrap">
@@ -274,6 +280,7 @@
       <button type="button" class="adm-tpl-tab{% if active_template_key == "password_reset" %} is-active{% endif %}" data-mail-tpl-tab="password_reset">{{ ui.admin_mail_tpl_reset }}</button>
       <button type="button" class="adm-tpl-tab{% if active_template_key == "email_verification" %} is-active{% endif %}" data-mail-tpl-tab="email_verification">{{ ui.admin_mail_tpl_verify }}</button>
       <button type="button" class="adm-tpl-tab{% if active_template_key == "welcome" %} is-active{% endif %}" data-mail-tpl-tab="welcome">{{ ui.admin_mail_tpl_welcome }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "followed_reply" %} is-active{% endif %}" data-mail-tpl-tab="followed_reply">{{ ui.admin_mail_tpl_followed_reply }}</button>
       <button type="button" class="adm-tpl-tab{% if active_template_key == "test_email" %} is-active{% endif %}" data-mail-tpl-tab="test_email">{{ ui.admin_mail_tpl_test }}</button>
     </div>
 
@@ -287,6 +294,11 @@
         <button type="button" class="adm-var-chip" data-insert-var="{{ "{{expires_minutes}}" }}">&#123;&#123;expires_minutes&#125;&#125;</button>
         <button type="button" class="adm-var-chip" data-insert-var="{{ "{{site_url}}" }}">&#123;&#123;site_url&#125;&#125;</button>
         <button type="button" class="adm-var-chip" data-insert-var="{{ "{{year}}" }}">&#123;&#123;year&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{thread_title}}" }}">&#123;&#123;thread_title&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{reply_author}}" }}">&#123;&#123;reply_author&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{reply_snippet}}" }}">&#123;&#123;reply_snippet&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{unsubscribe_url}}" }}">&#123;&#123;unsubscribe_url&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{thread_unfollow_url}}" }}">&#123;&#123;thread_unfollow_url&#125;&#125;</button>
       </div>
     </div>
 

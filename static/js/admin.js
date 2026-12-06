@@ -393,9 +393,16 @@
         ? site + '/reset-password/example-preview-token'
         : key === 'email_verification'
           ? site + '/verify-email/example-preview-token'
-          : site;
+          : key === 'followed_reply'
+            ? site + '/threads/sample-discussion.1/#post-2'
+            : site;
       var expires = key === 'email_verification' ? '1440' : '30';
       var year = String(new Date().getFullYear());
+      var threadTitle = 'Sample Discussion Thread';
+      var replyAuthor = 'alex';
+      var replySnippet = 'Thanks for sharing this update. Here is a quick follow-up with the details.';
+      var unsubscribeUrl = site + '/email/unsubscribe?token=example-token';
+      var threadUnfollowUrl = site + '/email/unsubscribe?token=example-token&thread=1';
 
       function subVars(src, htmlMode) {
         var f = htmlMode ? escapeHtml : function (v) { return v; };
@@ -406,7 +413,12 @@
           .replace(/\{\{email\}\}/g, f(email))
           .replace(/\{\{action_url\}\}/g, f(actionUrl))
           .replace(/\{\{expires_minutes\}\}/g, f(expires))
-          .replace(/\{\{year\}\}/g, f(year));
+          .replace(/\{\{year\}\}/g, f(year))
+          .replace(/\{\{thread_title\}\}/g, f(threadTitle))
+          .replace(/\{\{reply_author\}\}/g, f(replyAuthor))
+          .replace(/\{\{reply_snippet\}\}/g, f(replySnippet))
+          .replace(/\{\{unsubscribe_url\}\}/g, f(unsubscribeUrl))
+          .replace(/\{\{thread_unfollow_url\}\}/g, f(threadUnfollowUrl));
       }
 
       if (subjOut) {

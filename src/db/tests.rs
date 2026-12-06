@@ -462,6 +462,7 @@ fn mail_settings_templates_logs_and_auth_tokens_work() {
             postmark_stream: "outbound",
             require_email_verification: true,
             send_welcome_email: true,
+            send_followed_reply_emails: true,
         },
     )
     .unwrap();
@@ -495,6 +496,7 @@ fn mail_settings_templates_logs_and_auth_tokens_work() {
             postmark_stream: "outbound",
             require_email_verification: true,
             send_welcome_email: false,
+            send_followed_reply_emails: false,
         },
     )
     .unwrap();
@@ -522,6 +524,7 @@ fn mail_settings_templates_logs_and_auth_tokens_work() {
             postmark_stream: "",
             require_email_verification: true,
             send_welcome_email: false,
+            send_followed_reply_emails: false,
         },
     )
     .unwrap();
@@ -532,7 +535,7 @@ fn mail_settings_templates_logs_and_auth_tokens_work() {
     assert!(mg.saved_api_providers.contains(&"mailgun".to_string()));
 
     // Custom HTML email template save & reset
-    assert_eq!(db.list_email_templates().unwrap().len(), 4);
+    assert_eq!(db.list_email_templates().unwrap().len(), 5);
     assert!(db
         .save_email_template(
             1,
@@ -758,4 +761,85 @@ fn per_user_reactions_toggle_and_switch_cleanly() {
     // Clicking love again as user 1 toggles it off
     let r4 = db.react_to_post(pid, 1, "love").unwrap();
     assert_eq!(count_of(&r4, "love"), 1);
+}
+
+#[test]
+fn followed_reply_emails_throttle_until_read_and_support_unsubscribe() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
+        .unwrap();
+    let follower_id = db
+        .register_user("follower", "follower@example.com", "StrongPass1234")
+        .unwrap();
+    let replier_id = db
+        .register_user("replier", "replier@example.com", "StrongPass1234")
+        .unwrap();
+    let cat_id = db.create_category("General", "General forum").unwrap();
+    let (tid1, _) = db
+        .create_thread(cat_id, 1, "First Thread", None, "Opening post", false)
+        .unwrap();
+    let (tid2, _) = db
+        .create_thread(cat_id, 1, "Second Thread", None, "Opening post 2", false)
+        .unwrap();
+
+    db.toggle_thread_follow(follower_id, tid1).unwrap();
+    db.toggle_thread_follow(follower_id, tid2).unwrap();
+
+    // First reply targets the follower and mints a durable unsubscribe token
+    let first = db
+        .collect_followed_reply_email_targets(tid1, replier_id, false)
+        .unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].user_id, follower_id);
+    let unsub_token = first[0].unsub_token.clone();
+    assert!(unsub_token.len() >= 32);
+
+    // Second reply before follower revisits is throttled
+    let second = db
+        .collect_followed_reply_email_targets(tid1, replier_id, false)
+        .unwrap();
+    assert!(second.is_empty());
+
+    // After follower visits (marks thread read), next reply triggers one more email
+    db.mark_thread_read(follower_id, tid1).unwrap();
+    let third = db
+        .collect_followed_reply_email_targets(tid1, replier_id, false)
+        .unwrap();
+    assert_eq!(third.len(), 1);
+    assert_eq!(third[0].unsub_token, unsub_token);
+
+    // Read-only lookup does not mutate follow or opt-in state
+    let info = db
+        .lookup_unsub_token_info(&unsub_token, Some(tid1))
+        .unwrap();
+    assert_eq!(
+        info,
+        Some(("follower".to_string(), Some("First Thread".to_string())))
+    );
+    assert!(db.is_thread_followed(follower_id, tid1).unwrap());
+
+    // Unsubscribing a single thread removes only that thread follow
+    let unsub_one = db.unsubscribe_by_token(&unsub_token, Some(tid1)).unwrap();
+    assert_eq!(unsub_one, Some(("follower".to_string(), true)));
+    assert!(!db.is_thread_followed(follower_id, tid1).unwrap());
+    assert!(db.is_thread_followed(follower_id, tid2).unwrap());
+
+    // Global unsubscribe turns off email_followed_replies while keeping thread2 followed
+    let unsub_all = db.unsubscribe_by_token(&unsub_token, None).unwrap();
+    assert_eq!(unsub_all, Some(("follower".to_string(), false)));
+    assert!(db.is_thread_followed(follower_id, tid2).unwrap());
+    let after_opt_out = db
+        .collect_followed_reply_email_targets(tid2, replier_id, false)
+        .unwrap();
+    assert!(after_opt_out.is_empty());
+    let profile = db.get_account_profile(follower_id).unwrap().unwrap();
+    assert!(!profile.email_followed_replies);
+
+    // Re-enabling in account settings allows emails again
+    db.set_user_email_followed_replies(follower_id, true)
+        .unwrap();
+    let reenabled = db
+        .collect_followed_reply_email_targets(tid2, replier_id, false)
+        .unwrap();
+    assert_eq!(reenabled.len(), 1);
 }

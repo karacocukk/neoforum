@@ -1,7 +1,7 @@
 mod providers;
 mod templates;
 
-pub use templates::{default_email_template, render_template};
+pub use templates::{default_email_template, render_followed_reply_template, render_template};
 
 use crate::security::{cookie_secure_flag, trust_proxy_enabled};
 use axum::http::{header, HeaderMap};
@@ -12,6 +12,7 @@ pub const TEMPLATE_KEYS: &[&str] = &[
     "password_reset",
     "email_verification",
     "welcome",
+    "followed_reply",
     "test_email",
 ];
 
@@ -43,6 +44,7 @@ pub struct MailSettings {
     pub postmark_stream: String,
     pub require_email_verification: bool,
     pub send_welcome_email: bool,
+    pub send_followed_reply_emails: bool,
 }
 
 impl MailSettings {
@@ -102,10 +104,20 @@ pub struct TemplateVars<'a> {
 }
 
 #[derive(Debug, Clone)]
+pub struct FollowedReplyVars<'a> {
+    pub thread_title: &'a str,
+    pub reply_author: &'a str,
+    pub reply_snippet: &'a str,
+    pub unsubscribe_url: &'a str,
+    pub thread_unfollow_url: &'a str,
+}
+
+#[derive(Debug, Clone)]
 pub struct RenderedEmail {
     pub subject: String,
     pub html_body: String,
     pub text_body: String,
+    pub list_unsubscribe_url: Option<String>,
 }
 
 pub fn normalize_mail_provider(raw: &str) -> &'static str {

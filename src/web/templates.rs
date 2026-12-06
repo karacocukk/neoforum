@@ -214,6 +214,28 @@ pub(crate) struct VerifyEmailTemplate {
 }
 
 #[derive(Template)]
+#[template(path = "auth/unsubscribe.html")]
+pub(crate) struct EmailUnsubscribeTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) active_tab: String,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+    pub(crate) valid: bool,
+    pub(crate) completed: bool,
+    pub(crate) token: String,
+    pub(crate) thread_id: i64,
+    pub(crate) thread_title: String,
+    pub(crate) status_message: String,
+}
+
+#[derive(Template)]
 #[template(path = "auth/install.html")]
 pub(crate) struct InstallerTemplate {
     pub(crate) ui: UiText,

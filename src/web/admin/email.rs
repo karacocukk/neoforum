@@ -5,7 +5,8 @@ use super::{
 use crate::{
     db::MailSettingsUpdate,
     mail::{
-        is_valid_template_key, render_template, resolve_public_base_url, send_email, TemplateVars,
+        is_valid_template_key, render_followed_reply_template, render_template,
+        resolve_public_base_url, send_email, FollowedReplyVars, TemplateVars,
     },
     security::{client_ip, rate_limited_response},
     web::{auth::valid_email, context::*, forms::*, templates::*},
@@ -161,6 +162,11 @@ pub(crate) async fn admin_email_settings_action(
             form.send_welcome_email_present.as_deref(),
             false,
         ),
+        send_followed_reply_emails: parse_checkbox(
+            form.send_followed_reply_emails.as_deref(),
+            form.send_followed_reply_emails_present.as_deref(),
+            false,
+        ),
     };
     match state.db.update_mail_settings(ctx.user_id, &update) {
         Ok(()) => {
@@ -210,23 +216,39 @@ pub(crate) async fn admin_email_test_action(
     let action_url = match tpl_key {
         "password_reset" => format!("{base_url}/reset-password/example-preview-token"),
         "email_verification" => format!("{base_url}/verify-email/example-preview-token"),
+        "followed_reply" => format!("{base_url}/threads/sample-discussion.1/#post-2"),
         _ => base_url.clone(),
     };
-    let rendered = render_template(
-        &tpl,
-        &TemplateVars {
-            forum_name: &forum_name,
-            site_url: &base_url,
-            username: &ctx.username,
-            email: recipient,
-            action_url: &action_url,
-            expires_minutes: if tpl_key == "email_verification" {
-                1440
-            } else {
-                30
-            },
+    let vars = TemplateVars {
+        forum_name: &forum_name,
+        site_url: &base_url,
+        username: &ctx.username,
+        email: recipient,
+        action_url: &action_url,
+        expires_minutes: if tpl_key == "email_verification" {
+            1440
+        } else {
+            30
         },
-    );
+    };
+    let rendered = if tpl_key == "followed_reply" {
+        let sample_unsub = format!("{base_url}/email/unsubscribe?token=example-preview-token");
+        let sample_thread_unsub =
+            format!("{base_url}/email/unsubscribe?token=example-preview-token&thread=1");
+        render_followed_reply_template(
+            &tpl,
+            &vars,
+            &FollowedReplyVars {
+                thread_title: "Sample discussion thread",
+                reply_author: &ctx.username,
+                reply_snippet: "This is a preview of how followed-thread reply notifications look in your members' inbox.",
+                unsubscribe_url: &sample_unsub,
+                thread_unfollow_url: &sample_thread_unsub,
+            },
+        )
+    } else {
+        render_template(&tpl, &vars)
+    };
     match send_email(&mail_cfg, recipient, &rendered).await {
         Ok(()) => {
             state

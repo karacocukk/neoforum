@@ -377,6 +377,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (14, "collapse_duplicate_reply_quote_notifications"),
         (15, "category_subnav_shortcuts"),
         (16, "recoverable_soft_delete_trash"),
+        (17, "followed_thread_email_notifications"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -469,6 +470,20 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
             );
             let _ = conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_posts_deleted ON posts(thread_id, deleted_at)",
+                [],
+            );
+        }
+        if version == 17 && !already_applied {
+            let _ = conn.execute(
+                "ALTER TABLE users ADD COLUMN email_followed_replies INTEGER NOT NULL DEFAULT 1",
+                [],
+            );
+            let _ = conn.execute(
+                "ALTER TABLE users ADD COLUMN email_unsub_token TEXT NOT NULL DEFAULT ''",
+                [],
+            );
+            let _ = conn.execute(
+                "ALTER TABLE thread_follows ADD COLUMN last_emailed_at TEXT",
                 [],
             );
         }

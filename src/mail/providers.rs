@@ -1,7 +1,10 @@
 use super::{is_valid_mailgun_domain, normalize_mailgun_region, MailSettings, RenderedEmail};
 use axum::http::header;
 use lettre::{
-    message::{Mailbox, MultiPart, SinglePart},
+    message::{
+        header::{HeaderName, HeaderValue as LettreHeaderValue},
+        Mailbox, MultiPart, SinglePart,
+    },
     transport::smtp::authentication::Credentials,
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
 };
@@ -44,6 +47,18 @@ fn valid_reply_to(reply_to: &str) -> Option<&str> {
     } else {
         None
     }
+}
+
+fn rfc8058_headers(rendered: &RenderedEmail) -> Option<(String, &'static str)> {
+    let url = rendered
+        .list_unsubscribe_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| {
+            (u.starts_with("https://") || u.starts_with("http://"))
+                && !u.chars().any(char::is_control)
+        })?;
+    Some((format!("<{url}>"), "List-Unsubscribe=One-Click"))
 }
 
 fn format_api_error(provider: &str, status: reqwest::StatusCode, text: &str) -> String {
@@ -124,6 +139,12 @@ fn build_resend_payload(
     if let Some(rt) = valid_reply_to(reply_to) {
         body["reply_to"] = serde_json::Value::String(rt.to_string());
     }
+    if let Some((unsub, post)) = rfc8058_headers(rendered) {
+        body["headers"] = serde_json::json!({
+            "List-Unsubscribe": unsub,
+            "List-Unsubscribe-Post": post,
+        });
+    }
     body
 }
 
@@ -188,6 +209,12 @@ fn build_postmark_payload(
     }
     if let Some(rt) = valid_reply_to(reply_to) {
         body["ReplyTo"] = serde_json::Value::String(rt.to_string());
+    }
+    if let Some((unsub, post)) = rfc8058_headers(rendered) {
+        body["Headers"] = serde_json::json!([
+            { "Name": "List-Unsubscribe", "Value": unsub },
+            { "Name": "List-Unsubscribe-Post", "Value": post },
+        ]);
     }
     body
 }
@@ -264,6 +291,11 @@ fn build_mailgun_form(
     if let Some(rt) = valid_reply_to(reply_to) {
         fields.push(("h:Reply-To", rt));
     }
+    let rfc_headers = rfc8058_headers(rendered);
+    if let Some((ref unsub, post)) = rfc_headers {
+        fields.push(("h:List-Unsubscribe", unsub.as_str()));
+        fields.push(("h:List-Unsubscribe-Post", post));
+    }
     encode_form_urlencoded(&fields)
 }
 
@@ -339,6 +371,12 @@ fn build_sendgrid_payload(
     if let Some(rt) = valid_reply_to(reply_to) {
         body["reply_to"] = serde_json::json!({ "email": rt });
     }
+    if let Some((unsub, post)) = rfc8058_headers(rendered) {
+        body["headers"] = serde_json::json!({
+            "List-Unsubscribe": unsub,
+            "List-Unsubscribe-Post": post,
+        });
+    }
     body
 }
 
@@ -402,6 +440,12 @@ fn build_brevo_payload(
     if let Some(rt) = valid_reply_to(reply_to) {
         body["replyTo"] = serde_json::json!({ "email": rt });
     }
+    if let Some((unsub, post)) = rfc8058_headers(rendered) {
+        body["headers"] = serde_json::json!({
+            "List-Unsubscribe": unsub,
+            "List-Unsubscribe-Post": post,
+        });
+    }
     body
 }
 
@@ -464,6 +508,12 @@ fn build_mailersend_payload(
     }
     if let Some(rt) = valid_reply_to(reply_to) {
         body["reply_to"] = serde_json::json!({ "email": rt });
+    }
+    if let Some((unsub, post)) = rfc8058_headers(rendered) {
+        body["headers"] = serde_json::json!([
+            { "name": "List-Unsubscribe", "value": unsub },
+            { "name": "List-Unsubscribe-Post", "value": post },
+        ]);
     }
     body
 }
@@ -533,6 +583,17 @@ pub(super) async fn send_via_smtp(
         if let Ok(rt_addr) = reply_to.parse() {
             builder = builder.reply_to(Mailbox::new(None, rt_addr));
         }
+    }
+    if let Some((unsub, post)) = rfc8058_headers(rendered) {
+        builder = builder
+            .raw_header(LettreHeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe"),
+                unsub,
+            ))
+            .raw_header(LettreHeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe-Post"),
+                post.to_string(),
+            ));
     }
 
     let email = builder
@@ -623,6 +684,7 @@ mod tests {
             subject: "Welcome".into(),
             html_body: "<img src=\"https://example.com/logo.png\" />".into(),
             text_body: String::new(),
+            list_unsubscribe_url: None,
         };
 
         // Resend: omits empty text, quotes display name containing comma, strips angle brackets
@@ -702,5 +764,39 @@ mod tests {
         assert_eq!(ms["reply_to"]["email"], "help@example.com");
         assert!(ms.get("text").is_none());
         assert!(ms.get("html").is_some());
+        assert!(resend.get("headers").is_none());
+
+        // RFC 8058 one-click headers are attached only when list_unsubscribe_url is Some
+        let with_unsub = RenderedEmail {
+            subject: "New reply".into(),
+            html_body: "<p>Hello</p>".into(),
+            text_body: "Hello".into(),
+            list_unsubscribe_url: Some(
+                "https://forum.example.com/email/unsubscribe?token=abc".into(),
+            ),
+        };
+        let resend_unsub = build_resend_payload(
+            "NeoForum",
+            "noreply@example.com",
+            "",
+            "user@example.com",
+            &with_unsub,
+        );
+        assert_eq!(
+            resend_unsub["headers"]["List-Unsubscribe"],
+            "<https://forum.example.com/email/unsubscribe?token=abc>"
+        );
+        assert_eq!(
+            resend_unsub["headers"]["List-Unsubscribe-Post"],
+            "List-Unsubscribe=One-Click"
+        );
+        let mg_unsub = build_mailgun_form(
+            "NeoForum",
+            "noreply@example.com",
+            "",
+            "user@example.com",
+            &with_unsub,
+        );
+        assert!(mg_unsub.contains("h%3AList-Unsubscribe-Post=List-Unsubscribe%3DOne-Click"));
     }
 }

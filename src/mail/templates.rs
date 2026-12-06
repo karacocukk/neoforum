@@ -1,4 +1,4 @@
-use super::{EmailTemplateRow, RenderedEmail, TemplateVars};
+use super::{EmailTemplateRow, FollowedReplyVars, RenderedEmail, TemplateVars};
 use chrono::Datelike;
 
 fn escape_html(input: &str) -> String {
@@ -136,6 +136,47 @@ pub fn render_template(tpl: &EmailTemplateRow, vars: &TemplateVars<'_>) -> Rende
         subject,
         html_body,
         text_body,
+        list_unsubscribe_url: None,
+    }
+}
+
+pub fn render_followed_reply_template(
+    tpl: &EmailTemplateRow,
+    vars: &TemplateVars<'_>,
+    reply: &FollowedReplyVars<'_>,
+) -> RenderedEmail {
+    let base = render_template(tpl, vars);
+    let subject = sanitize_header_text(
+        &base
+            .subject
+            .replace("{{thread_title}}", reply.thread_title)
+            .replace("{{reply_author}}", reply.reply_author)
+            .replace("{{reply_snippet}}", reply.reply_snippet),
+    );
+    let html_body = base
+        .html_body
+        .replace("{{thread_title}}", &escape_html(reply.thread_title))
+        .replace("{{reply_author}}", &escape_html(reply.reply_author))
+        .replace("{{reply_snippet}}", &escape_html(reply.reply_snippet))
+        .replace("{{unsubscribe_url}}", &escape_html(reply.unsubscribe_url))
+        .replace(
+            "{{thread_unfollow_url}}",
+            &escape_html(reply.thread_unfollow_url),
+        );
+    let text_body = base
+        .text_body
+        .replace("{{thread_title}}", reply.thread_title)
+        .replace("{{reply_author}}", reply.reply_author)
+        .replace("{{reply_snippet}}", reply.reply_snippet)
+        .replace("{{unsubscribe_url}}", reply.unsubscribe_url)
+        .replace("{{thread_unfollow_url}}", reply.thread_unfollow_url);
+    let list_unsubscribe_url = (!reply.unsubscribe_url.trim().is_empty())
+        .then(|| sanitize_header_text(reply.unsubscribe_url));
+    RenderedEmail {
+        subject,
+        html_body,
+        text_body,
+        list_unsubscribe_url,
     }
 }
 
@@ -267,6 +308,36 @@ pub fn default_email_template(key: &str, lang: &str) -> (String, String, String)
                 "You can manage your profile and security preferences anytime from your account settings.",
             ),
             "Hi {{username}},\n\nWelcome to {{forum_name}}! Visit the community here: {{site_url}}".to_string(),
+        ),
+        ("followed_reply", true) => (
+            "{{thread_title}} konusuna yeni yanıt - {{forum_name}}".to_string(),
+            wrap_default_html(
+                "Takip ettiğiniz konuya yeni yanıt",
+                r#"<p style="margin:0 0 14px;">Merhaba <strong>{{username}}</strong>,</p>
+<p style="margin:0 0 12px;"><strong>{{reply_author}}</strong>, takip ettiğiniz <strong>{{thread_title}}</strong> konusuna yeni bir yanıt yazdı:</p>
+<div style="margin:0 0 18px;padding:12px 14px;background-color:#f4f9fc;border-left:3px solid #4d6b99;border-radius:4px;font-size:13px;color:#212121;">{{reply_snippet}}</div>
+<p style="margin:0 0 18px;">
+  <a href="{{action_url}}" style="display:inline-block;background-color:#4d6b99;color:#ffffff;font-weight:600;font-size:14px;text-decoration:none;padding:11px 22px;border-radius:6px;">Yanıtı Görüntüle</a>
+</p>
+<p style="margin:0;font-size:12px;color:#5d656f;">Konuyu tekrar ziyaret edene kadar bu konu için başka e-posta gönderilmez.</p>"#,
+                "<a href=\"{{thread_unfollow_url}}\" style=\"color:#4d6b99;\">Bu konuyu takipten çık</a> &middot; <a href=\"{{unsubscribe_url}}\" style=\"color:#4d6b99;\">E-posta bildirimlerini kapat</a>",
+            ),
+            "Merhaba {{username}},\n\n{{reply_author}}, takip ettiğiniz \"{{thread_title}}\" konusuna yanıt yazdı:\n\n\"{{reply_snippet}}\"\n\nYanıtı görüntüle: {{action_url}}\n\nKonuyu tekrar ziyaret edene kadar bu konu için başka e-posta gönderilmez.\nBu konuyu takipten çık: {{thread_unfollow_url}}\nTüm konu e-postalarını kapat: {{unsubscribe_url}}".to_string(),
+        ),
+        ("followed_reply", false) => (
+            "New reply in {{thread_title}} - {{forum_name}}".to_string(),
+            wrap_default_html(
+                "New reply in a followed thread",
+                r#"<p style="margin:0 0 14px;">Hi <strong>{{username}}</strong>,</p>
+<p style="margin:0 0 12px;"><strong>{{reply_author}}</strong> replied to <strong>{{thread_title}}</strong>:</p>
+<div style="margin:0 0 18px;padding:12px 14px;background-color:#f4f9fc;border-left:3px solid #4d6b99;border-radius:4px;font-size:13px;color:#212121;">{{reply_snippet}}</div>
+<p style="margin:0 0 18px;">
+  <a href="{{action_url}}" style="display:inline-block;background-color:#4d6b99;color:#ffffff;font-weight:600;font-size:14px;text-decoration:none;padding:11px 22px;border-radius:6px;">View Reply</a>
+</p>
+<p style="margin:0;font-size:12px;color:#5d656f;">You will not receive another email for this thread until you visit it again.</p>"#,
+                "<a href=\"{{thread_unfollow_url}}\" style=\"color:#4d6b99;\">Unfollow this thread</a> &middot; <a href=\"{{unsubscribe_url}}\" style=\"color:#4d6b99;\">Unsubscribe from reply emails</a>",
+            ),
+            "Hi {{username}},\n\n{{reply_author}} replied to \"{{thread_title}}\":\n\n\"{{reply_snippet}}\"\n\nView reply: {{action_url}}\n\nYou will not receive another email for this thread until you visit it again.\nUnfollow this thread: {{thread_unfollow_url}}\nUnsubscribe from reply emails: {{unsubscribe_url}}".to_string(),
         ),
         (_, true) => (
             "{{forum_name}} - E-posta yapılandırma testi".to_string(),

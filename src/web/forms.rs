@@ -77,7 +77,15 @@ pub(crate) struct AccountProfileForm {
     pub(crate) location: String,
     pub(crate) website: String,
     pub(crate) signature: String,
+    pub(crate) email_followed_replies: Option<String>,
+    pub(crate) email_followed_replies_present: Option<String>,
     pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EmailUnsubscribeQuery {
+    pub(crate) token: Option<String>,
+    pub(crate) thread: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -341,6 +349,8 @@ pub(crate) struct AdminMailSettingsForm {
     pub(crate) require_email_verification_present: Option<String>,
     pub(crate) send_welcome_email: Option<String>,
     pub(crate) send_welcome_email_present: Option<String>,
+    pub(crate) send_followed_reply_emails: Option<String>,
+    pub(crate) send_followed_reply_emails_present: Option<String>,
     pub(crate) csrf_token: String,
 }
 

@@ -763,6 +763,7 @@ pub struct UiText {
     pub admin_mail_postmark_stream_help: String,
     pub admin_mail_require_verify: String,
     pub admin_mail_send_welcome: String,
+    pub admin_mail_send_followed_replies: String,
     pub admin_mail_test_title: String,
     pub admin_mail_test_hint: String,
     pub admin_mail_test_recipient: String,
@@ -773,6 +774,7 @@ pub struct UiText {
     pub admin_mail_tpl_reset: String,
     pub admin_mail_tpl_verify: String,
     pub admin_mail_tpl_welcome: String,
+    pub admin_mail_tpl_followed_reply: String,
     pub admin_mail_tpl_test: String,
     pub admin_mail_vars_label: String,
     pub admin_mail_subject_label: String,
@@ -847,6 +849,17 @@ pub struct UiText {
     pub account_notice_registration_created: String,
     pub account_notice_registration_verification_sent: String,
     pub account_err_registration_verification_failed: String,
+    pub account_email_followed_replies_label: String,
+    pub account_email_followed_replies_hint: String,
+    pub email_unsub_eyebrow: String,
+    pub email_unsub_title: String,
+    pub email_unsub_confirm_thread: String,
+    pub email_unsub_confirm_all: String,
+    pub email_unsub_thread_btn: String,
+    pub email_unsub_all_btn: String,
+    pub email_unsub_done_thread: String,
+    pub email_unsub_done_all: String,
+    pub email_unsub_invalid: String,
 }
 
 impl UiText {

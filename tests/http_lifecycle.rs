@@ -185,6 +185,7 @@ fn update_test_mail_settings(db: &Db, require_email_verification: bool) {
             postmark_stream: "",
             require_email_verification,
             send_welcome_email: false,
+            send_followed_reply_emails: false,
         },
     )
     .unwrap();
@@ -2228,4 +2229,88 @@ async fn notification_reads_are_post_only_and_moderators_only_get_the_report_que
 
     assert_ne!(member_cookie, other_cookie);
     assert_ne!(moderator_id, member_id);
+}
+
+#[tokio::test]
+async fn followed_thread_unsubscribe_supports_safe_get_and_rfc8058_one_click_post() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let follower_id = db
+        .register_user("follower", "follower@example.test", "strong-pass-5678")
+        .unwrap();
+    let replier_id = db
+        .register_user("replier", "replier@example.test", "strong-pass-9012")
+        .unwrap();
+    let cat_id = create_test_forum(&db, "General", "members", "members");
+    let (tid, _) = db
+        .create_thread(cat_id, 1, "Release Notes", None, "Hello world", false)
+        .unwrap();
+    db.toggle_thread_follow(follower_id, tid).unwrap();
+    let targets = db
+        .collect_followed_reply_email_targets(tid, replier_id, false)
+        .unwrap();
+    assert_eq!(targets.len(), 1);
+    let token = targets[0].unsub_token.clone();
+
+    let state = AppState::new(db.clone());
+    let addr = spawn_app(state).await;
+
+    // GET confirmation page is strictly read-only (safe against email link scanners)
+    let confirm = send_http(
+        addr,
+        "GET",
+        &format!("/email/unsubscribe?token={token}&thread={tid}"),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(confirm.status, 200);
+    assert!(confirm.body.contains("noindex, nofollow"));
+    assert!(confirm.body.contains("Release Notes"));
+    assert!(db.is_thread_followed(follower_id, tid).unwrap());
+    assert!(
+        db.get_account_profile(follower_id)
+            .unwrap()
+            .unwrap()
+            .email_followed_replies
+    );
+
+    // Browser POST for single-thread unfollow only unfollows that thread
+    let unfollow_one = send_http(
+        addr,
+        "POST",
+        "/email/unsubscribe",
+        None,
+        &[],
+        Some(&format!("token={token}&thread={tid}&scope=thread")),
+    )
+    .await;
+    assert_eq!(unfollow_one.status, 200);
+    assert!(!db.is_thread_followed(follower_id, tid).unwrap());
+    assert!(
+        db.get_account_profile(follower_id)
+            .unwrap()
+            .unwrap()
+            .email_followed_replies
+    );
+
+    // RFC 8058 One-Click POST (token in query, List-Unsubscribe=One-Click in body) disables all followed emails
+    let one_click = send_http(
+        addr,
+        "POST",
+        &format!("/email/unsubscribe?token={token}"),
+        None,
+        &[],
+        Some("List-Unsubscribe=One-Click"),
+    )
+    .await;
+    assert_eq!(one_click.status, 200);
+    assert!(
+        !db.get_account_profile(follower_id)
+            .unwrap()
+            .unwrap()
+            .email_followed_replies
+    );
 }

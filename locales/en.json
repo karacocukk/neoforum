@@ -667,6 +667,7 @@
   "admin_mail_postmark_stream_help": "Leave blank to use Postmark's default transactional stream (outbound).",
   "admin_mail_require_verify": "Require verified email before new members can create threads or reply",
   "admin_mail_send_welcome": "Send welcome email automatically after registration",
+  "admin_mail_send_followed_replies": "Email followers when a followed thread gets a new reply (at most once until they visit)",
   "admin_mail_test_title": "Send Test Email",
   "admin_mail_test_hint": "Verify your live SMTP or API connection and inspect how any template renders in a real inbox.",
   "admin_mail_test_recipient": "Recipient Email",
@@ -677,6 +678,7 @@
   "admin_mail_tpl_reset": "Password Reset",
   "admin_mail_tpl_verify": "Email Verification",
   "admin_mail_tpl_welcome": "Welcome Email",
+  "admin_mail_tpl_followed_reply": "Followed Thread Reply",
   "admin_mail_tpl_test": "Test Email",
   "admin_mail_vars_label": "Insert variable",
   "admin_mail_subject_label": "Subject",
@@ -804,5 +806,16 @@
   "admin_security_manage_email": "Manage email settings",
   "admin_security_https_hint": "Set NEOFORUM_COOKIE_SECURE=1 on the server, then restart.",
   "admin_security_proxy_hint": "Set NEOFORUM_TRUST_PROXY=1 on the server, then restart.",
-  "admin_security_email_verification_hint": "Members verify email before posting."
+  "admin_security_email_verification_hint": "Members verify email before posting.",
+  "account_email_followed_replies_label": "Email me about new replies in followed threads",
+  "account_email_followed_replies_hint": "At most one email per thread until you visit it again.",
+  "email_unsub_eyebrow": "Email Preferences",
+  "email_unsub_title": "Unsubscribe from email notifications",
+  "email_unsub_confirm_thread": "Stop receiving email notifications for replies in:",
+  "email_unsub_confirm_all": "Stop receiving email notifications for new replies in all followed threads.",
+  "email_unsub_thread_btn": "Unfollow this thread",
+  "email_unsub_all_btn": "Turn off all followed-thread emails",
+  "email_unsub_done_thread": "You have unfollowed this thread and will no longer receive emails about it.",
+  "email_unsub_done_all": "You have turned off email notifications for followed threads. You can re-enable them anytime in Account settings.",
+  "email_unsub_invalid": "This unsubscribe link is invalid or no longer active."
 }
