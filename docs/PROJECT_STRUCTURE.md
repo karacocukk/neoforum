@@ -8,13 +8,13 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `src/lib.rs` exports the core library modules (`db`, `mail`, `models`, `web`, `ops`, `security`, `permissions`, `i18n`, `markdown`) and subpath URL helpers (`normalize_base_path`, `prefix_url`) for both the binary and integration tests in `tests/`.
 - `src/db/` owns SQLite schema setup and persistence queries, split by domain behind a single `Db` type:
   - `src/db/mod.rs` (`Db` core, settings, backup/doctor, shared helpers)
-  - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`)
+  - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`, `v1`..`v17`)
   - `src/db/users.rs` (authentication, sessions, profiles, account security)
   - `src/db/nodes.rs` (category/forum tree hierarchy and access-permission queries)
   - `src/db/threads.rs` (feeds, discussions, posts, FTS5 search, reactions, bookmarks)
-  - `src/db/moderation.rs` (pin/lock/delete, report queue, bans, roles, audit logs, metrics)
+  - `src/db/moderation.rs` (pin/lock/soft-delete/restore/purge, Staff Trash, report queue, warnings/mutes, bans, roles, audit logs, metrics)
   - `src/db/notifications.rs` (personal notifications, unread state, thread follows, forum read markers, reply drafts)
-  - `src/db/mail.rs` (mail settings, custom templates, auth tokens, delivery logs)
+  - `src/db/mail.rs` (mail settings, custom templates, followed-thread email targeting & unsubscribe tokens, auth tokens, delivery logs)
   - `src/db/tests.rs` (database unit tests)
 - `src/mail/` owns outgoing email delivery:
   - `src/mail/mod.rs` (`MailSettings`, provider normalization, token hashing, `send_email` dispatcher)
@@ -26,14 +26,14 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
   - `src/web/context.rs` (shared `AppState`, session/CSRF/locale helpers, middlewares)
   - `src/web/forum.rs` (public feeds, categories, threads, profiles, bookmarks, `/sitemap.xml`)
   - `src/web/actions.rs` (posting, replies, editing, reactions, reports, search, HTMX endpoints)
-  - `src/web/account.rs` (`/account/*` profile, security, email verification resend, sessions)
+  - `src/web/account.rs` (`/account/*` profile, JSON data export, account deletion, security, email verification resend, notifications, sessions, `/email/unsubscribe`)
   - `src/web/auth.rs` (`/login`, `/register`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`)
   - `src/web/install.rs` (`/install` first-run setup wizard)
   - `src/web/admin/` (`mod.rs` dashboard/settings/system, `forums.rs`, `members.rs`, `moderation.rs`, `email.rs`)
   - `src/web/forms.rs` and `src/web/templates.rs` (request payloads and Askama template structs)
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
 - `src/permissions.rs` owns the centralized `Actor` role and authorization helpers.
-- `src/ops.rs` owns verified online SQLite backup (`VACUUM INTO`), restore with automatic rollback copies, and `doctor` diagnostics.
+- `src/ops.rs` owns verified online SQLite backup (`VACUUM INTO`), coordinated `.tar.gz` full-archive (SQLite + `uploads/`) backup and restore with automatic rollback copies, and `doctor` diagnostics.
 - `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, upload validation, and rate limiting.
 - `src/i18n.rs` loads the selected locale and formats language-dependent dates and counts.
 - `tests/` contains full end-to-end HTTP integration tests (`tests/http_lifecycle.rs`).
@@ -41,12 +41,12 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 ## Templates, locales, and static assets
 
 - `templates/forum/` holds public forum layouts and pages (`layout.html`, `trending.html`, `forums.html`, `thread.html`, `new_thread.html`, `edit_post.html`, `profile.html`).
-- `templates/admin/` holds the administration console (`layout.html`, `dashboard.html`, `settings.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`).
-- `templates/auth/` holds installation and authentication screens (`access.html`, `install.html`, `forgot_password.html`, `reset_password.html`, `verify_email.html`).
+- `templates/admin/` holds the 8-section administration console (`layout.html`, `dashboard.html`, `settings.html`, `security.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`).
+- `templates/auth/` holds installation, authentication, and email preference screens (`access.html`, `install.html`, `forgot_password.html`, `reset_password.html`, `verify_email.html`, `unsubscribe.html`).
 - `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`, `notifications.html`).
-- `templates/partials/` holds reusable HTMX fragments (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`).
+- `templates/partials/` holds reusable HTMX fragments and shared SVG icons (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`, `reply_tool_icon.html`, `social_icon.html`).
 - `static/css/` separates design tokens (`tokens.css`), shared UI widgets (`components.css`), public forum styles (`forum.css`), administration console styles (`admin.css`), and auth/installer styles (`auth.css`).
-- `static/js/` holds browser scripts (`htmx.min.js`, `admin.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).
+- `static/js/` holds browser scripts (`htmx.min.js`, `admin.js`, `admin_navigation.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).
 - `static/img/` holds bundled UI images. User-uploaded logos, avatars, and post images live in the persistent uploads directory beside the database by default; `static/uploads/` remains a read-only fallback for legacy files.
 - `locales/en.json` and `locales/tr.json` contain user-facing interface copy.
 
