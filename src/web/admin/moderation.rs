@@ -53,6 +53,8 @@ pub(crate) async fn admin_moderation_page(
         .db
         .list_reports_filtered(&report_status, 40)
         .unwrap_or_default();
+    let trashed_threads = state.db.list_trashed_threads(50).unwrap_or_default();
+    let trashed_posts = state.db.list_trashed_posts(50).unwrap_or_default();
     let (audit_logs, pagination) = if is_admin {
         let (_, total_logs) = state
             .db
@@ -117,6 +119,9 @@ pub(crate) async fn admin_moderation_page(
         error_text,
         reports,
         report_status,
+        trashed_threads,
+        trashed_posts,
+        is_admin,
         audit_logs,
         log_filter,
         pagination,
@@ -163,5 +168,83 @@ pub(crate) async fn resolve_report_action(
             Redirect::to(&state.url("/admin/moderation?notice=report_updated")).into_response()
         }
         Err(err) => db_error_response(&state, err, "resolve_report"),
+    }
+}
+
+pub(crate) async fn restore_trashed_thread_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let actor_id =
+        match crate::web::actions::require_moderator_csrf(&state, &headers, &form.csrf_token) {
+            Ok(id) => id,
+            Err(resp) => return *resp,
+        };
+    match state.db.restore_thread(thread_id, actor_id) {
+        Ok(Some(_)) => Redirect::to(&state.url("/admin/moderation?notice=thread_restored#trash"))
+            .into_response(),
+        Ok(None) => Redirect::to(&state.url("/admin/moderation#trash")).into_response(),
+        Err(err) => db_error_response(&state, err, "restore_thread"),
+    }
+}
+
+pub(crate) async fn purge_trashed_thread_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let ctx = match super::require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    match state.db.purge_thread(thread_id, ctx.user_id) {
+        Ok(true) => {
+            Redirect::to(&state.url("/admin/moderation?notice=thread_purged#trash")).into_response()
+        }
+        Ok(false) => Redirect::to(&state.url("/admin/moderation#trash")).into_response(),
+        Err(err) => db_error_response(&state, err, "purge_thread"),
+    }
+}
+
+pub(crate) async fn restore_trashed_post_action(
+    State(state): State<AppState>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let actor_id =
+        match crate::web::actions::require_moderator_csrf(&state, &headers, &form.csrf_token) {
+            Ok(id) => id,
+            Err(resp) => return *resp,
+        };
+    match state.db.restore_post(post_id, actor_id) {
+        Ok(Some(_)) => {
+            Redirect::to(&state.url("/admin/moderation?notice=post_restored#trash")).into_response()
+        }
+        Ok(None) => Redirect::to(&state.url("/admin/moderation?err=restore_thread_first#trash"))
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "restore_post"),
+    }
+}
+
+pub(crate) async fn purge_trashed_post_action(
+    State(state): State<AppState>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let ctx = match super::require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    match state.db.purge_post(post_id, ctx.user_id) {
+        Ok(true) => {
+            Redirect::to(&state.url("/admin/moderation?notice=post_purged#trash")).into_response()
+        }
+        Ok(false) => Redirect::to(&state.url("/admin/moderation#trash")).into_response(),
+        Err(err) => db_error_response(&state, err, "purge_post"),
     }
 }

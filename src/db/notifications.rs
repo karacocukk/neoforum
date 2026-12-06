@@ -16,7 +16,7 @@ impl Db {
     ) -> Result<std::collections::HashSet<i64>> {
         let candidates = {
             let conn = self.conn.lock().unwrap();
-            let mut stmt = conn.prepare("SELECT t.id FROM threads t LEFT JOIN thread_read_state r ON r.thread_id=t.id AND r.user_id=?1 WHERE t.last_post_at>COALESCE(r.read_at,'') AND t.last_poster_id<>?1")?;
+            let mut stmt = conn.prepare("SELECT t.id FROM threads t LEFT JOIN thread_read_state r ON r.thread_id=t.id AND r.user_id=?1 WHERE t.deleted_at IS NULL AND t.last_post_at>COALESCE(r.read_at,'') AND t.last_poster_id<>?1")?;
             let rows = stmt
                 .query_map(params![user_id], |r| r.get::<_, i64>(0))?
                 .collect::<Result<Vec<_>>>()?;
@@ -76,7 +76,10 @@ impl Db {
                 "SELECT n.id, n.kind, a.username, n.thread_id, t.title, n.post_id, n.created_at, n.read_at
                  FROM user_notifications n
                  JOIN users a ON a.id=n.actor_id JOIN threads t ON t.id=n.thread_id
-                 WHERE n.user_id=?1 ORDER BY n.id DESC LIMIT 100",
+                 WHERE n.user_id=?1
+                   AND t.deleted_at IS NULL
+                   AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id=n.post_id AND p.deleted_at IS NULL))
+                 ORDER BY n.id DESC LIMIT 100",
             )?;
             let rows: Result<Vec<crate::models::NotificationItem>> = stmt
                 .query_map(params![user_id], |r| {
@@ -106,7 +109,13 @@ impl Db {
         let thread_ids = {
             let conn = self.conn.lock().unwrap();
             let mut stmt = conn.prepare(
-                "SELECT thread_id FROM user_notifications WHERE user_id=?1 AND read_at IS NULL",
+                "SELECT n.thread_id
+                 FROM user_notifications n
+                 JOIN threads t ON t.id = n.thread_id
+                 WHERE n.user_id=?1
+                   AND n.read_at IS NULL
+                   AND t.deleted_at IS NULL
+                   AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id=n.post_id AND p.deleted_at IS NULL))",
             )?;
             let rows = stmt
                 .query_map(params![user_id], |r| r.get::<_, i64>(0))?
@@ -132,7 +141,7 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         let now = Utc::now().to_rfc3339();
         conn.execute("INSERT INTO forum_read_state(user_id,read_at) VALUES(?1,?2) ON CONFLICT(user_id) DO UPDATE SET read_at=excluded.read_at", params![user_id,&now])?;
-        conn.execute("INSERT INTO thread_read_state(user_id,thread_id,read_at) SELECT ?1,id,?2 FROM threads WHERE 1 ON CONFLICT(user_id,thread_id) DO UPDATE SET read_at=excluded.read_at", params![user_id,&now])?;
+        conn.execute("INSERT INTO thread_read_state(user_id,thread_id,read_at) SELECT ?1,id,?2 FROM threads WHERE deleted_at IS NULL ON CONFLICT(user_id,thread_id) DO UPDATE SET read_at=excluded.read_at", params![user_id,&now])?;
         conn.execute(
             "UPDATE user_notifications SET read_at=?1 WHERE user_id=?2 AND read_at IS NULL",
             params![now, user_id],
@@ -175,7 +184,7 @@ impl Db {
     pub fn toggle_thread_follow(&self, user_id: i64, thread_id: i64) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
         let exists: bool = conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM threads WHERE id=?1)",
+            "SELECT EXISTS(SELECT 1 FROM threads WHERE id=?1 AND deleted_at IS NULL)",
             params![thread_id],
             |r| r.get(0),
         )?;

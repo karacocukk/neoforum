@@ -38,6 +38,90 @@ fn moderation_pin_lock_delete_and_audit_log_work() {
 }
 
 #[test]
+fn recoverable_soft_delete_restore_and_purge_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let member_id = db
+        .register_user("alice", "alice@example.com", "strong-pass-1234")
+        .unwrap();
+    let cat_id = db.create_category("General", "General talk").unwrap();
+    let (thread_id, slug) = db
+        .create_thread(
+            cat_id,
+            1,
+            "Recoverable deletion thread",
+            None,
+            "Unique opening keyword alpha",
+            false,
+        )
+        .unwrap();
+    let reply = db
+        .add_reply(thread_id, member_id, "Unique reply keyword beta")
+        .unwrap();
+    let guest = Actor::default();
+
+    // Soft-delete reply: hidden from thread, search, and post counts, visible in staff trash
+    assert!(db.delete_post(reply.id, member_id).unwrap().is_some());
+    let (thread, posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert_eq!(thread.reply_count, 0);
+    assert_eq!(posts.len(), 1);
+    assert!(db.search_fts_for("beta", guest).unwrap().is_empty());
+    assert_eq!(db.list_trashed_posts(10).unwrap().len(), 1);
+    assert_eq!(
+        db.get_user_profile_for("alice", guest)
+            .unwrap()
+            .unwrap()
+            .0
+            .post_count,
+        0
+    );
+
+    // Restore reply: returns with original post_number and restores counters + search
+    assert_eq!(
+        db.restore_post(reply.id, 1).unwrap(),
+        Some((thread_id, slug.clone()))
+    );
+    let (thread, posts) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert_eq!(thread.reply_count, 1);
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[1].post_number, 2);
+    assert_eq!(db.search_fts_for("beta", guest).unwrap().len(), 1);
+    assert_eq!(
+        db.get_user_profile_for("alice", guest)
+            .unwrap()
+            .unwrap()
+            .0
+            .post_count,
+        1
+    );
+
+    // Soft-delete thread: hidden from feeds, sitemap, search, and view checks; visible in trash
+    assert!(db.delete_thread(thread_id, 1).unwrap().is_some());
+    assert!(!db.can_view_thread(thread_id, guest).unwrap());
+    assert!(db.get_thread_and_posts(thread_id, false).unwrap().is_none());
+    assert!(db.list_trending_for(None, guest).unwrap().is_empty());
+    assert!(db.list_public_sitemap_entries().unwrap().threads.is_empty());
+    assert!(db.search_fts_for("alpha", guest).unwrap().is_empty());
+    assert_eq!(db.list_trashed_threads(10).unwrap().len(), 1);
+
+    // Restore thread: returns cleanly with original ID & slug and counters intact
+    assert_eq!(
+        db.restore_thread(thread_id, 1).unwrap(),
+        Some((thread_id, slug))
+    );
+    assert!(db.can_view_thread(thread_id, guest).unwrap());
+    assert_eq!(db.list_public_sitemap_entries().unwrap().threads.len(), 1);
+    assert_eq!(db.search_fts_for("alpha", guest).unwrap().len(), 1);
+
+    // Move back to trash and permanently purge (admin-only path)
+    assert!(db.delete_thread(thread_id, 1).unwrap().is_some());
+    assert!(db.purge_thread(thread_id, 1).unwrap());
+    assert!(db.list_trashed_threads(10).unwrap().is_empty());
+    assert!(db.restore_thread(thread_id, 1).unwrap().is_none());
+}
+
+#[test]
 fn remember_me_controls_server_session_lifetime() {
     let db = Db::open(":memory:").expect("in-memory db");
     db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")

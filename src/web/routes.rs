@@ -282,6 +282,22 @@ fn admin_routes() -> Router<AppState> {
             "/admin/reports/{id}/resolve",
             post(admin::moderation::resolve_report_action),
         )
+        .route(
+            "/admin/trash/threads/{id}/restore",
+            post(admin::moderation::restore_trashed_thread_action),
+        )
+        .route(
+            "/admin/trash/threads/{id}/purge",
+            post(admin::moderation::purge_trashed_thread_action),
+        )
+        .route(
+            "/admin/trash/posts/{id}/restore",
+            post(admin::moderation::restore_trashed_post_action),
+        )
+        .route(
+            "/admin/trash/posts/{id}/purge",
+            post(admin::moderation::purge_trashed_post_action),
+        )
         .route("/admin/system", get(admin::admin_system_page))
         .route("/admin/system/backup", post(admin::admin_download_backup))
         .route(

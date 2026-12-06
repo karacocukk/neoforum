@@ -60,6 +60,77 @@
     {% endif %}
   </section>
 
+  <section class="adm-card" id="trash">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_trash_title }}</h2>
+        <p>{{ ui.admin_trash_hint }}</p>
+      </div>
+      <span class="adm-pill{% if !trashed_threads.is_empty() || !trashed_posts.is_empty() %} is-warn{% else %} is-neutral{% endif %}">{{ trashed_threads.len() + trashed_posts.len() }}</span>
+    </div>
+
+    {% if !trashed_threads.is_empty() || !trashed_posts.is_empty() %}
+    <div class="adm-list">
+      {% for item in trashed_threads %}
+      <div class="adm-report-card">
+        <div class="adm-list-main">
+          <div class="adm-cat-title-line">
+            <strong class="adm-row-title">{{ item.title }}</strong>
+            <span class="adm-pill is-danger">{{ ui.admin_trash_kind_thread }}</span>
+            <span class="adm-pill is-neutral">{{ item.category_name }}</span>
+          </div>
+          <small class="adm-row-meta">{{ item.author_name }} &middot; {{ ui.admin_trash_deleted_by }} {{ item.deleted_by_name }} &middot; {{ item.deleted_ago }} &middot; {{ item.reply_count }} {{ ui.replies }}</small>
+        </div>
+        <div class="adm-action-group">
+          <form method="post" action="{{ base_path }}/admin/trash/threads/{{ item.id }}/restore" class="adm-inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_trash_restore }}</button>
+          </form>
+          {% if is_admin %}
+          <form method="post" action="{{ base_path }}/admin/trash/threads/{{ item.id }}/purge" class="adm-inline-form" data-adm-confirm="{{ ui.admin_trash_confirm_purge_thread }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-danger-ghost adm-btn-sm">{{ ui.admin_trash_purge }}</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+
+      {% for item in trashed_posts %}
+      <div class="adm-report-card">
+        <div class="adm-list-main">
+          <div class="adm-cat-title-line">
+            <strong class="adm-row-title">{{ item.thread_title }} #{{ item.post_number }}</strong>
+            <span class="adm-pill is-warn">{{ ui.admin_trash_kind_reply }}</span>
+            {% if item.thread_deleted %}<span class="adm-pill is-neutral">{{ ui.admin_trash_parent_deleted }}</span>{% endif %}
+          </div>
+          <p class="adm-row-snippet">{{ item.snippet }}</p>
+          <small class="adm-row-meta">{{ item.author_name }} &middot; {{ ui.admin_trash_deleted_by }} {{ item.deleted_by_name }} &middot; {{ item.deleted_ago }}</small>
+        </div>
+        <div class="adm-action-group">
+          {% if !item.thread_deleted %}
+          <form method="post" action="{{ base_path }}/admin/trash/posts/{{ item.id }}/restore" class="adm-inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_trash_restore }}</button>
+          </form>
+          {% endif %}
+          {% if is_admin %}
+          <form method="post" action="{{ base_path }}/admin/trash/posts/{{ item.id }}/purge" class="adm-inline-form" data-adm-confirm="{{ ui.admin_trash_confirm_purge_post }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-danger-ghost adm-btn-sm">{{ ui.admin_trash_purge }}</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="adm-empty">
+      <p>{{ ui.admin_trash_empty }}</p>
+    </div>
+    {% endif %}
+  </section>
+
   {% if section != "moderation_mod" %}<section class="adm-card" id="audit-log">
     <div class="adm-card-head">
       <div>

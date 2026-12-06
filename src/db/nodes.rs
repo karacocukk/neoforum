@@ -377,12 +377,12 @@ impl Db {
                 COALESCE(c.display_in_list, 1), COALESCE(c.allow_posting, 1),
                 COALESCE(c.view_access, 'everyone'), COALESCE(c.post_access, 'members'), COALESCE(c.reply_access, 'members'),
                 COALESCE(c.link_url, ''),
-                (SELECT COUNT(*) FROM threads t WHERE t.category_id = c.id) AS thread_count,
-                (SELECT COUNT(*) FROM posts p JOIN threads t ON p.thread_id = t.id WHERE t.category_id = c.id) AS post_count,
-                (SELECT t.title FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_title,
-                (SELECT t.slug || '.' || t.id FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_slug,
-                (SELECT t.last_post_at FROM threads t WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_at,
-                (SELECT u.username FROM threads t JOIN users u ON u.id = t.last_poster_id WHERE t.category_id = c.id ORDER BY t.last_post_at DESC LIMIT 1) AS latest_user,
+                (SELECT COUNT(*) FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL) AS thread_count,
+                (SELECT COUNT(*) FROM posts p JOIN threads t ON p.thread_id = t.id WHERE t.category_id = c.id AND t.deleted_at IS NULL AND p.deleted_at IS NULL) AS post_count,
+                (SELECT t.title FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_title,
+                (SELECT t.slug || '.' || t.id FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_slug,
+                (SELECT t.last_post_at FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_at,
+                (SELECT u.username FROM threads t JOIN users u ON u.id = t.last_poster_id WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_user,
                 COALESCE(c.subnav_enabled, 0), COALESCE(c.subnav_label, ''), COALESCE(c.subnav_order, 0)
             FROM categories c
             ORDER BY c.sort_order ASC, c.id ASC
@@ -533,7 +533,7 @@ impl Db {
         let category_id: Option<i64> = {
             let conn = self.conn.lock().unwrap();
             match conn.query_row(
-                "SELECT category_id FROM threads WHERE id = ?1",
+                "SELECT category_id FROM threads WHERE id = ?1 AND deleted_at IS NULL",
                 params![thread_id],
                 |r| r.get(0),
             ) {
@@ -562,7 +562,10 @@ impl Db {
         let thread_id: Option<i64> = {
             let conn = self.conn.lock().unwrap();
             match conn.query_row(
-                "SELECT thread_id FROM posts WHERE id = ?1",
+                "SELECT p.thread_id
+                 FROM posts p
+                 JOIN threads t ON t.id = p.thread_id
+                 WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
                 params![post_id],
                 |r| r.get(0),
             ) {
@@ -581,7 +584,10 @@ impl Db {
         let hidden: Option<bool> = {
             let conn = self.conn.lock().unwrap();
             conn.query_row(
-                "SELECT is_hidden FROM posts WHERE id = ?1",
+                "SELECT p.is_hidden
+                 FROM posts p
+                 JOIN threads t ON t.id = p.thread_id
+                 WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
                 params![post_id],
                 |row| Ok(row.get::<_, i64>(0)? == 1),
             )

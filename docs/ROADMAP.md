@@ -66,8 +66,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Correct the category-edit form action so it targets the registered route.
 - [x] Lock, pin, edit, and delete threads/replies; add moderator hide/restore for posts.
 - [x] Move threads between forums with moderator authorization and audit logging.
-- [ ] Add recoverable soft deletion for threads and replies: move deleted content to a staff-visible trash, preserve IDs and permalink behavior, and support restoration.
-- [ ] Keep thread deletion unavailable to regular members; make their reply deletions recoverable, and reserve permanent purge for admins with an audit trail.
+- [x] Add recoverable soft deletion for threads and replies: move deleted content to a staff-visible trash, preserve IDs and permalink behavior, and support restoration.
+- [x] Keep thread deletion unavailable to regular members; make their reply deletions recoverable, and reserve permanent purge for admins with an audit trail.
 - [ ] Add forum-scoped moderator assignments and per-action moderation permissions as the community grows.
 - [x] Account bans and unbans with immediate session revocation, moderator warnings, and expiring posting mutes with audit logging.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).

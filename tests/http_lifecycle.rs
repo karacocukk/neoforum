@@ -1501,10 +1501,10 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
         subpath_posting_schema["author"]["url"],
         "http://getneotiler.com/social/u/admin"
     );
-    assert_eq!(
-        subpath_posting_schema["image"],
-        "http://getneotiler.com/social/static/img/neoforum-icon.png"
-    );
+    assert!(subpath_posting_schema.get("image").is_none());
+    assert!(thread_page.body.contains(
+        "<meta property=\"og:image\" content=\"http://getneotiler.com/social/static/img/neoforum-icon.png\" />"
+    ));
 
     let legacy = send_http(addr, "GET", "/social/d/1-old-title", None, &[], None).await;
     assert_eq!(legacy.status, 308);

@@ -782,7 +782,7 @@ pub(crate) async fn search_htmx(
     })
 }
 
-fn require_moderator_csrf(
+pub(crate) fn require_moderator_csrf(
     state: &AppState,
     headers: &HeaderMap,
     submitted_csrf: &str,
@@ -908,7 +908,7 @@ pub(crate) async fn delete_post_action(
         Err(err) => return db_error_response(&state, err, "get_post_for_delete"),
     };
     let actor = ctx.actor();
-    if !actor.can_moderate() && (!actor.can_post() || post.author_id != ctx.user_id) {
+    if !actor.can_edit_post(post.author_id, post.thread_locked) {
         return StatusCode::FORBIDDEN.into_response();
     }
     match state.db.delete_post(post_id, ctx.user_id) {

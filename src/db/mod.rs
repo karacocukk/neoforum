@@ -157,8 +157,17 @@ impl Db {
             })?;
         let category_count: i64 =
             conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
-        let thread_count: i64 = conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
-        let post_count: i64 = conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))?;
+        let thread_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        let post_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
         let user_count: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
         let open_reports: i64 = conn.query_row(
             "SELECT COUNT(*) FROM post_reports WHERE status = 'open'",

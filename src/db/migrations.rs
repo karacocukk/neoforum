@@ -376,6 +376,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (13, "homepage_content_and_title_settings"),
         (14, "collapse_duplicate_reply_quote_notifications"),
         (15, "category_subnav_shortcuts"),
+        (16, "recoverable_soft_delete_trash"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -450,6 +451,26 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                     params![label, order, slug, name],
                 )?;
             }
+        }
+        if version == 16 && !already_applied {
+            let _ = conn.execute("ALTER TABLE threads ADD COLUMN deleted_at TEXT", []);
+            let _ = conn.execute(
+                "ALTER TABLE threads ADD COLUMN deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL",
+                [],
+            );
+            let _ = conn.execute("ALTER TABLE posts ADD COLUMN deleted_at TEXT", []);
+            let _ = conn.execute(
+                "ALTER TABLE posts ADD COLUMN deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL",
+                [],
+            );
+            let _ = conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threads_deleted ON threads(deleted_at)",
+                [],
+            );
+            let _ = conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_posts_deleted ON posts(thread_id, deleted_at)",
+                [],
+            );
         }
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",

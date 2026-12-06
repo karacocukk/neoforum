@@ -16,12 +16,20 @@ use crate::permissions::Actor;
 impl Db {
     pub fn get_stats(&self) -> Result<ForumStats> {
         let conn = self.conn.lock().unwrap();
-        let total_threads: i64 =
-            conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
-        let total_posts: i64 = conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))?;
+        let total_threads: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        let total_posts: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
         let total_users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
         let unanswered_threads: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE reply_count = 0",
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND reply_count = 0",
             [],
             |r| r.get(0),
         )?;
@@ -70,7 +78,7 @@ impl Db {
     pub fn get_thread_canonical(&self, thread_id: i64) -> Result<Option<(i64, String)>> {
         let conn = self.conn.lock().unwrap();
         let res = conn.query_row(
-            "SELECT id, slug FROM threads WHERE id = ?1",
+            "SELECT id, slug FROM threads WHERE id = ?1 AND deleted_at IS NULL",
             params![thread_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         );
@@ -99,7 +107,7 @@ impl Db {
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
             JOIN users lp ON t.last_poster_id = lp.id
-            WHERE (?1 IS NULL OR c.slug = ?1)
+            WHERE t.deleted_at IS NULL AND (?1 IS NULL OR c.slug = ?1)
             ORDER BY t.is_pinned DESC, t.last_post_at DESC
         ";
         let mut stmt = conn.prepare(sql)?;
@@ -283,7 +291,7 @@ impl Db {
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
-            WHERE t.id = ?1
+            WHERE t.id = ?1 AND t.deleted_at IS NULL
             ",
         )?;
 
@@ -325,7 +333,7 @@ impl Db {
                 p.body_md, p.body_html, p.created_at, p.edited_at, p.is_hidden
             FROM posts p
             JOIN users u ON p.author_id = u.id
-            WHERE p.thread_id = ?1
+            WHERE p.thread_id = ?1 AND p.deleted_at IS NULL
             ORDER BY p.post_number ASC
             ",
         )?;
@@ -457,8 +465,8 @@ impl Db {
             FROM threads t
             JOIN users u ON t.author_id = u.id
             JOIN categories c ON t.category_id = c.id
-            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1
-            WHERE t.id = ?1
+            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1 AND p.deleted_at IS NULL
+            WHERE t.id = ?1 AND t.deleted_at IS NULL
             ",
         )?;
         let mut rows = stmt.query(params![thread_id])?;
@@ -489,7 +497,9 @@ impl Db {
         };
         let conn = self.conn.lock().unwrap();
         let thread_id: i64 = conn.query_row(
-            "SELECT thread_id FROM posts WHERE id = ?1",
+            "SELECT p.thread_id
+             FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
             |r| r.get(0),
         )?;
@@ -568,7 +578,7 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
         let op_user_id: i64 = conn.query_row(
-            "SELECT author_id FROM threads WHERE id = ?1",
+            "SELECT author_id FROM threads WHERE id = ?1 AND deleted_at IS NULL",
             params![thread_id],
             |r| r.get(0),
         )?;
@@ -767,8 +777,8 @@ impl Db {
             FROM threads_fts f
             JOIN threads t ON t.id = f.thread_id
             JOIN categories c ON c.id = t.category_id
-            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1
-            WHERE threads_fts MATCH ?1
+            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1 AND p.deleted_at IS NULL
+            WHERE threads_fts MATCH ?1 AND t.deleted_at IS NULL
             ORDER BY bm25(threads_fts)
             LIMIT 24
             ",
@@ -806,7 +816,7 @@ impl Db {
     pub fn is_thread_locked(&self, thread_id: i64) -> Result<Option<bool>> {
         let conn = self.conn.lock().unwrap();
         let res: rusqlite::Result<i64> = conn.query_row(
-            "SELECT is_locked FROM threads WHERE id = ?1",
+            "SELECT is_locked FROM threads WHERE id = ?1 AND deleted_at IS NULL",
             params![thread_id],
             |r| r.get(0),
         );
@@ -826,7 +836,7 @@ impl Db {
         let row: rusqlite::Result<(i64, String, i64)> = conn.query_row(
             "SELECT p.thread_id, t.slug, p.post_number
              FROM posts p JOIN threads t ON t.id = p.thread_id
-             WHERE p.id = ?1",
+             WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         );
@@ -836,7 +846,7 @@ impl Db {
             Err(e) => return Err(e),
         };
         let rank: usize = conn.query_row(
-            "SELECT COUNT(*) FROM posts WHERE thread_id = ?1 AND post_number <= ?2",
+            "SELECT COUNT(*) FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND post_number <= ?2",
             params![thread_id, post_number],
             |r| r.get::<_, i64>(0).map(|v| v.max(1) as usize),
         )?;
@@ -847,7 +857,8 @@ impl Db {
     pub fn toggle_bookmark(&self, user_id: i64, post_id: i64) -> Result<Option<bool>> {
         let conn = self.conn.lock().unwrap();
         let exists: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM posts WHERE id = ?1",
+            "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
             |r| r.get(0),
         )?;
@@ -895,7 +906,7 @@ impl Db {
              JOIN posts p ON p.id = b.post_id
              JOIN threads t ON t.id = p.thread_id
              JOIN users u ON u.id = p.author_id
-             WHERE b.user_id = ?1
+             WHERE b.user_id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL
              ORDER BY b.created_at DESC
              LIMIT 100",
         )?;
@@ -919,7 +930,7 @@ impl Db {
         let row: rusqlite::Result<EditablePost> = conn.query_row(
             "SELECT p.id, p.thread_id, t.title, t.slug, t.is_locked, p.author_id, p.body_md
              FROM posts p JOIN threads t ON t.id = p.thread_id
-             WHERE p.id = ?1",
+             WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
             |r| {
                 Ok(EditablePost {
@@ -951,7 +962,7 @@ impl Db {
         let row: rusqlite::Result<(i64, String, String)> = conn.query_row(
             "SELECT p.thread_id, t.slug, t.title
              FROM posts p JOIN threads t ON t.id = p.thread_id
-             WHERE p.id = ?1",
+             WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         );
@@ -971,7 +982,8 @@ impl Db {
             "DELETE FROM threads_fts WHERE thread_id = ?1",
             params![thread_id],
         )?;
-        let mut p_stmt = conn.prepare("SELECT body_md FROM posts WHERE thread_id = ?1")?;
+        let mut p_stmt =
+            conn.prepare("SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL")?;
         let bodies: Vec<String> = p_stmt
             .query_map(params![thread_id], |r| r.get(0))?
             .collect::<Result<Vec<_>>>()?;
@@ -1114,6 +1126,7 @@ impl Db {
         let mut stmt = conn.prepare(
             "SELECT id, slug, category_id, last_post_at
              FROM threads
+             WHERE deleted_at IS NULL
              ORDER BY last_post_at DESC",
         )?;
         let rows = stmt.query_map([], |r| {

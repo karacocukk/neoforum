@@ -1,11 +1,97 @@
 use super::{db_language, record_audit_log, Db};
 use chrono::{Duration, Utc};
-use rusqlite::{params, OptionalExtension, Result};
+use rusqlite::{params, Connection, OptionalExtension, Result};
 use std::collections::HashSet;
 
 use crate::i18n::{format_joined_date, format_relative_time};
 use crate::markdown::plain_snippet;
-use crate::models::{AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, ReportItem};
+use crate::models::{
+    AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, ReportItem, TrashedPostItem,
+    TrashedThreadItem,
+};
+
+fn recompute_user_post_counts(conn: &Connection, author_ids: &[i64]) -> Result<()> {
+    let mut seen = HashSet::new();
+    for &uid in author_ids {
+        if !seen.insert(uid) {
+            continue;
+        }
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*)
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             WHERE p.author_id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
+            params![uid],
+            |r| r.get(0),
+        )?;
+        conn.execute(
+            "UPDATE users SET post_count = ?1 WHERE id = ?2",
+            params![count, uid],
+        )?;
+    }
+    Ok(())
+}
+
+fn recompute_thread_and_fts(conn: &Connection, thread_id: i64) -> Result<()> {
+    let row: Option<(String, Option<String>)> = conn
+        .query_row(
+            "SELECT title, deleted_at FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    conn.execute(
+        "DELETE FROM threads_fts WHERE thread_id = ?1",
+        params![thread_id],
+    )?;
+    let Some((title, deleted_at)) = row else {
+        return Ok(());
+    };
+    let last_post: Option<(String, i64)> = conn
+        .query_row(
+            "SELECT created_at, author_id
+             FROM posts
+             WHERE thread_id = ?1 AND deleted_at IS NULL
+             ORDER BY post_number DESC
+             LIMIT 1",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let reply_count: i64 = conn.query_row(
+        "SELECT MAX(0, COUNT(*) - 1) FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL",
+        params![thread_id],
+        |r| r.get(0),
+    )?;
+    if let Some((last_at, last_poster)) = last_post {
+        conn.execute(
+            "UPDATE threads
+             SET reply_count = ?1, last_post_at = ?2, last_poster_id = ?3
+             WHERE id = ?4",
+            params![reply_count, last_at, last_poster, thread_id],
+        )?;
+    } else {
+        conn.execute(
+            "UPDATE threads SET reply_count = ?1 WHERE id = ?2",
+            params![reply_count, thread_id],
+        )?;
+    }
+    if deleted_at.is_none() {
+        let mut p_stmt =
+            conn.prepare("SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL")?;
+        let bodies: Vec<String> = p_stmt
+            .query_map(params![thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        drop(p_stmt);
+        for body in bodies {
+            conn.execute(
+                "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+                params![thread_id, title, body],
+            )?;
+        }
+    }
+    Ok(())
+}
 
 impl Db {
     pub fn move_thread(
@@ -197,7 +283,9 @@ impl Db {
     pub fn delete_thread(&self, thread_id: i64, actor_id: i64) -> Result<Option<(i64, String)>> {
         let conn = self.conn.lock().unwrap();
         let row: rusqlite::Result<(i64, String, String)> = conn.query_row(
-            "SELECT c.id, c.slug, t.title FROM threads t JOIN categories c ON c.id = t.category_id WHERE t.id = ?1",
+            "SELECT c.id, c.slug, t.title
+             FROM threads t JOIN categories c ON c.id = t.category_id
+             WHERE t.id = ?1 AND t.deleted_at IS NULL",
             params![thread_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         );
@@ -207,25 +295,20 @@ impl Db {
             Err(e) => return Err(e),
         };
 
-        let mut counts_stmt = conn.prepare(
-            "SELECT author_id, COUNT(*) FROM posts WHERE thread_id = ?1 GROUP BY author_id",
-        )?;
-        let author_counts: Vec<(i64, i64)> = counts_stmt
-            .query_map(params![thread_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        let mut authors_stmt =
+            conn.prepare("SELECT DISTINCT author_id FROM posts WHERE thread_id = ?1")?;
+        let author_ids: Vec<i64> = authors_stmt
+            .query_map(params![thread_id], |r| r.get(0))?
             .collect::<Result<Vec<_>>>()?;
-        drop(counts_stmt);
+        drop(authors_stmt);
 
-        for (uid, cnt) in author_counts {
-            conn.execute(
-                "UPDATE users SET post_count = MAX(0, post_count - ?1) WHERE id = ?2",
-                params![cnt, uid],
-            )?;
-        }
+        let now = Utc::now().to_rfc3339();
         conn.execute(
-            "DELETE FROM threads_fts WHERE thread_id = ?1",
-            params![thread_id],
+            "UPDATE threads SET deleted_at = ?1, deleted_by = ?2 WHERE id = ?3",
+            params![now, actor_id, thread_id],
         )?;
-        conn.execute("DELETE FROM threads WHERE id = ?1", params![thread_id])?;
+        recompute_thread_and_fts(&conn, thread_id)?;
+        recompute_user_post_counts(&conn, &author_ids)?;
         record_audit_log(
             &conn,
             actor_id,
@@ -237,12 +320,79 @@ impl Db {
         Ok(Some((cat_id, cat_slug)))
     }
 
+    pub fn restore_thread(&self, thread_id: i64, actor_id: i64) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(String, String)> = conn
+            .query_row(
+                "SELECT slug, title FROM threads WHERE id = ?1 AND deleted_at IS NOT NULL",
+                params![thread_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((slug, title)) = row else {
+            return Ok(None);
+        };
+
+        let mut authors_stmt =
+            conn.prepare("SELECT DISTINCT author_id FROM posts WHERE thread_id = ?1")?;
+        let author_ids: Vec<i64> = authors_stmt
+            .query_map(params![thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        drop(authors_stmt);
+
+        conn.execute(
+            "UPDATE threads SET deleted_at = NULL, deleted_by = NULL WHERE id = ?1",
+            params![thread_id],
+        )?;
+        recompute_thread_and_fts(&conn, thread_id)?;
+        recompute_user_post_counts(&conn, &author_ids)?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "restore_thread",
+            "thread",
+            thread_id,
+            &title,
+        )?;
+        Ok(Some((thread_id, slug)))
+    }
+
+    pub fn purge_thread(&self, thread_id: i64, actor_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let title: Option<String> = conn
+            .query_row(
+                "SELECT title FROM threads WHERE id = ?1 AND deleted_at IS NOT NULL",
+                params![thread_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(title) = title else {
+            return Ok(false);
+        };
+
+        let mut authors_stmt =
+            conn.prepare("SELECT DISTINCT author_id FROM posts WHERE thread_id = ?1")?;
+        let author_ids: Vec<i64> = authors_stmt
+            .query_map(params![thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        drop(authors_stmt);
+
+        conn.execute(
+            "DELETE FROM threads_fts WHERE thread_id = ?1",
+            params![thread_id],
+        )?;
+        conn.execute("DELETE FROM threads WHERE id = ?1", params![thread_id])?;
+        recompute_user_post_counts(&conn, &author_ids)?;
+        record_audit_log(&conn, actor_id, "purge_thread", "thread", thread_id, &title)?;
+        Ok(true)
+    }
+
     pub fn delete_post(&self, post_id: i64, actor_id: i64) -> Result<Option<(i64, String)>> {
         let conn = self.conn.lock().unwrap();
         let row: rusqlite::Result<(i64, String, i64, i64)> = conn.query_row(
             "SELECT p.thread_id, t.slug, p.author_id, p.post_number
              FROM posts p JOIN threads t ON t.id = p.thread_id
-             WHERE p.id = ?1",
+             WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         );
@@ -255,25 +405,13 @@ impl Db {
             return Ok(None);
         }
 
-        conn.execute("DELETE FROM posts WHERE id = ?1", params![post_id])?;
+        let now = Utc::now().to_rfc3339();
         conn.execute(
-            "UPDATE users SET post_count = MAX(0, post_count - 1) WHERE id = ?1",
-            params![author_id],
+            "UPDATE posts SET deleted_at = ?1, deleted_by = ?2 WHERE id = ?3",
+            params![now, actor_id, post_id],
         )?;
-        let (last_at, last_poster): (String, i64) = conn.query_row(
-            "SELECT created_at, author_id FROM posts WHERE thread_id = ?1 ORDER BY post_number DESC LIMIT 1",
-            params![thread_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
-        let reply_count: i64 = conn.query_row(
-            "SELECT MAX(0, COUNT(*) - 1) FROM posts WHERE thread_id = ?1",
-            params![thread_id],
-            |r| r.get(0),
-        )?;
-        conn.execute(
-            "UPDATE threads SET reply_count = ?1, last_post_at = ?2, last_poster_id = ?3 WHERE id = ?4",
-            params![reply_count, last_at, last_poster, thread_id],
-        )?;
+        recompute_thread_and_fts(&conn, thread_id)?;
+        recompute_user_post_counts(&conn, &[author_id])?;
         record_audit_log(
             &conn,
             actor_id,
@@ -283,6 +421,131 @@ impl Db {
             &format!("thread #{thread_id} post #{post_number}"),
         )?;
         Ok(Some((thread_id, slug)))
+    }
+
+    pub fn restore_post(&self, post_id: i64, actor_id: i64) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(i64, String, i64, i64)> = conn
+            .query_row(
+                "SELECT p.thread_id, t.slug, p.author_id, p.post_number
+                 FROM posts p JOIN threads t ON t.id = p.thread_id
+                 WHERE p.id = ?1 AND p.deleted_at IS NOT NULL AND t.deleted_at IS NULL",
+                params![post_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        let Some((thread_id, slug, author_id, post_number)) = row else {
+            return Ok(None);
+        };
+
+        conn.execute(
+            "UPDATE posts SET deleted_at = NULL, deleted_by = NULL WHERE id = ?1",
+            params![post_id],
+        )?;
+        recompute_thread_and_fts(&conn, thread_id)?;
+        recompute_user_post_counts(&conn, &[author_id])?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "restore_post",
+            "post",
+            post_id,
+            &format!("thread #{thread_id} post #{post_number}"),
+        )?;
+        Ok(Some((thread_id, slug)))
+    }
+
+    pub fn purge_post(&self, post_id: i64, actor_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(i64, i64, i64)> = conn
+            .query_row(
+                "SELECT thread_id, author_id, post_number
+                 FROM posts
+                 WHERE id = ?1 AND post_number > 1 AND deleted_at IS NOT NULL",
+                params![post_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((thread_id, author_id, post_number)) = row else {
+            return Ok(false);
+        };
+
+        conn.execute("DELETE FROM posts WHERE id = ?1", params![post_id])?;
+        recompute_thread_and_fts(&conn, thread_id)?;
+        recompute_user_post_counts(&conn, &[author_id])?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "purge_post",
+            "post",
+            post_id,
+            &format!("thread #{thread_id} post #{post_number}"),
+        )?;
+        Ok(true)
+    }
+
+    pub fn list_trashed_threads(&self, limit: usize) -> Result<Vec<TrashedThreadItem>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT t.id, t.title, c.name, a.username, COALESCE(d.username, a.username), t.reply_count, t.deleted_at
+             FROM threads t
+             JOIN categories c ON c.id = t.category_id
+             JOIN users a ON a.id = t.author_id
+             LEFT JOIN users d ON d.id = t.deleted_by
+             WHERE t.deleted_at IS NOT NULL
+             ORDER BY t.deleted_at DESC, t.id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![limit as i64], |r| {
+                let deleted_raw: String = r.get(6)?;
+                Ok(TrashedThreadItem {
+                    id: r.get(0)?,
+                    title: r.get(1)?,
+                    category_name: r.get(2)?,
+                    author_name: r.get(3)?,
+                    deleted_by_name: r.get(4)?,
+                    reply_count: r.get(5)?,
+                    deleted_ago: format_relative_time(&deleted_raw, &language),
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    pub fn list_trashed_posts(&self, limit: usize) -> Result<Vec<TrashedPostItem>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let mut stmt = conn.prepare(
+            "SELECT p.id, p.thread_id, t.title, (t.deleted_at IS NOT NULL), p.post_number,
+                    a.username, COALESCE(d.username, a.username), p.body_md, p.deleted_at
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             JOIN users a ON a.id = p.author_id
+             LEFT JOIN users d ON d.id = p.deleted_by
+             WHERE p.deleted_at IS NOT NULL AND p.post_number > 1
+             ORDER BY p.deleted_at DESC, p.id DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![limit as i64], |r| {
+                let body_md: String = r.get(7)?;
+                let deleted_raw: String = r.get(8)?;
+                Ok(TrashedPostItem {
+                    id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    thread_title: r.get(2)?,
+                    thread_deleted: r.get::<_, i64>(3)? != 0,
+                    post_number: r.get(4)?,
+                    author_name: r.get(5)?,
+                    deleted_by_name: r.get(6)?,
+                    snippet: plain_snippet(&body_md, 140),
+                    deleted_ago: format_relative_time(&deleted_raw, &language),
+                })
+            })?
+            .collect::<Result<Vec<_>>>()?;
+        Ok(rows)
     }
 
     pub fn list_recent_audit_logs(&self, limit: usize) -> Result<Vec<AuditLogEntry>> {
@@ -299,7 +562,7 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
         let where_clause = match filter {
-            "moderation" => "WHERE m.action IN ('pin_thread','unpin_thread','lock_thread','unlock_thread','delete_thread','delete_post','edit_post','resolve_report','dismiss_report')",
+            "moderation" => "WHERE m.action IN ('pin_thread','unpin_thread','lock_thread','unlock_thread','move_thread','delete_thread','restore_thread','purge_thread','delete_post','restore_post','purge_post','edit_post','hide_post','restore_hidden_post','resolve_report','dismiss_report')",
             "members" => "WHERE m.action IN ('grant_moderator','revoke_moderator','ban_user','unban_user','revoke_sessions')",
             "settings" => "WHERE m.action IN ('update_settings','create_category','update_category','reorder_category','delete_category','purge_sessions')",
             _ => "",
@@ -781,14 +1044,22 @@ impl Db {
             params![since_7d],
             |r| r.get(0),
         )?;
-        let total_threads: i64 =
-            conn.query_row("SELECT COUNT(*) FROM threads", [], |r| r.get(0))?;
+        let total_threads: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
         let new_threads_7d: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE created_at >= ?1",
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND created_at >= ?1",
             params![since_7d],
             |r| r.get(0),
         )?;
-        let total_posts: i64 = conn.query_row("SELECT COUNT(*) FROM posts", [], |r| r.get(0))?;
+        let total_posts: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
         let total_categories: i64 =
             conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
         let open_reports: i64 = conn.query_row(

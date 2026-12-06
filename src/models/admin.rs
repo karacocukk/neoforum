@@ -336,3 +336,27 @@ pub struct ReportItem {
     pub status: String,
     pub created_ago: String,
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrashedThreadItem {
+    pub id: i64,
+    pub title: String,
+    pub category_name: String,
+    pub author_name: String,
+    pub deleted_by_name: String,
+    pub reply_count: i64,
+    pub deleted_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrashedPostItem {
+    pub id: i64,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub thread_deleted: bool,
+    pub post_number: i64,
+    pub author_name: String,
+    pub deleted_by_name: String,
+    pub snippet: String,
+    pub deleted_ago: String,
+}

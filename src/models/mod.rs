@@ -5,7 +5,7 @@ mod user;
 pub use admin::{
     AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, AuditLogEntry, CustomNavigationLink,
     FeedNavigationSettings, ForumExtendedSettings, PrimaryNavigationSettings, ReportItem,
-    SiteNavigationSettings, SocialLinks, TurnstileSettings,
+    SiteNavigationSettings, SocialLinks, TrashedPostItem, TrashedThreadItem, TurnstileSettings,
 };
 pub use forum::{
     BookmarkItem, Category, EditablePost, ForumGroup, ForumStats, NewReplyForm, NewThreadForm,

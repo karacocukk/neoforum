@@ -5,7 +5,8 @@ use crate::{
         AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, BookmarkItem, Category,
         CustomNavigationLink, EditablePost, ForumExtendedSettings, ForumGroup, ForumStats,
         Pagination, PostView, ProfilePostSummary, ReactionCount, ReportItem, SearchHit,
-        ThreadDetail, ThreadPreview, ThreadSummary, UserProfile,
+        ThreadDetail, ThreadPreview, ThreadSummary, TrashedPostItem, TrashedThreadItem,
+        UserProfile,
     },
 };
 use askama::Template;
@@ -360,6 +361,9 @@ pub(crate) struct AdminModerationTemplate {
     pub(crate) error_text: String,
     pub(crate) reports: Vec<ReportItem>,
     pub(crate) report_status: String,
+    pub(crate) trashed_threads: Vec<TrashedThreadItem>,
+    pub(crate) trashed_posts: Vec<TrashedPostItem>,
+    pub(crate) is_admin: bool,
     pub(crate) audit_logs: Vec<AdminAuditRow>,
     pub(crate) log_filter: String,
     pub(crate) pagination: Pagination,

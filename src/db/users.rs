@@ -119,13 +119,13 @@ impl Db {
             params![user_id],
             |r| Ok(serde_json::json!({"username":r.get::<_,String>(0)?, "email":r.get::<_,String>(1)?, "bio":r.get::<_,String>(2)?, "location":r.get::<_,String>(3)?, "website":r.get::<_,String>(4)?, "signature":r.get::<_,String>(5)?, "created_at":r.get::<_,String>(6)?})),
         )?;
-        let mut stmt = conn.prepare("SELECT p.id, p.thread_id, t.title, p.post_number, p.body_md, p.created_at FROM posts p JOIN threads t ON t.id=p.thread_id WHERE p.author_id=?1 ORDER BY p.id")?;
+        let mut stmt = conn.prepare("SELECT p.id, p.thread_id, t.title, p.post_number, p.body_md, p.created_at FROM posts p JOIN threads t ON t.id=p.thread_id WHERE p.author_id=?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL ORDER BY p.id")?;
         let posts = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "post_number":r.get::<_,i64>(3)?, "body_markdown":r.get::<_,String>(4)?, "created_at":r.get::<_,String>(5)?})))?.collect::<Result<Vec<_>>>()?;
-        let mut stmt = conn.prepare("SELECT b.post_id, p.thread_id, t.title, p.body_md, b.created_at FROM post_bookmarks b JOIN posts p ON p.id=b.post_id JOIN threads t ON t.id=p.thread_id WHERE b.user_id=?1 ORDER BY b.created_at DESC")?;
+        let mut stmt = conn.prepare("SELECT b.post_id, p.thread_id, t.title, p.body_md, b.created_at FROM post_bookmarks b JOIN posts p ON p.id=b.post_id JOIN threads t ON t.id=p.thread_id WHERE b.user_id=?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL ORDER BY b.created_at DESC")?;
         let bookmarks = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"post_id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "body_markdown":r.get::<_,String>(3)?, "created_at":r.get::<_,String>(4)?})))?.collect::<Result<Vec<_>>>()?;
         let mut stmt = conn.prepare("SELECT post_id, kind, created_at FROM post_user_reactions WHERE user_id=?1 ORDER BY created_at")?;
         let reactions = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"post_id":r.get::<_,i64>(0)?, "kind":r.get::<_,String>(1)?, "created_at":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>>>()?;
-        let mut stmt = conn.prepare("SELECT f.thread_id, t.title, f.created_at FROM thread_follows f JOIN threads t ON t.id=f.thread_id WHERE f.user_id=?1 ORDER BY f.created_at")?;
+        let mut stmt = conn.prepare("SELECT f.thread_id, t.title, f.created_at FROM thread_follows f JOIN threads t ON t.id=f.thread_id WHERE f.user_id=?1 AND t.deleted_at IS NULL ORDER BY f.created_at")?;
         let follows = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"thread_id":r.get::<_,i64>(0)?, "thread_title":r.get::<_,String>(1)?, "created_at":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>>>()?;
         let mut stmt = conn.prepare("SELECT id, kind, actor_id, post_id, thread_id, created_at, read_at FROM user_notifications WHERE user_id=?1 ORDER BY id")?;
         let notifications = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?, "kind":r.get::<_,String>(1)?, "actor_id":r.get::<_,i64>(2)?, "post_id":r.get::<_,i64>(3)?, "thread_id":r.get::<_,i64>(4)?, "created_at":r.get::<_,String>(5)?, "read_at":r.get::<_,Option<String>>(6)?})))?.collect::<Result<Vec<_>>>()?;
@@ -372,7 +372,7 @@ impl Db {
         };
 
         let thread_count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE author_id = ?1",
+            "SELECT COUNT(*) FROM threads WHERE author_id = ?1 AND deleted_at IS NULL",
             params![id],
             |r| r.get(0),
         )?;
@@ -380,7 +380,8 @@ impl Db {
             "SELECT COALESCE(SUM(pr.count), 0)
              FROM post_reactions pr
              JOIN posts p ON p.id = pr.post_id
-             WHERE p.author_id = ?1 AND p.is_hidden = 0",
+             JOIN threads t ON t.id = p.thread_id
+             WHERE p.author_id = ?1 AND p.is_hidden = 0 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![id],
             |r| r.get(0),
         )?;
@@ -402,7 +403,7 @@ impl Db {
              JOIN categories c ON t.category_id = c.id
              JOIN users u ON t.author_id = u.id
              JOIN users lp ON t.last_poster_id = lp.id
-             WHERE t.author_id = ?1
+             WHERE t.author_id = ?1 AND t.deleted_at IS NULL
              ORDER BY t.created_at DESC
              LIMIT 30",
         )?;
@@ -453,7 +454,7 @@ impl Db {
             "SELECT p.id, p.thread_id, t.title, t.slug, p.post_number, p.body_md, p.created_at, t.category_id
              FROM posts p
              JOIN threads t ON t.id = p.thread_id
-             WHERE p.author_id = ?1
+             WHERE p.author_id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL
              ORDER BY p.created_at DESC
              LIMIT 30",
         )?;
