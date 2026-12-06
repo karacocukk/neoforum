@@ -376,6 +376,14 @@ impl Db {
             params![id],
             |r| r.get(0),
         )?;
+        let reaction_count: i64 = conn.query_row(
+            "SELECT COALESCE(SUM(pr.count), 0)
+             FROM post_reactions pr
+             JOIN posts p ON p.id = pr.post_id
+             WHERE p.author_id = ?1 AND p.is_hidden = 0",
+            params![id],
+            |r| r.get(0),
+        )?;
         let active_sessions: i64 = conn.query_row(
             "SELECT COUNT(*) FROM user_sessions WHERE user_id = ?1 AND expires_at > ?2",
             params![id, now],
@@ -495,6 +503,7 @@ impl Db {
                 joined_display: format_joined_date(&joined_raw, &language),
                 post_count,
                 thread_count,
+                reaction_count,
                 active_sessions,
             },
             threads,

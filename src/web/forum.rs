@@ -879,11 +879,23 @@ pub(crate) fn parse_dot_id(slug_id: &str) -> i64 {
         .unwrap_or(0)
 }
 
-pub(crate) fn thread_redirect_url(slug: &str, id: i64, view: Option<&str>) -> String {
+pub(crate) fn thread_redirect_url(
+    slug: &str,
+    id: i64,
+    view: Option<&str>,
+    page: Option<usize>,
+) -> String {
+    let mut query_parts = Vec::new();
     if view == Some("reaction_score") {
-        format!("/threads/{}.{}/?view=reaction_score", slug, id)
-    } else {
+        query_parts.push("view=reaction_score".to_string());
+    }
+    if let Some(p) = page.filter(|p| *p > 1) {
+        query_parts.push(format!("page={p}"));
+    }
+    if query_parts.is_empty() {
         format!("/threads/{}.{}/", slug, id)
+    } else {
+        format!("/threads/{}.{}/?{}", slug, id, query_parts.join("&"))
     }
 }
 
@@ -1092,7 +1104,7 @@ pub(crate) async fn thread_page_noslash(
         }
         Err(err) => return db_error_response(&state, err, "thread_canonical_lookup"),
     };
-    Redirect::permanent(&state.url(&thread_redirect_url(&slug, id, q.view.as_deref())))
+    Redirect::permanent(&state.url(&thread_redirect_url(&slug, id, q.view.as_deref(), q.page)))
         .into_response()
 }
 
@@ -1126,7 +1138,7 @@ pub(crate) async fn legacy_thread_redirect(
         }
         Err(err) => return db_error_response(&state, err, "legacy_thread_lookup"),
     };
-    Redirect::permanent(&state.url(&thread_redirect_url(&slug, id, q.view.as_deref())))
+    Redirect::permanent(&state.url(&thread_redirect_url(&slug, id, q.view.as_deref(), q.page)))
         .into_response()
 }
 
@@ -1164,6 +1176,7 @@ pub(crate) async fn thread_page(
             &canonical_slug,
             id,
             q.view.as_deref(),
+            q.page,
         )))
         .into_response();
     }
@@ -1396,7 +1409,8 @@ pub(crate) async fn thread_page(
             };
             let mut comment = serde_json::json!({
                 "@type": "Comment",
-                "url": comment_url,
+                "@id": &comment_url,
+                "url": &comment_url,
                 "author": {
                     "@type": "Person",
                     "name": &post.author_name,
@@ -1413,6 +1427,13 @@ pub(crate) async fn thread_page(
                     "userInteractionCount": post.total_reactions
                 }
             });
+            if let Some(edited_at) = post
+                .edited_at_raw
+                .as_deref()
+                .filter(|edited| !edited.is_empty() && *edited != post.created_at_raw)
+            {
+                comment["dateModified"] = serde_json::json!(edited_at);
+            }
             if !text.is_empty() {
                 comment["text"] = serde_json::json!(text);
             }
@@ -1473,10 +1494,17 @@ pub(crate) async fn thread_page(
         json_ld(schema)
     });
     let thread_locked = thread.is_locked;
+    let out_of_bounds_page = q.page.is_some_and(|p| p == 0 || p > pagination.total_pages);
+    let robots_content = if sort_by_reactions || out_of_bounds_page {
+        "noindex, follow"
+    } else {
+        "index, follow, max-image-preview:large"
+    };
     let response = render_html(ThreadTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         canonical_url,
+        robots_content: robots_content.into(),
         schema_json,
         breadcrumb_schema_json,
         meta_description,
@@ -1589,6 +1617,11 @@ pub(crate) async fn user_profile_page(
                 "@type": "InteractionCounter",
                 "interactionType": "https://schema.org/WriteAction",
                 "userInteractionCount": profile.post_count
+            },
+            {
+                "@type": "InteractionCounter",
+                "interactionType": "https://schema.org/LikeAction",
+                "userInteractionCount": profile.reaction_count
             }
         ]
     });
@@ -1759,12 +1792,24 @@ mod tests {
     #[test]
     fn builds_canonical_thread_redirects() {
         assert_eq!(
-            thread_redirect_url("rust-forum", 7, None),
+            thread_redirect_url("rust-forum", 7, None, None),
             "/threads/rust-forum.7/"
         );
         assert_eq!(
-            thread_redirect_url("rust-forum", 7, Some("reaction_score")),
+            thread_redirect_url("rust-forum", 7, Some("reaction_score"), None),
             "/threads/rust-forum.7/?view=reaction_score"
+        );
+        assert_eq!(
+            thread_redirect_url("rust-forum", 7, None, Some(2)),
+            "/threads/rust-forum.7/?page=2"
+        );
+        assert_eq!(
+            thread_redirect_url("rust-forum", 7, Some("reaction_score"), Some(3)),
+            "/threads/rust-forum.7/?view=reaction_score&page=3"
+        );
+        assert_eq!(
+            thread_redirect_url("rust-forum", 7, None, Some(1)),
+            "/threads/rust-forum.7/"
         );
     }
 

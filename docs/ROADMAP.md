@@ -46,7 +46,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] HTTPS deployment guidance and trusted reverse-proxy configuration (`docs/DEPLOYMENT.md`, `NEOFORUM_COOKIE_SECURE=1`, `NEOFORUM_TRUST_PROXY=1`).
 - [x] Complete CSRF coverage for `/install`, `/login`, `/admin/login`, `/register`, and all authenticated state-changing browser requests using constant-time verification.
 - [x] Add centralized server-side authorization checks (`src/permissions.rs`) across posting, editing, moderation, and administration.
-- [x] Safe Markdown rendering and sanitization (`ammonia`, `http`/`https`/`mailto` schemes, `rel="noopener noreferrer ugc"` on links).
+- [x] Safe Markdown rendering and sanitization (`ammonia`, `http`/`https`/`mailto` schemes, `rel="ugc nofollow noopener noreferrer"` on external links).
 - [x] Input validation and size limits for forms, search, URLs, passwords, and global 64 KB request bodies.
 - [x] Rate limits for login, registration, install, search, posting, and reactions (`429 Too Many Requests` with `Retry-After`).
 - [x] Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS under HTTPS) and safe error responses.

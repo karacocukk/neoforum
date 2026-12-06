@@ -79,6 +79,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) ui: UiText,
     pub(crate) base_path: String,
     pub(crate) canonical_url: String,
+    pub(crate) robots_content: String,
     pub(crate) schema_json: String,
     pub(crate) breadcrumb_schema_json: String,
     pub(crate) meta_description: String,

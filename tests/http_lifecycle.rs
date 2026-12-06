@@ -423,10 +423,48 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         posting_schema["comment"][0]["author"]["url"],
         "http://seo.example.test/u/admin"
     );
+    assert!(thread_page
+        .body
+        .contains("<meta name=\"robots\" content=\"index, follow, max-image-preview:large\" />"));
     assert!(posting_schema["comment"][0]["url"]
         .as_str()
         .unwrap()
         .starts_with(&format!("http://seo.example.test{thread_url}#post-")));
+    assert_eq!(
+        posting_schema["comment"][0]["@id"],
+        posting_schema["comment"][0]["url"]
+    );
+    assert!(posting_schema["comment"][0]["dateModified"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty()));
+
+    let sorted_thread_page = send_http(
+        addr,
+        "GET",
+        &format!("{thread_url}?view=reaction_score"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(sorted_thread_page.status, 200);
+    assert!(sorted_thread_page
+        .body
+        .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
+
+    let out_of_bounds_page = send_http(
+        addr,
+        "GET",
+        &format!("{thread_url}?page=99"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(out_of_bounds_page.status, 200);
+    assert!(out_of_bounds_page
+        .body
+        .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
 
     let profile_page = send_http(
         addr,
@@ -449,6 +487,14 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert!(profile_schema["mainEntity"]["dateCreated"]
         .as_str()
         .is_some_and(|v| !v.is_empty()));
+    assert!(profile_schema["mainEntity"]["interactionStatistic"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["interactionType"] == "https://schema.org/LikeAction"));
+    assert!(profile_page
+        .body
+        .contains("<meta name=\"robots\" content=\"index, follow, max-image-preview:large\" />"));
     assert!(!profile_page.body.contains("noindex"));
 
     let login_page = send_http(

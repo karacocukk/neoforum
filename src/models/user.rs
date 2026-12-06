@@ -21,6 +21,7 @@ pub struct UserProfile {
     pub joined_display: String,
     pub post_count: i64,
     pub thread_count: i64,
+    pub reaction_count: i64,
     pub active_sessions: i64,
 }
 
