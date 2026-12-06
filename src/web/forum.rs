@@ -60,6 +60,25 @@ fn compose_document_title(title: &str, site_name: &str) -> String {
     format!("{} | {}", title.trim(), site_name.trim())
 }
 
+fn compose_paginated_document_title(
+    title: &str,
+    site_name: &str,
+    page: usize,
+    page_label: &str,
+) -> String {
+    if page > 1 {
+        format!(
+            "{} - {} {} | {}",
+            title.trim(),
+            page_label.trim(),
+            page,
+            site_name.trim()
+        )
+    } else {
+        compose_document_title(title, site_name)
+    }
+}
+
 struct PageSeo {
     canonical_url: String,
     meta_description: String,
@@ -996,7 +1015,12 @@ pub(crate) async fn category_page(
     };
     let stats = default_stats(&state.db);
     let title = cat.name.clone();
-    let document_title = compose_document_title(&title, &chrome.site_name);
+    let document_title = compose_paginated_document_title(
+        &title,
+        &chrome.site_name,
+        pagination.current_page,
+        &chrome.ui.page_label,
+    );
     let subtitle = cat.description.clone();
     let seo = page_seo(
         &state,
@@ -1266,10 +1290,19 @@ pub(crate) async fn thread_page(
             &crate::markdown::adjust_link_rel_for_origin(&post.body_html, &public_origin),
             &state.base_path,
             &public_origin,
+        )
+        .replace(
+            "<blockquote class=\"nf-quote\">",
+            "<blockquote class=\"nf-quote\" data-nosnippet>",
         );
     }
     let public_base = seo_public_base_url(&state, &headers);
-    let canonical_url = format!("{}{}", public_base.trim_end_matches('/'), thread.url());
+    let thread_base_url = format!("{}{}", public_base.trim_end_matches('/'), thread.url());
+    let canonical_url = if pagination.current_page > 1 {
+        format!("{thread_base_url}?page={}", pagination.current_page)
+    } else {
+        thread_base_url.clone()
+    };
     let meta_description = truncate_description(
         if opening_post_text.trim().is_empty() {
             &stats.site_tagline
@@ -1301,9 +1334,9 @@ pub(crate) async fn thread_page(
             canonical_page_url(&state, &headers, &state.url("/forums")),
         ),
         (thread.category_name.clone(), category_canonical_url.clone()),
-        (thread.title.clone(), canonical_url.clone()),
+        (thread.title.clone(), thread_base_url.clone()),
     ]);
-    let encoded_url = encode_query_component(&canonical_url);
+    let encoded_url = encode_query_component(&thread_base_url);
     let encoded_title = encode_query_component(&thread.title);
     let share_links = vec![
         ThreadShareLink {
@@ -1355,11 +1388,11 @@ pub(crate) async fn thread_page(
             }
             let comment_url = if pagination.current_page > 1 {
                 format!(
-                    "{canonical_url}?page={}#post-{}",
+                    "{thread_base_url}?page={}#post-{}",
                     pagination.current_page, post.id
                 )
             } else {
-                format!("{canonical_url}#post-{}", post.id)
+                format!("{thread_base_url}#post-{}", post.id)
             };
             let mut comment = serde_json::json!({
                 "@type": "Comment",
@@ -1393,9 +1426,10 @@ pub(crate) async fn thread_page(
         let mut schema = serde_json::json!({
             "@context": "https://schema.org",
             "@type": "DiscussionForumPosting",
+            "@id": &thread_base_url,
             "mainEntityOfPage": &canonical_url,
             "headline": &thread.title,
-            "url": &canonical_url,
+            "url": &thread_base_url,
             "isPartOf": {
                 "@type": "WebPage",
                 "name": &thread.category_name,
@@ -1559,6 +1593,12 @@ pub(crate) async fn user_profile_page(
         ]
     });
     if let Some(person_obj) = person.as_object_mut() {
+        if !profile.joined_at_raw.trim().is_empty() {
+            person_obj.insert(
+                "dateCreated".into(),
+                serde_json::json!(profile.joined_at_raw.trim()),
+            );
+        }
         if !profile.bio.trim().is_empty() {
             person_obj.insert("description".into(), serde_json::json!(profile.bio.trim()));
         }
@@ -1583,12 +1623,15 @@ pub(crate) async fn user_profile_page(
         "url": &canonical_url,
         "mainEntity": person
     }));
+    let noindex =
+        profile.post_count == 0 && profile.thread_count == 0 && profile.bio.trim().is_empty();
     render_html(ProfileTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         canonical_url,
         meta_description,
         profile_schema_json,
+        noindex,
         active_tab: "profile".into(),
         profile,
         threads,

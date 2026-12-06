@@ -1,6 +1,6 @@
 {% extends "forum/layout.html" %}
 
-{% block title %}{{ thread.title }} | {{ site_name }}{% endblock %}
+{% block title %}{{ thread.title }}{% if pagination.current_page > 1 %} - {{ ui.page_label }} {{ pagination.current_page }}{% endif %} | {{ site_name }}{% endblock %}
 
 {% block meta_description %}<meta name="description" content="{{ meta_description }}" />{% endblock %}
 

@@ -1,4 +1,5 @@
 {% extends "forum/layout.html" %}
+{% block head %}<meta name="robots" content="noindex, follow" />{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="{{ base_path }}/static/css/auth.css?v=2" />
 {% if mode == "register" && turnstile_enabled %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}

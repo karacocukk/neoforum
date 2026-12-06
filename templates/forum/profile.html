@@ -6,6 +6,7 @@
 
 {% block head %}
 <link rel="canonical" href="{{ canonical_url }}" />
+{% if noindex %}<meta name="robots" content="noindex, follow" />{% endif %}
 <script type="application/ld+json">{{ profile_schema_json|safe }}</script>
 {% endblock %}
 
@@ -47,7 +48,7 @@
         {% endif %}
         {% if profile.website != "" %}
         <span class="meta-dot">&middot;</span>
-        <a href="{{ profile.website }}" target="_blank" rel="noopener noreferrer ugc">{{ profile.website }}</a>
+        <a href="{{ profile.website }}" target="_blank" rel="ugc nofollow noopener noreferrer">{{ profile.website }}</a>
         {% endif %}
       </div>
 

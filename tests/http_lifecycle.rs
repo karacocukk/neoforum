@@ -366,13 +366,13 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert!(thread_page.body.contains("href=\"/forums/rust.1/\""));
     assert!(!thread_page
         .body
-        .contains("href=\"/forums/rust.1/\" rel=\"noopener noreferrer ugc\""));
+        .contains("href=\"/forums/rust.1/\" rel=\"ugc nofollow noopener noreferrer\""));
     assert!(!thread_page.body.contains(
-        "href=\"http://seo.example.test/forums/rust.1/\" rel=\"noopener noreferrer ugc\""
+        "href=\"http://seo.example.test/forums/rust.1/\" rel=\"ugc nofollow noopener noreferrer\""
     ));
-    assert!(thread_page
-        .body
-        .contains("href=\"https://external.example/article\" rel=\"noopener noreferrer ugc\""));
+    assert!(thread_page.body.contains(
+        "href=\"https://external.example/article\" rel=\"ugc nofollow noopener noreferrer\""
+    ));
     assert!(thread_page.body.contains("rel=\"nofollow\""));
     assert!(thread_page
         .body
@@ -446,6 +446,24 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         profile_schema["mainEntity"]["url"],
         "http://seo.example.test/u/admin"
     );
+    assert!(profile_schema["mainEntity"]["dateCreated"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty()));
+    assert!(!profile_page.body.contains("noindex"));
+
+    let login_page = send_http(
+        addr,
+        "GET",
+        "/login",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(login_page.status, 200);
+    assert!(login_page
+        .body
+        .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
 
     let (zero_reply_id, zero_reply_slug) = fixture_db
         .create_thread(1, 1, "No replies yet", None, "Opening text", false)
@@ -588,12 +606,32 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     )
     .await;
     assert_eq!(page_two.status, 200);
+    assert!(page_two.body.contains(&format!(
+        "<link rel=\"canonical\" href=\"http://seo.example.test{thread_url}?page=2\" />"
+    )));
+    assert!(page_two.body.contains("- Page 2 |"));
     let page_two_schema = json_ld_schema(&page_two.body, "DiscussionForumPosting").unwrap();
+    assert_eq!(
+        page_two_schema["@id"],
+        format!("http://seo.example.test{thread_url}")
+    );
+    assert_eq!(
+        page_two_schema["url"],
+        format!("http://seo.example.test{thread_url}")
+    );
+    assert_eq!(
+        page_two_schema["mainEntityOfPage"],
+        format!("http://seo.example.test{thread_url}?page=2")
+    );
     assert_eq!(page_two_schema["text"], opening.body_text);
     assert_eq!(page_two_schema["author"]["name"], "admin");
     assert_eq!(page_two_schema["datePublished"], opening.created_at_raw);
     assert_eq!(page_two_schema["commentCount"], 20);
     assert_eq!(page_two_schema["comment"].as_array().unwrap().len(), 1);
+    assert!(page_two_schema["comment"][0]["url"]
+        .as_str()
+        .unwrap()
+        .starts_with(&format!("http://seo.example.test{thread_url}?page=2#post-")));
     assert_eq!(
         page_two_schema["comment"][0]["text"],
         "Page two visible reply"

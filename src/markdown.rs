@@ -56,9 +56,18 @@ pub fn adjust_link_rel_for_origin(html: &str, origin: &str) -> String {
         rest = &rest[end + 1..];
         if let Some(href) = quoted_attribute(&tag, "href") {
             if is_same_origin(href, origin_scheme, origin_authority) {
-                tag = tag.replace(" rel=\"noopener noreferrer ugc\"", "");
-            } else if is_external_href(href) && !tag.contains(" rel=") {
-                insert_tag_attribute(&mut tag, " rel=\"noopener noreferrer ugc\"");
+                tag = tag
+                    .replace(" rel=\"ugc nofollow noopener noreferrer\"", "")
+                    .replace(" rel=\"noopener noreferrer ugc\"", "");
+            } else if is_external_href(href) {
+                if tag.contains(" rel=\"noopener noreferrer ugc\"") {
+                    tag = tag.replace(
+                        " rel=\"noopener noreferrer ugc\"",
+                        " rel=\"ugc nofollow noopener noreferrer\"",
+                    );
+                } else if !tag.contains(" rel=") {
+                    insert_tag_attribute(&mut tag, " rel=\"ugc nofollow noopener noreferrer\"");
+                }
             }
         }
         out.push_str(&tag);
@@ -208,7 +217,7 @@ fn add_link_rel_and_image_dimensions(html: &str) -> String {
         if is_link {
             if let Some(href) = quoted_attribute(&tag, "href") {
                 if is_external_href(href) && !tag.contains(" rel=") {
-                    insert_tag_attribute(&mut tag, " rel=\"noopener noreferrer ugc\"");
+                    insert_tag_attribute(&mut tag, " rel=\"ugc nofollow noopener noreferrer\"");
                 }
             }
         } else {
@@ -275,7 +284,7 @@ fn enhance_attribution_quotes(html: &str) -> String {
                         .unwrap_or(body_rest)
                         .trim_start();
                     out.push_str(
-                        "<blockquote class=\"nf-quote\"><div class=\"nf-quote-head\"><span>",
+                        "<blockquote class=\"nf-quote\" data-nosnippet><div class=\"nf-quote-head\"><span>",
                     );
                     out.push_str(heading);
                     out.push_str("</span><span class=\"nf-quote-up\" aria-hidden=\"true\">&#8593;</span></div><div class=\"nf-quote-body\"><p>");
@@ -287,7 +296,7 @@ fn enhance_attribution_quotes(html: &str) -> String {
             }
         }
 
-        out.push_str("<blockquote class=\"nf-quote\"><div class=\"nf-quote-body\">");
+        out.push_str("<blockquote class=\"nf-quote\" data-nosnippet><div class=\"nf-quote-body\">");
         out.push_str(inner);
         out.push_str("</div></blockquote>");
         rest = &after_open[bq_end + "</blockquote>".len()..];
@@ -416,7 +425,7 @@ mod tests {
         assert!(!html.contains("<script"));
         assert!(!html.contains("javascript:"));
         assert!(html.contains("href=\"https://example.com\""));
-        assert!(html.contains("rel=\"noopener noreferrer ugc\""));
+        assert!(html.contains("rel=\"ugc nofollow noopener noreferrer\""));
         assert!(html.contains("href=\"/local\""));
         assert!(!html.contains("href=\"/local\" rel="));
     }
@@ -440,7 +449,7 @@ mod tests {
         let html = adjust_link_rel_for_origin(&html, "https://forum.example.test/social");
         assert!(html.contains("href=\"https://forum.example.test/path\""));
         assert!(!html.contains("href=\"https://forum.example.test/path\" rel="));
-        assert!(html.contains("rel=\"noopener noreferrer ugc\""));
+        assert!(html.contains("rel=\"ugc nofollow noopener noreferrer\""));
     }
 
     #[test]
@@ -452,6 +461,8 @@ mod tests {
     #[test]
     fn plain_text_omits_decorative_quote_arrow_entity() {
         let quoted = "> **karacocukk said:**\n> First line\n\nReply body";
+        let html = render_safe_markdown(quoted);
+        assert!(html.contains("<blockquote class=\"nf-quote\" data-nosnippet>"));
         let text = plain_text(quoted);
         assert!(!text.contains("&#8593;"));
         assert!(text.contains("karacocukk said:"));

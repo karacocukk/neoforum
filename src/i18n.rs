@@ -665,6 +665,7 @@ pub struct UiText {
     pub account_avatar_upload_btn: String,
     pub account_avatar_remove: String,
     pub account_avatar_remove_confirm: String,
+    pub page_label: String,
     pub account_bio_label: String,
     pub account_bio_placeholder: String,
     pub account_location_label: String,

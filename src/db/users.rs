@@ -491,6 +491,7 @@ impl Db {
                 is_banned,
                 email_verified,
                 signature,
+                joined_at_raw: joined_raw.clone(),
                 joined_display: format_joined_date(&joined_raw, &language),
                 post_count,
                 thread_count,

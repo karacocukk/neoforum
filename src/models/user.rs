@@ -17,6 +17,7 @@ pub struct UserProfile {
     pub is_banned: bool,
     pub email_verified: bool,
     pub signature: Option<String>,
+    pub joined_at_raw: String,
     pub joined_display: String,
     pub post_count: i64,
     pub thread_count: i64,

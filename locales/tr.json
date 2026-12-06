@@ -569,6 +569,7 @@
   "account_avatar_upload_btn": "Fotoğraf yükle",
   "account_avatar_remove": "Mevcut fotoğrafı kaldır",
   "account_avatar_remove_confirm": "Mevcut profil fotoğrafınızı kaldırmak istediğinize emin misiniz?",
+  "page_label": "Sayfa",
   "account_bio_label": "Hakkımda / Biyografi",
   "account_bio_placeholder": "Topluluğa kendinizden kısaca bahsedin (en fazla 240 karakter)",
   "account_location_label": "Konum",
