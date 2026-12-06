@@ -3109,8 +3109,21 @@ html[data-theme="dark"] .account-panel-head h2 {
 }
 .account-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-start;
-  padding-top: 4px;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 6px;
+}
+.account-actions .btn-nf-primary,
+.account-actions .toolbar-btn {
+  height: auto;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  justify-content: center;
 }
 
 .account-avatar-section {
@@ -3164,13 +3177,40 @@ html[data-theme="dark"] .account-panel-head h2 {
   flex-wrap: wrap;
   margin-top: 4px;
 }
-.account-remove-check {
+.account-remove-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.83rem;
-  color: var(--text-secondary);
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1px solid #f0c2c2;
+  background: var(--bg-surface);
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
   cursor: pointer;
+  margin: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.account-remove-btn:hover {
+  background: #fef2f2;
+  border-color: #e09191;
+  color: #991b1b;
+}
+html[data-theme="dark"] .account-remove-btn {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: #fca5a5;
+}
+html[data-theme="dark"] .account-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+.account-avatar-btns .logo-filename:empty {
+  display: none;
 }
 
 .account-security-grid {

@@ -71,13 +71,16 @@
             <span>{{ ui.account_avatar_upload_btn }}</span>
             <input type="file" accept="image/png,image/jpeg,image/webp" data-logo-file-input hidden />
           </label>
-          <span class="logo-filename" data-logo-filename></span>
           {% if profile.avatar_url != "" %}
-          <label class="account-remove-check">
-            <input type="checkbox" name="remove_avatar" value="1" />
-            <span>{{ ui.account_avatar_remove }}</span>
-          </label>
+          <button
+            type="submit"
+            name="remove_avatar"
+            value="1"
+            class="account-remove-btn"
+            onclick="return confirm('{{ ui.account_avatar_remove_confirm }}')"
+          >{{ ui.account_avatar_remove }}</button>
           {% endif %}
+          <span class="logo-filename" data-logo-filename></span>
         </div>
       </div>
     </div>

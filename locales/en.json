@@ -568,6 +568,7 @@
   "account_avatar_hint": "Upload a PNG, JPG, or WebP photo (automatically resized if needed).",
   "account_avatar_upload_btn": "Upload photo",
   "account_avatar_remove": "Remove current photo",
+  "account_avatar_remove_confirm": "Are you sure you want to remove your current profile photo?",
   "account_bio_label": "About / Bio",
   "account_bio_placeholder": "Tell the community a little about yourself (max 240 characters)",
   "account_location_label": "Location",
