@@ -299,7 +299,10 @@ pub fn build_router(state: AppState) -> Router {
             .merge(account_routes())
             .merge(auth_routes())
             .merge(admin_routes())
-            .nest_service("/assets", ServeDir::new("static/assets"))
+            .nest_service(
+                "/assets",
+                ServeDir::new(uploads_dir.join("assets")).fallback(ServeDir::new("static/assets")),
+            )
             .nest_service(
                 "/static/uploads",
                 ServeDir::new(uploads_dir.clone()).fallback(ServeDir::new("static/uploads")),

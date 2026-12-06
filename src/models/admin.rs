@@ -74,18 +74,7 @@ impl Default for SiteNavigationSettings {
             home: true,
             top: true,
             guides: true,
-            custom_links: vec![
-                CustomNavigationLink {
-                    label: "NeoTiler".into(),
-                    url: "https://getneotiler.com/".into(),
-                    new_tab: true,
-                },
-                CustomNavigationLink {
-                    label: "Blog".into(),
-                    url: "https://getneotiler.com/blog".into(),
-                    new_tab: true,
-                },
-            ],
+            custom_links: Vec::new(),
         }
     }
 }

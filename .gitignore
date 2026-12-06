@@ -4,4 +4,5 @@
 *.db-shm
 .DS_Store
 static/uploads/
+static/assets/
 /uploads/

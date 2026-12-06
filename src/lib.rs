@@ -81,8 +81,8 @@ mod url_tests {
         assert_eq!(prefix_url("/social", "/forums"), "/social/forums");
         assert_eq!(prefix_url("/social", "/social/forums"), "/social/forums");
         assert_eq!(
-            prefix_url("/social", "https://getneotiler.com"),
-            "https://getneotiler.com"
+            prefix_url("/social", "https://example.com"),
+            "https://example.com"
         );
     }
 }

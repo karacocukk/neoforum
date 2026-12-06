@@ -950,11 +950,10 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert_eq!(primary_nav, guest_primary_nav);
     let expected_site_links = [
         ("/social/", "Home"),
-        ("https://getneotiler.com/", "NeoTiler"),
-        ("https://getneotiler.com/blog", "Blog"),
         ("/social/popular", "Top"),
         ("/social/guides", "Guides"),
     ];
+    assert!(!primary_nav.contains("getneotiler.com"));
     let mut previous_position = 0;
     for (path, label) in expected_site_links {
         let needle = format!("href=\"{path}\"");
