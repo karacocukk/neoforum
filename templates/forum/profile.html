@@ -52,6 +52,12 @@
         {% endif %}
       </div>
 
+      {% match profile.signature %}
+      {% when Some with (sig) %}
+      <p class="profile-sig-inline" title="{{ ui.profile_signature_label }}">{{ sig }}</p>
+      {% when None %}
+      {% endmatch %}
+
       {% if (is_admin && !profile.is_admin) || can_ban_profile %}
       <div class="profile-mod-actions">
         {% if is_admin && !profile.is_admin %}
@@ -106,15 +112,6 @@
   </nav>
   {% endif %}
 </section>
-
-{% match profile.signature %}
-{% when Some with (sig) %}
-<section class="nf-board profile-sig-preview-card">
-  <span class="profile-sig-label">{{ ui.profile_signature_label }}</span>
-  <p class="profile-sig-text">{{ sig }}</p>
-</section>
-{% when None %}
-{% endmatch %}
 
 <div class="profile-grid">
   <section class="nf-board profile-section">
