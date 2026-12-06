@@ -748,6 +748,12 @@ html[data-theme="dark"] .adm-btn-danger-ghost {
 .adm-field-full {
   grid-column: 1 / -1;
 }
+.adm-field-align-input {
+  align-content: end;
+}
+.adm-field-align-input .adm-checkbox {
+  min-height: 38px;
+}
 .adm-field label {
   font-size: 0.84rem;
   font-weight: 600;

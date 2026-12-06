@@ -83,7 +83,7 @@
         <input id="category-description" name="description" maxlength="300" placeholder="{{ ui.admin_category_desc_placeholder }}" />
       </div>
 
-      <div class="adm-field" data-node-only="forum,category" hidden>
+      <div class="adm-field adm-field-full" data-node-only="forum,category" hidden>
         <label class="adm-checkbox"><input type="checkbox" name="subnav_enabled" value="1" /> <span>{{ ui.admin_subnav_show }}</span></label>
       </div>
       <div class="adm-field" data-node-only="forum,category" hidden>
@@ -267,14 +267,15 @@
               <input id="edit-link-{{ category.id }}" name="link_url" value="{{ category.link_url }}" maxlength="500" placeholder="https://example.com" />
             </div>
 
+            <div class="adm-field adm-field-align-input" data-node-only="forum,category" {% if category.is_link() %}hidden{% endif %}>
+              <label class="adm-checkbox"><input type="checkbox" name="subnav_enabled" value="1" {% if category.subnav_enabled %}checked{% endif %} /> <span>{{ ui.admin_subnav_show }}</span></label>
+            </div>
+
             <div class="adm-field adm-field-full">
               <label for="edit-desc-{{ category.id }}">{{ ui.description }}</label>
               <input id="edit-desc-{{ category.id }}" name="description" value="{{ category.description }}" maxlength="300" />
             </div>
 
-            <div class="adm-field" data-node-only="forum,category" {% if category.is_link() %}hidden{% endif %}>
-              <label class="adm-checkbox"><input type="checkbox" name="subnav_enabled" value="1" {% if category.subnav_enabled %}checked{% endif %} /> <span>{{ ui.admin_subnav_show }}</span></label>
-            </div>
             <div class="adm-field" data-node-only="forum,category" {% if category.is_link() %}hidden{% endif %}>
               <label for="edit-subnav-label-{{ category.id }}">{{ ui.admin_subnav_label }} <span class="field-optional">{{ ui.optional }}</span></label>
               <input id="edit-subnav-label-{{ category.id }}" name="subnav_label" value="{{ category.subnav_label }}" maxlength="32" placeholder="{{ ui.admin_subnav_label_hint }}" />
