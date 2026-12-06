@@ -285,6 +285,10 @@ fn admin_routes() -> Router<AppState> {
         .route("/admin/system", get(admin::admin_system_page))
         .route("/admin/system/backup", post(admin::admin_download_backup))
         .route(
+            "/admin/system/backup-bundle",
+            post(admin::admin_download_backup_bundle),
+        )
+        .route(
             "/admin/system/purge-sessions",
             post(admin::admin_purge_sessions),
         )

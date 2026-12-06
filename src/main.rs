@@ -38,11 +38,11 @@ fn print_usage() {
     println!(
         "NeoForum CLI\n\n\
          Usage:\n\
-         \x20 neo_forum [serve]              Start the HTTP forum server\n\
-         \x20 neo_forum backup <output.db>   Create a verified online SQLite backup\n\
-         \x20 neo_forum restore <backup.db>  Verify and restore a SQLite backup (saves a .bak rollback copy)\n\
-         \x20 neo_forum doctor               Check SQLite integrity, schema version, and forum counts\n\
-         \x20 neo_forum --help               Show this help message\n\n\
+         \x20 neo_forum [serve]                     Start the HTTP forum server\n\
+         \x20 neo_forum backup <out.tar.gz|out.db>  Create a verified full archive (DB + uploads) or SQLite-only backup\n\
+         \x20 neo_forum restore <in.tar.gz|in.db>   Verify and restore a full archive or SQLite backup (saves a rollback copy)\n\
+         \x20 neo_forum doctor                      Check SQLite integrity, schema version, counts, and uploads directory\n\
+         \x20 neo_forum --help                      Show this help message\n\n\
          Environment variables:\n\
          \x20 NEOFORUM_BIND                  Bind address (default: 127.0.0.1:8080)\n\
          \x20 NEOFORUM_DB                    SQLite database path (default: neo_forum.db)\n\
@@ -66,9 +66,29 @@ async fn main() {
             }
             "backup" => {
                 let Some(dest) = args.get(1) else {
-                    eprintln!("Usage: neo_forum backup <output.db>");
+                    eprintln!("Usage: neo_forum backup <output.tar.gz|output.db>");
                     std::process::exit(2);
                 };
+                if ops::is_bundle_path(dest) {
+                    let uploads_dir =
+                        ops::resolve_uploads_dir(&config.db_path, config.uploads_dir.as_deref());
+                    match ops::backup_bundle(&config.db_path, &uploads_dir, dest) {
+                        Ok(summary) => {
+                            println!(
+                                "Full backup archive verified and written to {} (DB: {} bytes, uploads: {} files / {} bytes)",
+                                summary.archive_path.display(),
+                                summary.db_bytes,
+                                summary.upload_files,
+                                summary.upload_bytes
+                            );
+                            return;
+                        }
+                        Err(err) => {
+                            eprintln!("Full backup failed: {err}");
+                            std::process::exit(1);
+                        }
+                    }
+                }
                 match ops::backup_database(&config.db_path, dest) {
                     Ok(path) => {
                         println!("Backup verified and written to {}", path.display());
@@ -82,9 +102,31 @@ async fn main() {
             }
             "restore" => {
                 let Some(src) = args.get(1) else {
-                    eprintln!("Usage: neo_forum restore <backup.db>");
+                    eprintln!("Usage: neo_forum restore <backup.tar.gz|backup.db>");
                     std::process::exit(2);
                 };
+                if ops::is_bundle_path(src) {
+                    let uploads_dir =
+                        ops::resolve_uploads_dir(&config.db_path, config.uploads_dir.as_deref());
+                    match ops::restore_bundle(src, &config.db_path, &uploads_dir) {
+                        Ok(summary) => {
+                            println!(
+                                "Database and {} uploaded files restored cleanly to {} and {}",
+                                summary.restored_upload_files,
+                                config.db_path,
+                                uploads_dir.display()
+                            );
+                            if let Some(bak) = summary.safety_backup {
+                                println!("Previous state saved to {}", bak.display());
+                            }
+                            return;
+                        }
+                        Err(err) => {
+                            eprintln!("Full restore failed: {err}");
+                            std::process::exit(1);
+                        }
+                    }
+                }
                 match ops::restore_database(src, &config.db_path) {
                     Ok(safety) => {
                         println!("Database restored cleanly to {}", config.db_path);
@@ -101,7 +143,16 @@ async fn main() {
             }
             "doctor" => match ops::run_doctor(&config.db_path) {
                 Ok(report) => {
+                    let uploads_dir =
+                        ops::resolve_uploads_dir(&config.db_path, config.uploads_dir.as_deref());
+                    let (upload_files, upload_bytes) = ops::uploads_summary(&uploads_dir);
                     println!("Database:       {}", config.db_path);
+                    println!(
+                        "Uploads dir:    {} ({} files, {} bytes)",
+                        uploads_dir.display(),
+                        upload_files,
+                        upload_bytes
+                    );
                     println!("Integrity:      {}", report.integrity);
                     println!("Journal mode:   {}", report.journal_mode);
                     println!("Schema version: v{}", report.schema_version);

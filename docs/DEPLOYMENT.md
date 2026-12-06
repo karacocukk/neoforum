@@ -126,19 +126,23 @@ NeoForum ships built-in CLI commands in the same binary:
 # Check SQLite integrity, WAL mode, schema version, and forum counts
 NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum doctor
 
-# Take an online, WAL-safe, integrity-verified single-file backup
+# Take a coordinated full backup archive (verified SQLite snapshot + uploaded images)
+NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum backup /var/backups/neoforum-$(date +%F).tar.gz
+
+# Or take a single-file SQLite-only backup
 NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum backup /var/backups/neoforum-$(date +%F).db
 
-# Stop the server before restoring, then verify and restore
+# Stop the server before restoring, then verify and restore (auto-detects .tar.gz or .db)
 sudo systemctl stop neoforum
-NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum restore /var/backups/neoforum-2026-12-01.db
+NEOFORUM_DB=/var/lib/neoforum/neo_forum.db ./neo_forum restore /var/backups/neoforum-2026-12-01.tar.gz
 sudo systemctl start neoforum
 ```
 
 Notes on `backup` and `restore`:
 
-- `backup` uses SQLite's `VACUUM INTO` into a temporary file, runs `PRAGMA integrity_check` on the snapshot, and atomically renames it into place. It is safe to run while the forum is live. It does not include uploaded images; back up the configured uploads directory alongside the database.
-- `restore` verifies the backup file first, saves an automatic `.pre-restore-<timestamp>.bak` rollback copy of the current database, cleans stale `-wal` / `-shm` sidecar files, copies the backup into place, and verifies integrity again.
+- `.tar.gz` archives bundle a verified online SQLite `VACUUM INTO` snapshot together with the configured `uploads/` directory (`manifest.json`, `neo_forum.db`, and `uploads/...`). Restoring a `.tar.gz` archive verifies SQLite integrity first, saves an automatic `.pre-restore-<timestamp>.tar.gz` rollback archive, clears stale `-wal` / `-shm` sidecars, restores both database and uploads cleanly, and rejects path traversal or non-regular tar entries.
+- `.db` backups use SQLite's `VACUUM INTO` + `PRAGMA integrity_check` for database-only snapshots and save a `.pre-restore-<timestamp>.bak` rollback copy on restore.
+- Administrators can download either a full `.tar.gz` archive or a `.db` snapshot directly from **Admin -> System & Backup**.
 
 ## 6. Upgrade and Rollback Procedure
 

@@ -20,7 +20,7 @@
         <span class="adm-kpi-label">{{ ui.admin_sys_db_size }}</span>
       </div>
       <strong class="adm-kpi-value">{{ sys.db_size_display }}</strong>
-      <span class="adm-kpi-sub">{{ metrics.total_threads }} {{ ui.threads }} · {{ metrics.total_posts }} {{ ui.messages }}</span>
+      <span class="adm-kpi-sub">{{ metrics.total_threads }} {{ ui.threads }} · {{ metrics.total_posts }} {{ ui.messages }} · {{ ui.admin_sys_uploads_short }}: {{ sys.uploads_count }} ({{ sys.uploads_size_display }})</span>
     </article>
 
     <article class="adm-kpi-card">
@@ -95,12 +95,23 @@
       <div class="adm-ops-stack">
         <div class="adm-ops-box">
           <div>
+            <strong>{{ ui.admin_backup_bundle_title }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_backup_bundle_desc }}</p>
+          </div>
+          <form method="post" action="{{ base_path }}/admin/system/backup-bundle">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">{{ ui.admin_backup_bundle_btn }}</button>
+          </form>
+        </div>
+
+        <div class="adm-ops-box">
+          <div>
             <strong>{{ ui.admin_backup_title }}</strong>
             <p class="adm-row-meta">{{ ui.admin_backup_desc }}</p>
           </div>
           <form method="post" action="{{ base_path }}/admin/system/backup">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">{{ ui.admin_backup_btn }}</button>
+            <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_backup_btn }}</button>
           </form>
         </div>
 

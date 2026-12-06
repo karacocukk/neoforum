@@ -313,6 +313,8 @@ pub struct AdminSystemInfo {
     pub journal_mode: String,
     pub schema_version: i64,
     pub db_size_display: String,
+    pub uploads_count: usize,
+    pub uploads_size_display: String,
     pub active_sessions: i64,
     pub expired_sessions: i64,
     pub cookie_secure: bool,

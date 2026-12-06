@@ -391,11 +391,15 @@ pub(crate) async fn admin_system_page(
     let db_size_display = fs::metadata(&state.db_path)
         .map(|m| format_bytes(m.len()))
         .unwrap_or_else(|_| "in-memory".to_string());
+    let (uploads_count, uploads_bytes) = ops::uploads_summary(&state.uploads_dir);
+    let uploads_size_display = format_bytes(uploads_bytes);
     let sys = AdminSystemInfo {
         integrity: doctor.integrity,
         journal_mode: doctor.journal_mode.to_ascii_uppercase(),
         schema_version: doctor.schema_version,
         db_size_display,
+        uploads_count,
+        uploads_size_display,
         active_sessions,
         expired_sessions,
         cookie_secure: !cookie_secure_flag().is_empty(),
@@ -466,6 +470,58 @@ pub(crate) async fn admin_download_backup(
     let mut res = (StatusCode::OK, bytes).into_response();
     let filename = format!("attachment; filename=\"neoforum-backup-{stamp}.db\"");
     if let Ok(ct) = HeaderValue::from_str("application/vnd.sqlite3") {
+        res.headers_mut().insert(header::CONTENT_TYPE, ct);
+    }
+    if let Ok(cd) = HeaderValue::from_str(&filename) {
+        res.headers_mut().insert(header::CONTENT_DISPOSITION, cd);
+    }
+    res
+}
+
+pub(crate) async fn admin_download_backup_bundle(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let _ctx = match require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    if state.db_path == ":memory:" {
+        return Redirect::to(&state.url("/admin/system?err=backup_memory")).into_response();
+    }
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let tmp_path = std::env::temp_dir().join(format!(
+        "neoforum-bundle-{}-{}.tar.gz",
+        stamp,
+        Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    let tmp_str = tmp_path.to_string_lossy().to_string();
+    if let Err(err) = ops::backup_bundle(&state.db_path, &state.uploads_dir, &tmp_str) {
+        tracing::error!(%err, "admin full backup bundle failed");
+        let _ = fs::remove_file(&tmp_path);
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            ui_text(&state).error_internal,
+        )
+            .into_response();
+    }
+    let bytes = match fs::read(&tmp_path) {
+        Ok(b) => b,
+        Err(err) => {
+            tracing::error!(?err, "failed to read generated backup archive");
+            let _ = fs::remove_file(&tmp_path);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response();
+        }
+    };
+    let _ = fs::remove_file(&tmp_path);
+    let mut res = (StatusCode::OK, bytes).into_response();
+    let filename = format!("attachment; filename=\"neoforum-full-backup-{stamp}.tar.gz\"");
+    if let Ok(ct) = HeaderValue::from_str("application/gzip") {
         res.headers_mut().insert(header::CONTENT_TYPE, ct);
     }
     if let Ok(cd) = HeaderValue::from_str(&filename) {
