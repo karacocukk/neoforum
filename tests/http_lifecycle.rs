@@ -400,6 +400,15 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     let posting_schema = json_ld_schema(&thread_page.body, "DiscussionForumPosting").unwrap();
     assert_eq!(posting_schema["text"], opening.body_text);
     assert_eq!(posting_schema["datePublished"], opening.created_at_raw);
+    assert_eq!(
+        posting_schema["mainEntityOfPage"],
+        format!("http://seo.example.test{thread_url}")
+    );
+    assert_eq!(posting_schema["isPartOf"]["@type"], "WebPage");
+    assert!(posting_schema["isPartOf"]["url"]
+        .as_str()
+        .unwrap()
+        .starts_with("http://seo.example.test/forums/"));
     assert_eq!(posting_schema["author"]["name"], "admin");
     assert_eq!(
         posting_schema["author"]["url"],
@@ -412,6 +421,29 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert_eq!(posting_schema["commentCount"], 1);
     assert_eq!(
         posting_schema["comment"][0]["author"]["url"],
+        "http://seo.example.test/u/admin"
+    );
+    assert!(posting_schema["comment"][0]["url"]
+        .as_str()
+        .unwrap()
+        .starts_with(&format!("http://seo.example.test{thread_url}#post-")));
+
+    let profile_page = send_http(
+        addr,
+        "GET",
+        "/u/admin",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(profile_page.status, 200);
+    let profile_schema = json_ld_schema(&profile_page.body, "ProfilePage").unwrap();
+    assert_eq!(profile_schema["url"], "http://seo.example.test/u/admin");
+    assert_eq!(profile_schema["mainEntity"]["@type"], "Person");
+    assert_eq!(profile_schema["mainEntity"]["name"], "admin");
+    assert_eq!(
+        profile_schema["mainEntity"]["url"],
         "http://seo.example.test/u/admin"
     );
 
@@ -431,10 +463,10 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         json_ld_schema(&zero_reply_page.body, "DiscussionForumPosting").unwrap();
     assert!(zero_reply_schema.get("comment").is_none());
     assert!(zero_reply_schema.get("commentCount").is_none());
-    assert_eq!(
-        zero_reply_schema["image"],
-        "http://seo.example.test/static/img/neoforum-icon.png"
-    );
+    assert!(zero_reply_schema.get("image").is_none());
+    assert!(zero_reply_page.body.contains(
+        "<meta property=\"og:image\" content=\"http://seo.example.test/static/img/neoforum-icon.png\" />"
+    ));
 
     let (blank_reply_id, blank_reply_slug) = fixture_db
         .create_thread(

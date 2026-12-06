@@ -1283,10 +1283,14 @@ pub(crate) async fn thread_page(
     } else {
         chrome.logo_url.clone()
     };
-    let og_image_url = first_post_image
+    let opening_post_image = first_post_image
         .as_deref()
-        .map(|image| absolute_asset_url(&public_base, image, &state.base_path))
+        .map(|image| absolute_asset_url(&public_base, image, &state.base_path));
+    let og_image_url = opening_post_image
+        .clone()
         .unwrap_or_else(|| absolute_asset_url(&public_base, &fallback_logo, &state.base_path));
+    let category_canonical_url =
+        canonical_page_url(&state, &headers, &state.url(&thread.category_url()));
     let breadcrumb_schema_json = breadcrumb_schema(vec![
         (
             chrome.ui.nav_forums.clone(),
@@ -1296,10 +1300,7 @@ pub(crate) async fn thread_page(
             chrome.ui.nav_forum_list.clone(),
             canonical_page_url(&state, &headers, &state.url("/forums")),
         ),
-        (
-            thread.category_name.clone(),
-            canonical_page_url(&state, &headers, &state.url(&thread.category_url())),
-        ),
+        (thread.category_name.clone(), category_canonical_url.clone()),
         (thread.title.clone(), canonical_url.clone()),
     ]);
     let encoded_url = encode_query_component(&canonical_url);
@@ -1352,8 +1353,17 @@ pub(crate) async fn thread_page(
             if text.is_empty() && image.is_none() {
                 return None;
             }
+            let comment_url = if pagination.current_page > 1 {
+                format!(
+                    "{canonical_url}?page={}#post-{}",
+                    pagination.current_page, post.id
+                )
+            } else {
+                format!("{canonical_url}#post-{}", post.id)
+            };
             let mut comment = serde_json::json!({
                 "@type": "Comment",
+                "url": comment_url,
                 "author": {
                     "@type": "Person",
                     "name": &post.author_name,
@@ -1383,8 +1393,14 @@ pub(crate) async fn thread_page(
         let mut schema = serde_json::json!({
             "@context": "https://schema.org",
             "@type": "DiscussionForumPosting",
+            "mainEntityOfPage": &canonical_url,
             "headline": &thread.title,
             "url": &canonical_url,
+            "isPartOf": {
+                "@type": "WebPage",
+                "name": &thread.category_name,
+                "url": &category_canonical_url
+            },
             "author": {
                 "@type": "Person",
                 "name": &opening_post.author_name,
@@ -1396,7 +1412,6 @@ pub(crate) async fn thread_page(
             },
             "datePublished": &opening_post.created_at_raw,
             "dateModified": &date_modified,
-            "image": &og_image_url,
             "interactionStatistic": [
                 {"@type": "InteractionCounter", "interactionType": "https://schema.org/ReplyAction", "userInteractionCount": thread.reply_count},
                 {"@type": "InteractionCounter", "interactionType": "https://schema.org/LikeAction", "userInteractionCount": thread.reaction_count},
@@ -1408,6 +1423,9 @@ pub(crate) async fn thread_page(
             .expect("DiscussionForumPosting schema is a JSON object");
         if !opening_post_text.trim().is_empty() {
             schema_object.insert("text".into(), serde_json::json!(&opening_post_text));
+        }
+        if let Some(image) = opening_post_image.as_deref() {
+            schema_object.insert("image".into(), serde_json::json!(image));
         }
         if !comments.is_empty() {
             schema_object.insert("comment".into(), serde_json::json!(comments));
@@ -1512,9 +1530,65 @@ pub(crate) async fn user_profile_page(
     let stats = default_stats(&state.db);
     let is_own_profile = chrome.session.user_id == Some(profile.id);
     let can_ban_profile = actor.can_ban_target(profile.is_admin, profile.is_moderator);
+    let public_base = seo_public_base_url(&state, &headers);
+    let canonical_url = canonical_page_url(
+        &state,
+        &headers,
+        &state.url(&format!("/u/{}", profile.username)),
+    );
+    let fallback_profile_desc = format!("{} - {}", profile.username, chrome.site_name);
+    let meta_description = truncate_description(
+        if profile.bio.trim().is_empty() {
+            &fallback_profile_desc
+        } else {
+            profile.bio.trim()
+        },
+        155,
+    );
+    let mut person = serde_json::json!({
+        "@type": "Person",
+        "name": &profile.username,
+        "alternateName": &profile.username,
+        "url": &canonical_url,
+        "interactionStatistic": [
+            {
+                "@type": "InteractionCounter",
+                "interactionType": "https://schema.org/WriteAction",
+                "userInteractionCount": profile.post_count
+            }
+        ]
+    });
+    if let Some(person_obj) = person.as_object_mut() {
+        if !profile.bio.trim().is_empty() {
+            person_obj.insert("description".into(), serde_json::json!(profile.bio.trim()));
+        }
+        if !profile.avatar_url.is_empty() {
+            person_obj.insert(
+                "image".into(),
+                serde_json::json!(absolute_asset_url(
+                    &public_base,
+                    &profile.avatar_url,
+                    &state.base_path,
+                )),
+            );
+        }
+        let website = profile.website.trim();
+        if website.starts_with("https://") || website.starts_with("http://") {
+            person_obj.insert("sameAs".into(), serde_json::json!(website));
+        }
+    }
+    let profile_schema_json = json_ld(serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "ProfilePage",
+        "url": &canonical_url,
+        "mainEntity": person
+    }));
     render_html(ProfileTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
+        canonical_url,
+        meta_description,
+        profile_schema_json,
         active_tab: "profile".into(),
         profile,
         threads,

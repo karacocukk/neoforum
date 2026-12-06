@@ -317,7 +317,10 @@ pub fn plain_snippet(markdown: &str, max_chars: usize) -> String {
 
 /// Converts Markdown content to collapsed, decoded plain text without truncating it.
 pub fn plain_text(markdown: &str) -> String {
-    let html_str = image_alt_text_in_text(&render_safe_markdown(markdown));
+    let html_str = image_alt_text_in_text(&render_safe_markdown(markdown)).replace(
+        "<span class=\"nf-quote-up\" aria-hidden=\"true\">&#8593;</span>",
+        "",
+    );
     let mut out = String::with_capacity(html_str.len());
     let mut in_tag = false;
     for ch in html_str.chars() {
@@ -338,6 +341,8 @@ pub fn plain_text(markdown: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+        .replace("&#8593;", "")
 }
 
 fn image_alt_text_in_text(html: &str) -> String {
@@ -401,7 +406,7 @@ pub fn slugify(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{adjust_link_rel_for_origin, plain_snippet, render_safe_markdown};
+    use super::{adjust_link_rel_for_origin, plain_snippet, plain_text, render_safe_markdown};
 
     #[test]
     fn strips_scripts_and_unsafe_links_while_hardening_external_links() {
@@ -442,5 +447,15 @@ mod tests {
     fn plain_text_strips_markdown_and_truncates_at_word_boundary_space() {
         assert_eq!(plain_snippet("**Hello**  forum", 10), "Hello...");
         assert_eq!(plain_snippet("A short title", 5), "A...");
+    }
+
+    #[test]
+    fn plain_text_omits_decorative_quote_arrow_entity() {
+        let quoted = "> **karacocukk said:**\n> First line\n\nReply body";
+        let text = plain_text(quoted);
+        assert!(!text.contains("&#8593;"));
+        assert!(text.contains("karacocukk said:"));
+        assert!(text.contains("First line"));
+        assert!(text.contains("Reply body"));
     }
 }
