@@ -80,9 +80,9 @@ Remaining work before a `1.0` production release includes community migration im
 
 ## Screenshots
 
-![Latest discussions](docs/trending.png)
+![Latest discussions](https://raw.githubusercontent.com/karacocukk/neoforum/3e4799e73668c956c3616ec493c11ef53180fe65/docs/trending.png)
 
-![Discussion thread](docs/thread.png)
+![Discussion thread](https://raw.githubusercontent.com/karacocukk/neoforum/3e4799e73668c956c3616ec493c11ef53180fe65/docs/thread.png)
 
 ## Technology
 
