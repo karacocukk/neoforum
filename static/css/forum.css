@@ -2116,15 +2116,57 @@ html[data-theme="dark"] .quick-reply-head {
   font-size: .84rem;
 }
 .emoji-picker-close { min-width: 34px !important; font-size: 1.3rem !important; }
+.emoji-picker-categories-wrap {
+  position: relative;
+  margin: 8px -2px;
+  border-bottom: 1px solid var(--border);
+}
 .emoji-picker-categories {
   display: flex;
   gap: 3px;
-  margin: 8px -2px;
+  margin: 0;
   padding-bottom: 7px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-  scrollbar-width: thin;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.emoji-picker-categories::-webkit-scrollbar { display: none; }
+.reply-format-toolbar .emoji-cat-arrow,
+.emoji-cat-arrow {
+  position: absolute !important;
+  top: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px !important;
+  min-width: 30px !important;
+  height: 29px !important;
+  min-height: 29px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  color: var(--text) !important;
+  font-size: 1.25rem !important;
+  font-weight: 700 !important;
+  line-height: 1;
+  cursor: pointer;
+}
+.emoji-cat-arrow[hidden] { display: none !important; }
+.emoji-cat-arrow-right {
+  right: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--bg-surface) 42%) !important;
+  justify-content: flex-end;
+  padding-right: 4px !important;
+}
+.emoji-cat-arrow-left {
+  left: 0;
+  background: linear-gradient(270deg, transparent 0%, var(--bg-surface) 42%) !important;
+  justify-content: flex-start;
+  padding-left: 4px !important;
+}
+.emoji-cat-arrow:hover { color: var(--link) !important; }
 .emoji-picker-categories button { flex: 0 0 auto; min-width: 0 !important; height: 29px !important; padding: 0 8px !important; font-size: .74rem !important; }
 .emoji-picker-categories button[aria-pressed="true"] { background: var(--bg-ice); color: var(--link); font-weight: 650; }
 .reply-emoji-grid {
@@ -2133,6 +2175,8 @@ html[data-theme="dark"] .quick-reply-head {
   gap: 2px;
   max-height: 210px;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
 }
 .reply-emoji-grid .emoji-picker-item {
   min-width: 0;
@@ -5024,6 +5068,19 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .emoji-picker-categories button {
     min-height: 44px;
     height: 44px !important;
+  }
+
+  .emoji-cat-arrow,
+  .reply-format-toolbar .emoji-cat-arrow {
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+
+  .reply-emoji-picker,
+  .reply-emoji-picker.is-viewport-positioned {
+    overflow-x: hidden;
   }
 
   .picker-emoji-btn {

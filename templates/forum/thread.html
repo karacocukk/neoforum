@@ -227,7 +227,9 @@
           <input id="reply-emoji-search" type="search" placeholder="{{ ui.emoji_search }}" aria-label="{{ ui.emoji_search }}" autocomplete="off" />
           <button type="button" id="reply-emoji-close" class="emoji-picker-close" aria-label="{{ ui.close }}" title="{{ ui.close }}">×</button>
         </div>
-        <div class="emoji-picker-categories" role="group" aria-label="{{ ui.format_emoji }}">
+        <div class="emoji-picker-categories-wrap">
+        <button type="button" class="emoji-cat-arrow emoji-cat-arrow-left" id="emoji-cat-left" aria-label="{{ ui.pagination_prev }}" hidden>&lsaquo;</button>
+        <div class="emoji-picker-categories" id="emoji-categories" role="group" aria-label="{{ ui.format_emoji }}">
           <button type="button" data-emoji-category="all" aria-pressed="true">{{ ui.emoji_all }}</button>
           <button type="button" data-emoji-category="faces" aria-pressed="false">{{ ui.emoji_faces }}</button>
           <button type="button" data-emoji-category="people" aria-pressed="false">{{ ui.emoji_people }}</button>
@@ -238,6 +240,28 @@
           <button type="button" data-emoji-category="objects" aria-pressed="false">{{ ui.emoji_objects }}</button>
           <button type="button" data-emoji-category="symbols" aria-pressed="false">{{ ui.emoji_symbols }}</button>
         </div>
+        <button type="button" class="emoji-cat-arrow emoji-cat-arrow-right" id="emoji-cat-right" aria-label="{{ ui.pagination_next }}" hidden>&rsaquo;</button>
+        </div>
+        <script>
+        (() => {
+          const strip = document.getElementById('emoji-categories');
+          const left = document.getElementById('emoji-cat-left');
+          const right = document.getElementById('emoji-cat-right');
+          if (!strip || !left || !right) return;
+          const update = () => {
+            const max = strip.scrollWidth - strip.clientWidth;
+            left.hidden = max <= 2 || strip.scrollLeft <= 2;
+            right.hidden = max <= 2 || strip.scrollLeft >= max - 2;
+          };
+          const step = () => Math.max(80, Math.round(strip.clientWidth * 0.6));
+          left.addEventListener('click', () => strip.scrollBy({ left: -step(), behavior: 'smooth' }));
+          right.addEventListener('click', () => strip.scrollBy({ left: step(), behavior: 'smooth' }));
+          strip.addEventListener('scroll', update, { passive: true });
+          window.addEventListener('resize', update);
+          if (window.ResizeObserver) new ResizeObserver(update).observe(strip);
+          update();
+        })();
+        </script>
         <div id="reply-emoji-grid" class="reply-emoji-grid" role="list"></div>
         <p id="reply-emoji-empty" class="reply-emoji-empty" hidden>{{ ui.emoji_no_results }}</p>
         </div>
