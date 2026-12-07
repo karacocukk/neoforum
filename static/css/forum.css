@@ -1841,7 +1841,7 @@ html[data-theme="dark"] .thread-header h1 {
   height: 10px;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
   .like-picker-wrap:hover .like-picker-popover,
   .like-picker-wrap:focus-within .like-picker-popover {
     opacity: 1;
@@ -3883,6 +3883,35 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
   .post-footer .like-picker-wrap { display: inline-flex; align-items: stretch; flex: 0 0 auto; }
   .like-picker-wrap > .nf-post-btn { height: 36px; }
+  .like-picker-popover {
+    left: 50%;
+    right: auto;
+    bottom: calc(100% + 8px);
+    top: auto;
+    display: none;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px 8px;
+    border-radius: 999px;
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%);
+    z-index: 90;
+  }
+  .like-picker-popover::after {
+    display: none;
+  }
+  .like-picker-wrap .picker-emoji-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .like-picker-wrap .picker-rx-icon {
+    width: 26px;
+    height: 26px;
+  }
   .like-picker-wrap.is-open .like-picker-popover { display: flex; }
 
   .quick-reply-panel {
@@ -5013,17 +5042,22 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 
   .like-picker-popover {
-    right: 0;
-    bottom: auto;
-    top: calc(100% + 6px);
+    left: 50%;
+    right: auto;
+    bottom: calc(100% + 8px);
+    top: auto;
     display: none;
-    width: min(280px, calc(100vw - 24px));
-    flex-wrap: wrap;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    flex-wrap: nowrap;
     justify-content: center;
-    border-radius: 12px;
+    gap: 4px;
+    padding: 5px 8px;
+    border-radius: 999px;
     opacity: 1;
     visibility: visible;
-    transform: none;
+    transform: translateX(-50%);
+    z-index: 90;
   }
 
   .like-picker-popover::after {
