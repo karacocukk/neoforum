@@ -139,27 +139,36 @@
 
 <section class="nf-board account-panel account-sessions-card">
   <div class="account-sessions-row">
-    <div>
+    <div class="account-sessions-copy">
       <h2>{{ ui.account_sessions_heading }}</h2>
       <p>{{ ui.account_sessions_hint }} <strong>{{ profile.active_sessions }}</strong></p>
     </div>
-    <form method="post" action="{{ base_path }}/account/revoke-sessions">
+    <form method="post" action="{{ base_path }}/account/revoke-sessions" class="account-sessions-action">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <button type="submit" class="toolbar-btn toolbar-btn-danger">{{ ui.account_revoke_others_btn }}</button>
+      <button type="submit" class="toolbar-btn toolbar-btn-danger account-sessions-btn">{{ ui.account_revoke_others_btn }}</button>
     </form>
   </div>
-</section>
-<section class="nf-board account-panel account-sessions-card">
-  <div>
-    <h2>{{ ui.account_delete_heading }}</h2>
-    <p>{{ ui.account_delete_hint }}</p>
+
+  <div class="account-sessions-divider" aria-hidden="true"></div>
+
+  <div class="account-sessions-row account-delete-row">
+    <div class="account-sessions-copy">
+      <h2 class="account-danger-heading">{{ ui.account_delete_heading }}</h2>
+      <p>{{ ui.account_delete_hint }}</p>
+    </div>
+    <form method="post" action="{{ base_path }}/account/delete" class="account-delete-form" onsubmit="return confirm('{{ ui.account_delete_confirm }}')">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label for="delete-current-password" class="sr-only">{{ ui.account_current_password }}</label>
+      <div class="password-field-wrap account-delete-pw">
+        <input id="delete-current-password" name="current_password" type="password" autocomplete="current-password" placeholder="{{ ui.account_current_password }}" required />
+        <button type="button" class="pw-toggle-btn" data-pw-toggle data-show-label="{{ ui.pw_show }}" data-hide-label="{{ ui.pw_hide }}" aria-label="{{ ui.pw_show }}" aria-pressed="false">
+          <svg class="pw-eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          <svg class="pw-eye-closed" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+        </button>
+      </div>
+      <button type="submit" class="toolbar-btn toolbar-btn-danger account-sessions-btn">{{ ui.account_delete_button }}</button>
+    </form>
   </div>
-  <form method="post" action="{{ base_path }}/account/delete" onsubmit="return confirm('{{ ui.account_delete_confirm }}')">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-    <label for="delete-current-password">{{ ui.account_current_password }}</label>
-    <input id="delete-current-password" name="current_password" type="password" autocomplete="current-password" required />
-    <button type="submit" class="toolbar-btn toolbar-btn-danger">{{ ui.account_delete_button }}</button>
-  </form>
 </section>
 <script src="{{ base_path }}/static/js/password_ui.js?v=2" defer></script>
 {% endblock %}
