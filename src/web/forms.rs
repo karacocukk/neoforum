@@ -45,6 +45,14 @@ pub(crate) struct PageQuery {
     pub(crate) page: Option<usize>,
 }
 
+#[derive(Deserialize, Default)]
+pub(crate) struct CategoryFilterQuery {
+    pub(crate) page: Option<usize>,
+    pub(crate) sort: Option<String>,
+    pub(crate) prefix: Option<String>,
+    pub(crate) status: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct ThreadSortQuery {
     pub(crate) view: Option<String>,

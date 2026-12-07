@@ -2328,3 +2328,83 @@ async fn followed_thread_unsubscribe_supports_safe_get_and_rfc8058_one_click_pos
             .email_followed_replies
     );
 }
+
+#[tokio::test]
+async fn category_page_supports_local_prefix_status_and_sort_filters() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let macbooks = create_test_forum(&db, "MacBooks", "everyone", "members");
+    let other_forum = create_test_forum(&db, "Other Forum", "everyone", "members");
+    let (deal_id, _) = db
+        .create_thread(macbooks, 1, "MacBook Deal Thread", Some("Deals"), "Body", false)
+        .unwrap();
+    let (guide_id, _) = db
+        .create_thread(macbooks, 1, "MacBook Guide Thread", Some("Guide"), "Body", true)
+        .unwrap();
+    let _ = db
+        .create_thread(other_forum, 1, "Other Forum Thread", Some("OtherTag"), "Body", false)
+        .unwrap();
+    db.add_reply(deal_id, 1, "First reply on deal").unwrap();
+    let _ = guide_id;
+    let cat = db.get_category_by_id(macbooks).unwrap().unwrap();
+    let addr = spawn_app(AppState::new(db)).await;
+
+    let base_url = format!("/forums/{}.{}/", cat.slug, macbooks);
+    let unfiltered = send_http(
+        addr,
+        "GET",
+        &base_url,
+        None,
+        &[("Host", "forum.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(unfiltered.status, 200);
+    assert!(unfiltered.body.contains("MacBook Deal Thread"));
+    assert!(unfiltered.body.contains("MacBook Guide Thread"));
+    assert!(unfiltered.body.contains("Sort by"));
+    assert!(unfiltered.body.contains("Deals"));
+    assert!(unfiltered.body.contains("Guide"));
+    assert!(!unfiltered.body.contains("OtherTag"));
+    assert!(!unfiltered.body.contains("Filter by forum"));
+    assert!(unfiltered
+        .body
+        .contains("<meta name=\"robots\" content=\"index, follow, max-image-preview:large\" />"));
+
+    let by_prefix = send_http(
+        addr,
+        "GET",
+        &format!("{base_url}?prefix=Deals"),
+        None,
+        &[("Host", "forum.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(by_prefix.status, 200);
+    assert!(by_prefix.body.contains("MacBook Deal Thread"));
+    assert!(!by_prefix.body.contains("MacBook Guide Thread"));
+    assert!(by_prefix.body.contains("Prefix: Deals"));
+    assert!(by_prefix
+        .body
+        .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
+    assert!(by_prefix
+        .body
+        .contains(&format!("<link rel=\"canonical\" href=\"http://forum.example.test{base_url}\" />")));
+
+    let unanswered = send_http(
+        addr,
+        "GET",
+        &format!("{base_url}?status=unanswered&sort=newest"),
+        None,
+        &[("Host", "forum.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(unanswered.status, 200);
+    assert!(unanswered.body.contains("MacBook Guide Thread"));
+    assert!(!unanswered.body.contains("MacBook Deal Thread"));
+    assert!(unanswered
+        .body
+        .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
+}

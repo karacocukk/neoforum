@@ -821,5 +821,17 @@
   "not_found_title": "Page not found",
   "not_found_message": "The page you are looking for does not exist or may have been moved.",
   "not_found_back_home": "Back to home",
-  "not_found_browse_forums": "Browse forums"
+  "not_found_browse_forums": "Browse forums",
+  "filter_sort_by": "Sort by",
+  "filter_sort_latest": "Last reply",
+  "filter_sort_newest": "Newest threads",
+  "filter_sort_replies": "Most replies",
+  "filter_sort_views": "Most views",
+  "filter_sort_reactions": "Most reactions",
+  "filter_prefix_title": "Prefix",
+  "filter_all_prefixes": "All prefixes",
+  "filter_status_title": "Show",
+  "filter_all_threads": "All threads",
+  "filter_clear": "Reset filters",
+  "filter_empty_matches": "No discussions match the selected filters."
 }

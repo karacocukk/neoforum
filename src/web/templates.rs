@@ -11,6 +11,31 @@ use crate::{
 };
 use askama::Template;
 
+pub(crate) struct ForumFilterLink {
+    pub(crate) label: String,
+    pub(crate) url: String,
+    pub(crate) active: bool,
+    pub(crate) count: Option<usize>,
+    pub(crate) tone: Option<String>,
+}
+
+pub(crate) struct ActiveFilterChip {
+    pub(crate) label: String,
+    pub(crate) remove_url: String,
+}
+
+#[derive(Default)]
+pub(crate) struct ForumFilterPanel {
+    pub(crate) enabled: bool,
+    pub(crate) has_active: bool,
+    pub(crate) active_count: usize,
+    pub(crate) reset_url: String,
+    pub(crate) sort_options: Vec<ForumFilterLink>,
+    pub(crate) prefix_options: Vec<ForumFilterLink>,
+    pub(crate) status_options: Vec<ForumFilterLink>,
+    pub(crate) active_chips: Vec<ActiveFilterChip>,
+}
+
 #[derive(Template)]
 #[template(path = "forum/trending.html")]
 pub(crate) struct TrendingTemplate {
@@ -20,6 +45,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) page_title: String,
     pub(crate) document_title: String,
     pub(crate) canonical_url: String,
+    pub(crate) robots_noindex: bool,
     pub(crate) meta_description: String,
     pub(crate) og_image_url: String,
     pub(crate) is_homepage: bool,
@@ -28,6 +54,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) active_category: Option<Category>,
     pub(crate) can_post_in_category: bool,
     pub(crate) child_nodes: Vec<Category>,
+    pub(crate) forum_filter: ForumFilterPanel,
     pub(crate) threads: Vec<ThreadSummary>,
     pub(crate) pagination: Pagination,
     pub(crate) categories: Vec<Category>,

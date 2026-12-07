@@ -1,6 +1,7 @@
 use crate::{
+    i18n::UiText,
     mail::resolve_public_base_url,
-    models::{Pagination, ThreadSummary},
+    models::{classify_prefix_tone, Pagination, ThreadSummary},
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
@@ -421,6 +422,7 @@ async fn index_trending_with_title(
         page_title,
         document_title,
         canonical_url: seo.canonical_url,
+        robots_noindex: false,
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         is_homepage: seo.is_homepage,
@@ -429,6 +431,7 @@ async fn index_trending_with_title(
         active_category: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
+        forum_filter: ForumFilterPanel::default(),
         threads,
         pagination,
         categories,
@@ -492,6 +495,7 @@ pub(crate) async fn new_posts_page(
         page_title,
         document_title,
         canonical_url: seo.canonical_url,
+        robots_noindex: false,
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         is_homepage: seo.is_homepage,
@@ -500,6 +504,7 @@ pub(crate) async fn new_posts_page(
         active_category: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
+        forum_filter: ForumFilterPanel::default(),
         threads,
         pagination,
         categories,
@@ -563,6 +568,7 @@ pub(crate) async fn unanswered_page(
         page_title,
         document_title,
         canonical_url: seo.canonical_url,
+        robots_noindex: false,
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         is_homepage: seo.is_homepage,
@@ -571,6 +577,7 @@ pub(crate) async fn unanswered_page(
         active_category: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
+        forum_filter: ForumFilterPanel::default(),
         threads,
         pagination,
         categories,
@@ -637,6 +644,7 @@ pub(crate) async fn followed_threads_page(
         page_title,
         document_title,
         canonical_url: seo.canonical_url,
+        robots_noindex: false,
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         is_homepage: seo.is_homepage,
@@ -645,6 +653,7 @@ pub(crate) async fn followed_threads_page(
         active_category: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
+        forum_filter: ForumFilterPanel::default(),
         threads,
         pagination,
         categories,
@@ -708,6 +717,7 @@ pub(crate) async fn popular_threads_page(
         page_title,
         document_title,
         canonical_url: seo.canonical_url,
+        robots_noindex: false,
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         is_homepage: seo.is_homepage,
@@ -716,6 +726,7 @@ pub(crate) async fn popular_threads_page(
         active_category: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
+        forum_filter: ForumFilterPanel::default(),
         threads,
         pagination,
         categories,
@@ -797,6 +808,7 @@ pub(crate) async fn guides_page(
         page_title,
         document_title,
         canonical_url: seo.canonical_url,
+        robots_noindex: false,
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         is_homepage: seo.is_homepage,
@@ -805,6 +817,7 @@ pub(crate) async fn guides_page(
         active_category: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
+        forum_filter: ForumFilterPanel::default(),
         threads,
         pagination,
         categories,
@@ -983,10 +996,188 @@ pub(crate) async fn legacy_category_redirect(
     Redirect::permanent(&state.url(&cat.url())).into_response()
 }
 
+fn build_category_filter_query(sort: &str, prefix: &str, status: &str) -> String {
+    let mut parts = Vec::new();
+    if !prefix.is_empty() {
+        parts.push(format!("prefix={}", encode_query_component(prefix)));
+    }
+    if !status.is_empty() {
+        parts.push(format!("status={}", encode_query_component(status)));
+    }
+    if !sort.is_empty() && sort != "latest" {
+        parts.push(format!("sort={}", encode_query_component(sort)));
+    }
+    parts.join("&")
+}
+
+fn build_category_filter_url(base_url: &str, sort: &str, prefix: &str, status: &str) -> String {
+    let query = build_category_filter_query(sort, prefix, status);
+    if query.is_empty() {
+        base_url.to_string()
+    } else {
+        format!("{base_url}?{query}")
+    }
+}
+
+fn normalize_category_sort(raw: Option<&str>) -> &'static str {
+    match raw.map(str::trim).unwrap_or("") {
+        "newest" => "newest",
+        "replies" => "replies",
+        "views" => "views",
+        "reactions" => "reactions",
+        _ => "latest",
+    }
+}
+
+fn normalize_category_status(raw: Option<&str>) -> &'static str {
+    match raw.map(str::trim).unwrap_or("") {
+        "unanswered" => "unanswered",
+        "guides" => "guides",
+        _ => "",
+    }
+}
+
+fn build_forum_filter_panel(
+    base_url: &str,
+    all_threads: &[ThreadSummary],
+    active_sort: &str,
+    active_prefix: &str,
+    active_status: &str,
+    ui: &UiText,
+) -> ForumFilterPanel {
+    let sort_defs = [
+        ("latest", ui.filter_sort_latest.as_str()),
+        ("newest", ui.filter_sort_newest.as_str()),
+        ("replies", ui.filter_sort_replies.as_str()),
+        ("views", ui.filter_sort_views.as_str()),
+        ("reactions", ui.filter_sort_reactions.as_str()),
+    ];
+    let sort_options = sort_defs
+        .iter()
+        .map(|(key, label)| ForumFilterLink {
+            label: (*label).to_string(),
+            url: build_category_filter_url(base_url, key, active_prefix, active_status),
+            active: active_sort == *key,
+            count: None,
+            tone: None,
+        })
+        .collect::<Vec<_>>();
+
+    let mut prefix_counts: Vec<(String, usize)> = Vec::new();
+    for thread in all_threads {
+        if let Some(pfx) = thread.prefix.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some((_, count)) = prefix_counts
+                .iter_mut()
+                .find(|(existing, _)| existing.eq_ignore_ascii_case(pfx))
+            {
+                *count += 1;
+            } else {
+                prefix_counts.push((pfx.to_string(), 1));
+            }
+        }
+    }
+    prefix_counts.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| a.0.to_ascii_lowercase().cmp(&b.0.to_ascii_lowercase()))
+    });
+
+    let mut prefix_options = Vec::new();
+    if !prefix_counts.is_empty() || !active_prefix.is_empty() {
+        prefix_options.push(ForumFilterLink {
+            label: ui.filter_all_prefixes.clone(),
+            url: build_category_filter_url(base_url, active_sort, "", active_status),
+            active: active_prefix.is_empty(),
+            count: Some(all_threads.len()),
+            tone: None,
+        });
+        for (pfx, count) in prefix_counts {
+            let is_active = !active_prefix.is_empty() && pfx.eq_ignore_ascii_case(active_prefix);
+            let tone = classify_prefix_tone(&pfx).to_string();
+            prefix_options.push(ForumFilterLink {
+                url: build_category_filter_url(base_url, active_sort, &pfx, active_status),
+                label: pfx,
+                active: is_active,
+                count: Some(count),
+                tone: Some(tone),
+            });
+        }
+    }
+
+    let unanswered_count = all_threads.iter().filter(|t| t.reply_count == 0).count();
+    let guides_count = all_threads.iter().filter(|t| t.is_wiki).count();
+    let mut status_options = vec![
+        ForumFilterLink {
+            label: ui.filter_all_threads.clone(),
+            url: build_category_filter_url(base_url, active_sort, active_prefix, ""),
+            active: active_status.is_empty(),
+            count: Some(all_threads.len()),
+            tone: None,
+        },
+        ForumFilterLink {
+            label: ui.nav_unanswered.clone(),
+            url: build_category_filter_url(base_url, active_sort, active_prefix, "unanswered"),
+            active: active_status == "unanswered",
+            count: Some(unanswered_count),
+            tone: None,
+        },
+    ];
+    if guides_count > 0 || active_status == "guides" {
+        status_options.push(ForumFilterLink {
+            label: ui.nav_guides.clone(),
+            url: build_category_filter_url(base_url, active_sort, active_prefix, "guides"),
+            active: active_status == "guides",
+            count: Some(guides_count),
+            tone: None,
+        });
+    }
+
+    let mut active_chips = Vec::new();
+    if !active_prefix.is_empty() {
+        active_chips.push(ActiveFilterChip {
+            label: format!("{}: {}", ui.filter_prefix_title, active_prefix),
+            remove_url: build_category_filter_url(base_url, active_sort, "", active_status),
+        });
+    }
+    if active_status == "unanswered" {
+        active_chips.push(ActiveFilterChip {
+            label: ui.nav_unanswered.clone(),
+            remove_url: build_category_filter_url(base_url, active_sort, active_prefix, ""),
+        });
+    } else if active_status == "guides" {
+        active_chips.push(ActiveFilterChip {
+            label: ui.nav_guides.clone(),
+            remove_url: build_category_filter_url(base_url, active_sort, active_prefix, ""),
+        });
+    }
+    if active_sort != "latest" {
+        let sort_label = sort_defs
+            .iter()
+            .find(|(k, _)| *k == active_sort)
+            .map(|(_, l)| *l)
+            .unwrap_or(active_sort);
+        active_chips.push(ActiveFilterChip {
+            label: format!("{}: {}", ui.filter_sort_by, sort_label),
+            remove_url: build_category_filter_url(base_url, "latest", active_prefix, active_status),
+        });
+    }
+
+    let active_count = active_chips.len();
+    ForumFilterPanel {
+        enabled: true,
+        has_active: active_count > 0,
+        active_count,
+        reset_url: base_url.to_string(),
+        sort_options,
+        prefix_options,
+        status_options,
+        active_chips,
+    }
+}
+
 pub(crate) async fn category_page(
     State(state): State<AppState>,
     Path(slug_id): Path<String>,
-    Query(q): Query<PageQuery>,
+    Query(q): Query<CategoryFilterQuery>,
     headers: HeaderMap,
 ) -> Response {
     let start = Instant::now();
@@ -1029,20 +1220,87 @@ pub(crate) async fn category_page(
         .db
         .list_child_nodes_for(cat.id, actor)
         .unwrap_or_default();
-    let all_threads = if cat.is_category() {
+    let mut all_threads = if cat.is_category() {
         Vec::new()
     } else {
-        match state.db.list_trending_for(Some(&cat.slug), actor) {
+        match state.db.list_category_threads_for(&cat.slug, actor) {
             Ok(v) => v,
-            Err(err) => return db_error_response(&state, err, "category_list_trending"),
+            Err(err) => return db_error_response(&state, err, "category_list_threads"),
         }
     };
+    apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
+
+    let active_sort = normalize_category_sort(q.sort.as_deref());
+    let active_prefix = q
+        .prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= 40)
+        .unwrap_or("")
+        .to_string();
+    let active_status = normalize_category_status(q.status.as_deref());
+    let category_href = cat.href(&state.base_path);
+    let forum_filter = if cat.is_forum() {
+        build_forum_filter_panel(
+            &category_href,
+            &all_threads,
+            active_sort,
+            &active_prefix,
+            active_status,
+            &chrome.ui,
+        )
+    } else {
+        ForumFilterPanel::default()
+    };
+
+    let mut filtered_threads: Vec<ThreadSummary> = all_threads
+        .into_iter()
+        .filter(|thread| {
+            let prefix_ok = active_prefix.is_empty()
+                || thread
+                    .prefix
+                    .as_deref()
+                    .map(str::trim)
+                    .is_some_and(|p| p.eq_ignore_ascii_case(&active_prefix));
+            let status_ok = match active_status {
+                "unanswered" => thread.reply_count == 0,
+                "guides" => thread.is_wiki,
+                _ => true,
+            };
+            prefix_ok && status_ok
+        })
+        .collect();
+
+    match active_sort {
+        "newest" => filtered_threads.sort_by(|a, b| b.id.cmp(&a.id)),
+        "replies" => filtered_threads.sort_by(|a, b| {
+            b.reply_count
+                .cmp(&a.reply_count)
+                .then_with(|| b.view_count.cmp(&a.view_count))
+                .then_with(|| b.id.cmp(&a.id))
+        }),
+        "views" => filtered_threads.sort_by(|a, b| {
+            b.view_count
+                .cmp(&a.view_count)
+                .then_with(|| b.reply_count.cmp(&a.reply_count))
+                .then_with(|| b.id.cmp(&a.id))
+        }),
+        "reactions" => filtered_threads.sort_by(|a, b| {
+            b.reaction_count
+                .cmp(&a.reaction_count)
+                .then_with(|| b.reply_count.cmp(&a.reply_count))
+                .then_with(|| b.id.cmp(&a.id))
+        }),
+        _ => {}
+    }
+
+    let query_extra = build_category_filter_query(active_sort, &active_prefix, active_status);
     let (threads, pagination) = paginate_vec(
-        all_threads,
+        filtered_threads,
         q.page,
         THREADS_PER_PAGE,
-        cat.href(&state.base_path),
-        "",
+        &category_href,
+        query_extra,
     );
     let categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
@@ -1057,11 +1315,17 @@ pub(crate) async fn category_page(
         &chrome.ui.page_label,
     );
     let subtitle = cat.description.clone();
+    let canonical_target = if forum_filter.has_active {
+        category_href.clone()
+    } else {
+        pagination.page_url(pagination.current_page)
+    };
+    let robots_noindex = forum_filter.has_active;
     let seo = page_seo(
         &state,
         &headers,
         PageSeoInput {
-            page_url: &pagination.page_url(pagination.current_page),
+            page_url: &canonical_target,
             description: &subtitle,
             fallback_description: &stats.site_tagline,
             logo_url: &chrome.logo_url,
@@ -1078,6 +1342,7 @@ pub(crate) async fn category_page(
         page_title: title,
         document_title,
         canonical_url: seo.canonical_url,
+        robots_noindex,
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         is_homepage: seo.is_homepage,
@@ -1086,6 +1351,7 @@ pub(crate) async fn category_page(
         active_category: Some(cat),
         can_post_in_category,
         child_nodes,
+        forum_filter,
         threads,
         pagination,
         categories,

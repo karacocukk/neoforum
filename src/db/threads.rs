@@ -192,6 +192,19 @@ impl Db {
             .collect())
     }
 
+    pub fn list_category_threads_for(
+        &self,
+        category_slug: &str,
+        actor: Actor,
+    ) -> Result<Vec<ThreadSummary>> {
+        let visible = self.visible_category_ids_for(actor)?;
+        Ok(self
+            .fetch_all_thread_summaries(Some(category_slug))?
+            .into_iter()
+            .filter(|t| visible.contains(&t.category_id))
+            .collect())
+    }
+
     pub fn list_unanswered_for(&self, actor: Actor) -> Result<Vec<ThreadSummary>> {
         let visible = self.visible_category_ids_for(actor)?;
         Ok(self

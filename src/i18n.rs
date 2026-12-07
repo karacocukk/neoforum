@@ -864,6 +864,18 @@ pub struct UiText {
     pub not_found_message: String,
     pub not_found_back_home: String,
     pub not_found_browse_forums: String,
+    pub filter_sort_by: String,
+    pub filter_sort_latest: String,
+    pub filter_sort_newest: String,
+    pub filter_sort_replies: String,
+    pub filter_sort_views: String,
+    pub filter_sort_reactions: String,
+    pub filter_prefix_title: String,
+    pub filter_all_prefixes: String,
+    pub filter_status_title: String,
+    pub filter_all_threads: String,
+    pub filter_clear: String,
+    pub filter_empty_matches: String,
 }
 
 impl UiText {

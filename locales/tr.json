@@ -821,5 +821,17 @@
   "not_found_title": "Sayfa bulunamadı",
   "not_found_message": "Aradığınız sayfa bulunamadı veya taşınmış olabilir.",
   "not_found_back_home": "Ana sayfaya dön",
-  "not_found_browse_forums": "Forumlara göz at"
+  "not_found_browse_forums": "Forumlara göz at",
+  "filter_sort_by": "Sırala",
+  "filter_sort_latest": "Son yanıt",
+  "filter_sort_newest": "En yeni konular",
+  "filter_sort_replies": "En çok yanıt",
+  "filter_sort_views": "En çok görüntülenme",
+  "filter_sort_reactions": "En çok tepki",
+  "filter_prefix_title": "Etiket",
+  "filter_all_prefixes": "Tüm etiketler",
+  "filter_status_title": "Göster",
+  "filter_all_threads": "Tüm konular",
+  "filter_clear": "Filtreleri sıfırla",
+  "filter_empty_matches": "Seçilen filtrelere uyan tartışma bulunamadı."
 }

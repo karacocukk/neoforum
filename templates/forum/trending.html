@@ -6,7 +6,7 @@
 
 {% block head %}
 <link rel="canonical" href="{{ canonical_url }}" />
-<meta name="robots" content="index, follow, max-image-preview:large" />
+{% if robots_noindex %}<meta name="robots" content="noindex, follow" />{% else %}<meta name="robots" content="index, follow, max-image-preview:large" />{% endif %}
 <meta property="og:type" content="website" />
 <meta property="og:title" content="{{ document_title }}" />
 <meta property="og:description" content="{{ meta_description }}" />
@@ -166,6 +166,18 @@
 <div class="nf-board nf-feed-board">
   <div class="nf-filter-bar">
     <div class="nf-filter-left">
+      {% if forum_filter.has_active %}
+      <div class="nf-active-filters">
+        {% for chip in forum_filter.active_chips %}
+        <a href="{{ chip.remove_url }}" class="nf-filter-chip" rel="nofollow">
+          <span>{{ chip.label }}</span>
+          <span class="nf-filter-chip-x" aria-hidden="true">&times;</span>
+        </a>
+        {% endfor %}
+        <a href="{{ forum_filter.reset_url }}" class="nf-filter-reset">{{ ui.filter_clear }}</a>
+        <span class="nf-filter-count">{{ pagination.total_items }} {{ ui.threads }}</span>
+      </div>
+      {% else %}
       {% match active_category %}
       {% when Some with (cat) %}
         {% if cat.description != "" %}
@@ -176,14 +188,70 @@
       {% when None %}
       <span class="nf-filter-count">{{ pagination.total_items }} {{ ui.threads }}</span>
       {% endmatch %}
+      {% endif %}
     </div>
 
     <div class="filter-menu-wrap">
-      <button type="button" class="nf-filter-trigger" onclick="toggleFilterMenu()">
+      <button type="button" class="nf-filter-trigger{% if forum_filter.has_active %} is-filtered{% endif %}" onclick="toggleFilterMenu()">
         <span>{{ ui.filters }}</span>
+        {% if forum_filter.active_count > 0 %}<span class="nf-filter-badge">{{ forum_filter.active_count }}</span>{% endif %}
         <span class="caret" aria-hidden="true">&#9662;</span>
       </button>
-      <div id="filter-menu" class="filter-popover" hidden>
+      <div id="filter-menu" class="filter-popover{% if forum_filter.enabled %} filter-popover-forum{% endif %}" hidden>
+        {% if forum_filter.enabled %}
+        <div class="filter-popover-section">
+          <div class="filter-popover-title">{{ ui.filter_sort_by }}</div>
+          {% for opt in forum_filter.sort_options %}
+          <a href="{{ opt.url }}" class="filter-item{% if opt.active %} is-active{% endif %}" rel="nofollow">
+            <span>{{ opt.label }}</span>
+            {% if opt.active %}<span class="filter-check" aria-hidden="true">&#10003;</span>{% endif %}
+          </a>
+          {% endfor %}
+        </div>
+
+        {% if !forum_filter.prefix_options.is_empty() %}
+        <div class="filter-popover-section">
+          <div class="filter-popover-title">{{ ui.filter_prefix_title }}</div>
+          {% for opt in forum_filter.prefix_options %}
+          <a href="{{ opt.url }}" class="filter-item{% if opt.active %} is-active{% endif %}" rel="nofollow">
+            <span class="filter-item-label">
+              {% match opt.tone %}
+              {% when Some with (tone) %}
+              <span class="nf-prefix nf-prefix-{{ tone }} filter-prefix-pill">{{ opt.label }}</span>
+              {% when None %}
+              <span>{{ opt.label }}</span>
+              {% endmatch %}
+            </span>
+            {% match opt.count %}
+            {% when Some with (cnt) %}
+            <span class="filter-count">{{ cnt }}</span>
+            {% when None %}
+            {% endmatch %}
+          </a>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="filter-popover-section">
+          <div class="filter-popover-title">{{ ui.filter_status_title }}</div>
+          {% for opt in forum_filter.status_options %}
+          <a href="{{ opt.url }}" class="filter-item{% if opt.active %} is-active{% endif %}" rel="nofollow">
+            <span>{{ opt.label }}</span>
+            {% match opt.count %}
+            {% when Some with (cnt) %}
+            <span class="filter-count">{{ cnt }}</span>
+            {% when None %}
+            {% endmatch %}
+          </a>
+          {% endfor %}
+        </div>
+
+        {% if forum_filter.has_active %}
+        <div class="filter-popover-footer">
+          <a href="{{ forum_filter.reset_url }}" class="filter-reset-link">{{ ui.filter_clear }}</a>
+        </div>
+        {% endif %}
+        {% else %}
         <div class="filter-popover-title">{{ ui.filter_forum }}</div>
         <a href="{{ base_path }}/" class="filter-item">{{ ui.all_forums }}</a>
         {% for cat in categories %}
@@ -194,17 +262,23 @@
         </a>
         {% endif %}
         {% endfor %}
+        {% endif %}
       </div>
     </div>
   </div>
 
   {% if threads.is_empty() %}
   <div class="empty-state">
+    {% if forum_filter.has_active %}
+    <p>{{ ui.filter_empty_matches }}</p>
+    <a href="{{ forum_filter.reset_url }}" class="btn-nf-secondary">{{ ui.filter_clear }}</a>
+    {% else %}
     <p>{{ ui.empty_discussions }}</p>
     {% if active_category.is_some() %}
       {% if account_name != ui.sign_in && can_post_in_category %}<a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>{% endif %}
     {% else %}
       {% if ui.can_create_threads %}<a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>{% endif %}
+    {% endif %}
     {% endif %}
   </div>
   {% else %}

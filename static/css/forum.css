@@ -515,10 +515,11 @@ html[data-theme="dark"] .page-head h1 {
   align-items: center;
   gap: 5px;
   background: transparent;
-  border: none;
-  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 4px 8px;
   font-size: 0.84rem;
-  font-weight: 500;
+  font-weight: 550;
   color: var(--link);
   font-family: inherit;
   cursor: pointer;
@@ -526,13 +527,81 @@ html[data-theme="dark"] .page-head h1 {
 
 .nf-filter-trigger:hover {
   color: var(--link-hover);
+  background: var(--bg-hover);
+}
+
+.nf-filter-trigger.is-filtered {
+  background: var(--bg-surface);
+  border-color: var(--border);
+  color: var(--navy);
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .nf-filter-trigger.is-filtered {
+  color: #edf2f8;
+}
+
+.nf-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--steel);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.nf-active-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.nf-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nf-filter-chip:hover {
+  border-color: var(--steel);
+  color: var(--link);
+  text-decoration: none;
+}
+
+.nf-filter-chip-x {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  line-height: 1;
+}
+
+.nf-filter-reset {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--link);
 }
 
 .filter-popover {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  width: 240px;
+  width: 264px;
+  max-height: min(72vh, 460px);
+  overflow-y: auto;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -541,20 +610,26 @@ html[data-theme="dark"] .page-head h1 {
   padding: 4px 0;
 }
 
+.filter-popover-section + .filter-popover-section {
+  border-top: 1px solid var(--border-soft);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
 .filter-popover-title {
   padding: 6px 12px;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
-  border-bottom: 1px solid var(--border-soft);
 }
 
 .filter-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 7px 12px;
   font-size: 0.84rem;
   color: var(--text);
@@ -567,10 +642,47 @@ html[data-theme="dark"] .page-head h1 {
   text-decoration: none;
 }
 
+.filter-item.is-active {
+  background: var(--bg-zebra);
+  color: var(--link);
+  font-weight: 650;
+}
+
+.filter-item-label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.filter-prefix-pill {
+  margin-right: 0;
+}
+
+.filter-check {
+  color: var(--steel);
+  font-size: 0.84rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
 .filter-count {
   font-size: 0.76rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.filter-popover-footer {
+  border-top: 1px solid var(--border-soft);
+  margin-top: 4px;
+  padding: 6px 12px 4px;
+}
+
+.filter-reset-link {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--link);
 }
 
 /* ---------- Thread list rows ---------- */
