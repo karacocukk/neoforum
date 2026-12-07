@@ -8,9 +8,9 @@ pub use admin::{
     SiteNavigationSettings, SocialLinks, TrashedPostItem, TrashedThreadItem, TurnstileSettings,
 };
 pub use forum::{
-    BookmarkItem, Category, EditablePost, ForumGroup, ForumStats, NewReplyForm, NewThreadForm,
-    NotificationItem, PostView, ReactForm, ReactionCount, SearchHit, SubforumLink, SubnavShortcut,
-    ThreadDetail, ThreadPreview, ThreadSummary,
+    classify_prefix_tone, BookmarkItem, Category, EditablePost, ForumGroup, ForumStats,
+    NewReplyForm, NewThreadForm, NotificationItem, PostView, ReactForm, ReactionCount, SearchHit,
+    SubforumLink, SubnavShortcut, ThreadDetail, ThreadPreview, ThreadSummary,
 };
 pub use user::{ProfilePostSummary, UserProfile};
 
@@ -125,5 +125,18 @@ mod tests {
             sorted.page_url(2),
             "/threads/test.5/?view=reaction_score&page=2"
         );
+    }
+
+    #[test]
+    fn classifies_semantic_and_deterministic_prefix_tones() {
+        assert_eq!(super::classify_prefix_tone("Guide"), "teal");
+        assert_eq!(super::classify_prefix_tone("Rehber"), "teal");
+        assert_eq!(super::classify_prefix_tone("Deals"), "amber");
+        assert_eq!(super::classify_prefix_tone("Bug Report"), "rose");
+        assert_eq!(super::classify_prefix_tone("Showcase"), "indigo");
+
+        let custom = super::classify_prefix_tone("NeoTiler");
+        assert!(matches!(custom, "slate" | "indigo" | "sky"));
+        assert_eq!(custom, super::classify_prefix_tone("neotiler"));
     }
 }

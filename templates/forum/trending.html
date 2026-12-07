@@ -168,9 +168,13 @@
     <div class="nf-filter-left">
       {% match active_category %}
       {% when Some with (cat) %}
-      <span class="nf-filter-note">{{ cat.description }}</span>
+        {% if cat.description != "" %}
+        <span class="nf-filter-note">{{ cat.description }}</span>
+        {% else %}
+        <span class="nf-filter-count">{{ pagination.total_items }} {{ ui.threads }}</span>
+        {% endif %}
       {% when None %}
-      <span class="nf-filter-note">{{ page_subtitle }}</span>
+      <span class="nf-filter-count">{{ pagination.total_items }} {{ ui.threads }}</span>
       {% endmatch %}
     </div>
 
@@ -226,7 +230,7 @@
 
           {% match t.prefix %}
           {% when Some with (pfx) %}
-          <span class="nf-prefix">{{ pfx }}</span>
+          <span class="nf-prefix nf-prefix-{{ t.prefix_tone() }}">{{ pfx }}</span>
           {% when None %}
           {% endmatch %}
 

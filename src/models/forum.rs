@@ -109,6 +109,59 @@ pub struct ForumGroup {
     pub forums: Vec<Category>,
 }
 
+pub fn classify_prefix_tone(prefix: &str) -> &'static str {
+    let lower = prefix.trim().to_ascii_lowercase();
+    if [
+        "guide", "tutorial", "how-to", "howto", "tip", "wiki", "rehber", "ipucu",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+    {
+        return "teal";
+    }
+    if [
+        "deal", "sale", "promo", "discount", "offer", "fırsat", "firsat", "indirim",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+    {
+        return "amber";
+    }
+    if [
+        "bug", "fix", "issue", "error", "help", "solved", "hata", "çözüm", "cozum", "yardım",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+    {
+        return "rose";
+    }
+    if [
+        "release",
+        "launch",
+        "showcase",
+        "official",
+        "news",
+        "announcement",
+        "update",
+        "duyuru",
+        "sürüm",
+        "surum",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+    {
+        return "indigo";
+    }
+    let hash = lower
+        .bytes()
+        .fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u32));
+    match hash % 3 {
+        0 => "slate",
+        1 => "indigo",
+        _ => "sky",
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ThreadSummary {
     pub id: i64,
@@ -175,6 +228,13 @@ impl ThreadSummary {
             self.last_poster_avatar_url.clone()
         }
     }
+
+    pub fn prefix_tone(&self) -> &'static str {
+        self.prefix
+            .as_deref()
+            .map(classify_prefix_tone)
+            .unwrap_or("slate")
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -214,6 +274,13 @@ impl ThreadDetail {
 
     pub fn category_href(&self, base_path: &str) -> String {
         crate::prefix_url(base_path, &self.category_url())
+    }
+
+    pub fn prefix_tone(&self) -> &'static str {
+        self.prefix
+            .as_deref()
+            .map(classify_prefix_tone)
+            .unwrap_or("slate")
     }
 }
 

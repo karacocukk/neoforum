@@ -445,11 +445,11 @@ html[data-theme="dark"] .page-head h1 {
 
 .nf-tab {
   padding: 9px 16px;
-  font-size: 0.88rem;
-  font-weight: 500;
+  font-size: 0.87rem;
+  font-weight: 550;
   color: var(--text-secondary);
   text-decoration: none;
-  border-radius: 2px 2px 0 0;
+  border-radius: 6px 6px 0 0;
   white-space: nowrap;
 }
 
@@ -466,9 +466,17 @@ html[data-theme="dark"] .page-head h1 {
 }
 
 .nf-board {
-  border-top: 3px solid var(--steel);
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--steel);
+  border-radius: var(--radius);
   background: var(--bg-surface);
+  box-shadow: 0 1px 3px rgba(15, 29, 48, 0.04);
+}
+
+.nf-tabs-wrap + .nf-board,
+.nf-feed-board,
+.forum-list-empty-board {
+  border-top-left-radius: 0;
 }
 
 .nf-filter-bar {
@@ -476,15 +484,26 @@ html[data-theme="dark"] .page-head h1 {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 40px;
-  padding: 6px 14px;
+  min-height: 36px;
+  padding: 5px 16px;
   background: var(--bg-ice);
-  border-bottom: 3px solid var(--steel);
+  border-bottom: 1px solid var(--border);
+}
+
+.nf-feed-board > .nf-filter-bar {
+  border-radius: 0 5px 0 0;
 }
 
 .nf-filter-note {
   font-size: 0.82rem;
   color: var(--text-secondary);
+}
+
+.nf-filter-count {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .filter-menu-wrap {
@@ -558,10 +577,10 @@ html[data-theme="dark"] .page-head h1 {
 
 .thread-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 124px 195px;
-  gap: 12px;
+  grid-template-columns: 46px minmax(0, 1fr) 118px 188px;
+  gap: 14px;
   align-items: center;
-  padding: 12px 14px;
+  padding: 13px 16px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-soft);
   transition: background 0.1s ease;
@@ -573,29 +592,27 @@ html[data-theme="dark"] .page-head h1 {
 
 .thread-row:last-child {
   border-bottom: none;
+  border-radius: 0 0 5px 5px;
 }
 
 .thread-row:hover {
   background: var(--bg-hover);
 }
 
-.thread-row.is-read .thread-title {
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
 .thread-avatar {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   color: #ffffff;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  object-fit: cover;
   border: 1px solid rgba(21, 42, 68, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(20, 41, 66, 0.1);
 }
 
 .thread-main {
@@ -604,7 +621,7 @@ html[data-theme="dark"] .page-head h1 {
 
 .thread-title-line {
   display: block;
-  line-height: 1.38;
+  line-height: 1.4;
 }
 
 .pin-mark {
@@ -618,16 +635,90 @@ html[data-theme="dark"] .page-head h1 {
 /* Thread prefix label */
 .nf-prefix {
   display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.45;
+  font-size: 0.71rem;
+  font-weight: 650;
+  line-height: 1.38;
   padding: 1px 7px;
-  border-radius: 3px;
-  background: var(--steel);
-  color: #ffffff;
+  border-radius: 4px;
+  border: 1px solid #cbd6e6;
+  background: #eaeff7;
+  color: #284160;
   white-space: nowrap;
   vertical-align: 1px;
   margin-right: 6px;
+}
+
+.nf-prefix-slate {
+  background: #eaeff7;
+  border-color: #cbd6e6;
+  color: #284160;
+}
+
+.nf-prefix-sky {
+  background: #e6f1fb;
+  border-color: #bdd7f2;
+  color: #184a7c;
+}
+
+.nf-prefix-indigo {
+  background: #e9edfb;
+  border-color: #c6d2f5;
+  color: #293e88;
+}
+
+.nf-prefix-teal {
+  background: #e6f5f0;
+  border-color: #bae0d3;
+  color: #145543;
+}
+
+.nf-prefix-amber {
+  background: #fef3de;
+  border-color: #f1d199;
+  color: #7a4809;
+}
+
+.nf-prefix-rose {
+  background: #fcebec;
+  border-color: #efbec3;
+  color: #882533;
+}
+
+html[data-theme="dark"] .nf-prefix,
+html[data-theme="dark"] .nf-prefix-slate {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.34);
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .nf-prefix-sky {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.34);
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .nf-prefix-indigo {
+  background: rgba(129, 140, 248, 0.16);
+  border-color: rgba(129, 140, 248, 0.34);
+  color: #c7d2fe;
+}
+
+html[data-theme="dark"] .nf-prefix-teal {
+  background: rgba(45, 212, 191, 0.16);
+  border-color: rgba(45, 212, 191, 0.34);
+  color: #7de2c8;
+}
+
+html[data-theme="dark"] .nf-prefix-amber {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.34);
+  color: #fcd37d;
+}
+
+html[data-theme="dark"] .nf-prefix-rose {
+  background: rgba(251, 113, 133, 0.16);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #fda4af;
 }
 
 .nf-prefix-lg {
@@ -637,11 +728,21 @@ html[data-theme="dark"] .page-head h1 {
 }
 
 .thread-title {
-  font-size: 0.99rem;
-  font-weight: 700;
-  color: var(--text);
+  font-size: 0.98rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: #152235;
   text-decoration: none;
   word-break: break-word;
+}
+
+html[data-theme="dark"] .thread-title {
+  color: #eaf0f8;
+}
+
+.thread-row.is-read .thread-title {
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .thread-title:hover {
@@ -720,6 +821,8 @@ html[data-theme="dark"] .page-head h1 {
 .thread-stats {
   font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
+  border-left: 1px solid var(--border-soft);
+  padding-left: 12px;
 }
 
 .stat-row {
@@ -802,6 +905,7 @@ html[data-theme="dark"] .page-head h1 {
 
 .node-row:last-child {
   border-bottom: none;
+  border-radius: 0 0 5px 5px;
 }
 
 .node-row:hover {
@@ -3375,10 +3479,10 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 }
 
-@media (min-width: 768px) and (max-width: 1023px) {
+@media (min-width: 821px) and (max-width: 1023px) {
   .thread-row {
-    grid-template-columns: 40px minmax(0, 1fr) 106px 160px;
-    gap: 10px;
+    grid-template-columns: 44px minmax(0, 1fr) 108px 162px;
+    gap: 12px;
   }
 
   .post-card {
@@ -3393,7 +3497,79 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 }
 
-@media (max-width: 767px) {
+@media (min-width: 641px) and (max-width: 820px) {
+  .masthead-inner {
+    height: 52px;
+  }
+
+  .masthead-wordmark {
+    font-size: 1.38rem;
+  }
+
+  .brand-logo {
+    width: 34px;
+    height: 34px;
+  }
+
+  .header-primary-inner {
+    height: 44px;
+  }
+
+  .primary-nav a {
+    padding: 0 11px;
+    font-size: 0.86rem;
+  }
+
+  .sub-nav-inner {
+    gap: 8px;
+  }
+
+  .sub-nav a,
+  .sub-nav-action {
+    padding: 7px 7px;
+    font-size: 0.79rem;
+  }
+
+  .search-box {
+    width: 150px;
+  }
+
+  .thread-row {
+    grid-template-columns: 40px minmax(0, 1fr) 92px 134px;
+    gap: 10px;
+    padding: 11px 13px;
+  }
+
+  .thread-avatar {
+    width: 38px;
+    height: 38px;
+    font-size: 0.76rem;
+  }
+
+  .thread-stats {
+    font-size: 0.78rem;
+    padding-left: 10px;
+  }
+
+  .mini-avatar {
+    width: 26px;
+    height: 26px;
+    font-size: 0.66rem;
+  }
+
+  .post-card {
+    grid-template-columns: 136px minmax(0, 1fr);
+  }
+
+  .floating-nav {
+    position: static;
+    width: 100%;
+    justify-content: flex-end;
+    padding: 0 18px 12px;
+  }
+}
+
+@media (max-width: 640px) {
   .main-shell > .nf-tabs-wrap,
   .main-shell > .nf-feed-board,
   .main-shell > .nf-forum-blocks,
@@ -3407,7 +3583,10 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 
   .nf-feed-board,
   .nf-forum-blocks > .nf-board,
-  .nf-subforums-block {
+  .nf-subforums-block,
+  .nf-feed-board > .nf-filter-bar,
+  .thread-row:last-child,
+  .node-row:last-child {
     border-right: 0;
     border-left: 0;
     border-radius: 0;
@@ -3609,7 +3788,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .thread-share-links .thread-share-link:hover { color: var(--link); }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 640px) {
   .header-masthead,
   .header-primary,
   .header-secondary {
@@ -4086,22 +4265,8 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 
   .thread-title-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 3px;
-    row-gap: 1px;
-  }
-
-  .thread-title-line .nf-prefix {
-    flex: 0 0 auto;
-    margin-right: 0;
-    vertical-align: baseline;
-  }
-
-  .thread-title-line .thread-title {
-    min-width: 0;
-    flex: 1 1 auto;
+    display: block;
+    line-height: 1.4;
   }
 
   .thread-meta-primary-group {
@@ -4132,6 +4297,8 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .thread-stats,
   .thread-latest {
     display: none;
+    border-left: 0;
+    padding-left: 0;
   }
 
   .thread-mobile-meta {
@@ -4527,7 +4694,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 640px) {
   .post-footer,
   .post-footer-left,
   .post-footer-right {

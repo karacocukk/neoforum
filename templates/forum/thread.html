@@ -35,7 +35,7 @@
   <div class="thread-header-title">
     {% match thread.prefix %}
     {% when Some with (pfx) %}
-    <span class="nf-prefix nf-prefix-lg">{{ pfx }}</span>
+    <span class="nf-prefix nf-prefix-lg nf-prefix-{{ thread.prefix_tone() }}">{{ pfx }}</span>
     {% when None %}
     {% endmatch %}
     <h1>{{ thread.title }}</h1>

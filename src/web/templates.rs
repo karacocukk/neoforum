@@ -25,7 +25,6 @@ pub(crate) struct TrendingTemplate {
     pub(crate) is_homepage: bool,
     pub(crate) website_schema_json: String,
     pub(crate) breadcrumb_schema_json: String,
-    pub(crate) page_subtitle: String,
     pub(crate) active_category: Option<Category>,
     pub(crate) can_post_in_category: bool,
     pub(crate) child_nodes: Vec<Category>,
