@@ -2157,15 +2157,16 @@ html[data-theme="dark"] .quick-reply-head {
 .emoji-cat-arrow-right {
   right: 0;
   background: linear-gradient(90deg, transparent 0%, var(--bg-surface) 42%) !important;
-  justify-content: flex-end;
-  padding-right: 4px !important;
+  justify-content: flex-end !important;
+  padding-right: 6px !important;
 }
 .emoji-cat-arrow-left {
   left: 0;
   background: linear-gradient(270deg, transparent 0%, var(--bg-surface) 42%) !important;
-  justify-content: flex-start;
-  padding-left: 4px !important;
+  justify-content: flex-start !important;
+  padding-left: 6px !important;
 }
+.emoji-cat-arrow svg { display: block; width: 16px; height: 16px; flex: 0 0 16px; }
 .emoji-cat-arrow:hover { color: var(--link) !important; }
 .emoji-picker-categories button { flex: 0 0 auto; min-width: 0 !important; height: 29px !important; padding: 0 8px !important; font-size: .74rem !important; }
 .emoji-picker-categories button[aria-pressed="true"] { background: var(--bg-ice); color: var(--link); font-weight: 650; }
@@ -2179,11 +2180,16 @@ html[data-theme="dark"] .quick-reply-head {
   overscroll-behavior-x: none;
 }
 .reply-emoji-grid .emoji-picker-item {
+  width: 100%;
   min-width: 0;
-  height: 36px;
+  height: 38px;
   padding: 0;
   border: 0;
   border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   font-size: 1.35rem;
 }
@@ -5068,6 +5074,15 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .emoji-picker-categories button {
     min-height: 44px;
     height: 44px !important;
+  }
+
+  .reply-emoji-grid {
+    padding: 0 2px;
+  }
+
+  .reply-emoji-grid .emoji-picker-item {
+    height: 42px;
+    min-height: 42px;
   }
 
   .emoji-cat-arrow,
