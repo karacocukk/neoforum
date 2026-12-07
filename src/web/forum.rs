@@ -1277,7 +1277,7 @@ pub(crate) async fn category_page(
         .collect();
 
     match active_sort {
-        "newest" => filtered_threads.sort_by(|a, b| b.id.cmp(&a.id)),
+        "newest" => filtered_threads.sort_by_key(|thread| std::cmp::Reverse(thread.id)),
         "replies" => filtered_threads.sort_by(|a, b| {
             b.reply_count
                 .cmp(&a.reply_count)
