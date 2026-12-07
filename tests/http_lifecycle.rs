@@ -1514,6 +1514,36 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(sitemap
         .body
         .contains("<loc>http://getneotiler.com/social/forums/apple-silicon.1/</loc>"));
+
+    let fallback_404 = send_http(
+        addr,
+        "GET",
+        "/social/u",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(fallback_404.status, 404);
+    assert!(fallback_404
+        .body
+        .contains("<meta name=\"robots\" content=\"noindex, nofollow\" />"));
+    assert!(fallback_404.body.contains("Page not found"));
+    assert!(fallback_404.body.contains("href=\"/social/\""));
+    assert!(fallback_404.body.contains("href=\"/social/forums\""));
+
+    let missing_user_404 = send_http(
+        addr,
+        "GET",
+        "/social/u/does-not-exist",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(missing_user_404.status, 404);
+    assert!(missing_user_404.body.contains("Member not found."));
+    assert!(missing_user_404.body.contains("href=\"/social/\""));
 }
 
 #[tokio::test]

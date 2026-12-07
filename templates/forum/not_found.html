@@ -1,0 +1,19 @@
+{% extends "forum/layout.html" %}
+
+{% block title %}404 · {{ ui.not_found_title }} | {{ site_name }}{% endblock %}
+
+{% block head %}
+<meta name="robots" content="noindex, nofollow" />
+{% endblock %}
+
+{% block content %}
+<section class="nf-board not-found-card" aria-labelledby="not-found-heading">
+  <span class="not-found-code" aria-hidden="true">404</span>
+  <h1 id="not-found-heading" class="not-found-heading">{{ heading }}</h1>
+  <p class="not-found-message">{{ message }}</p>
+  <div class="not-found-actions">
+    <a href="{{ base_path }}/" class="btn-nf-primary">{{ ui.not_found_back_home }}</a>
+    <a href="{{ base_path }}/forums" class="btn-nf-secondary">{{ ui.not_found_browse_forums }}</a>
+  </div>
+</section>
+{% endblock %}

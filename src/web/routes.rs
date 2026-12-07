@@ -345,6 +345,7 @@ pub fn build_router(state: AppState) -> Router {
     };
 
     mounted
+        .fallback(forum::not_found_page)
         .layer(middleware::from_fn_with_state(
             state.clone(),
             installation_guard,

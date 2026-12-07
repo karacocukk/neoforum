@@ -408,8 +408,12 @@ pub(crate) fn default_stats(db: &Db) -> ForumStats {
 }
 
 pub(crate) fn render_html<T: Template>(tmpl: T) -> Response {
+    render_html_status(StatusCode::OK, tmpl)
+}
+
+pub(crate) fn render_html_status<T: Template>(status: StatusCode, tmpl: T) -> Response {
     match tmpl.render() {
-        Ok(html) => Html(html).into_response(),
+        Ok(html) => (status, Html(html)).into_response(),
         Err(err) => {
             tracing::error!(?err, "template render failed");
             (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response()

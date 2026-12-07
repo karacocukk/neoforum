@@ -860,6 +860,10 @@ pub struct UiText {
     pub email_unsub_done_thread: String,
     pub email_unsub_done_all: String,
     pub email_unsub_invalid: String,
+    pub not_found_title: String,
+    pub not_found_message: String,
+    pub not_found_back_home: String,
+    pub not_found_browse_forums: String,
 }
 
 impl UiText {

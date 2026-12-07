@@ -14,6 +14,41 @@ use std::time::Instant;
 pub(crate) const THREADS_PER_PAGE: usize = 25;
 pub(crate) const POSTS_PER_PAGE: usize = 20;
 
+pub(crate) fn not_found_response(
+    state: &AppState,
+    chrome: PageChrome,
+    heading: impl Into<String>,
+    start: Instant,
+) -> Response {
+    let stats = default_stats(&state.db);
+    let message = chrome.ui.not_found_message.clone();
+    render_html_status(
+        StatusCode::NOT_FOUND,
+        NotFoundTemplate {
+            ui: chrome.ui,
+            base_path: chrome.base_path,
+            active_tab: String::new(),
+            heading: heading.into(),
+            message,
+            stats,
+            site_name: chrome.site_name,
+            logo_url: chrome.logo_url,
+            is_admin: chrome.session.is_admin,
+            account_name: chrome.session.account_name,
+            account_avatar_url: chrome.session.account_avatar_url,
+            csrf_token: chrome.session.csrf_token,
+            render_us: start.elapsed().as_micros(),
+        },
+    )
+}
+
+pub(crate) async fn not_found_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let heading = chrome.ui.not_found_title.clone();
+    not_found_response(&state, chrome, heading, start)
+}
+
 fn apply_unread_flags(
     state: &AppState,
     user_id: Option<i64>,
@@ -904,7 +939,9 @@ pub(crate) async fn category_page_noslash(
     Path(slug_id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let actor = load_page_chrome(&state, &headers).session.actor();
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
     let cat_id = parse_dot_id(&slug_id);
     let cat_res = if cat_id > 0 {
         state.db.get_category_by_id(cat_id)
@@ -914,11 +951,8 @@ pub(crate) async fn category_page_noslash(
     let cat = match cat_res {
         Ok(Some(cat)) => cat,
         Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                ui_text(&state).error_category_not_found,
-            )
-                .into_response();
+            let heading = chrome.ui.error_category_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "category_lookup"),
     };
@@ -926,11 +960,8 @@ pub(crate) async fn category_page_noslash(
         if actor.user_id.is_none() && cat.view_access == "members" {
             return Redirect::to(&state.url("/login")).into_response();
         }
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_category_not_found,
-        )
-            .into_response();
+        let heading = chrome.ui.error_category_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
     }
     Redirect::permanent(&state.url(&cat.url())).into_response()
 }
@@ -940,24 +971,20 @@ pub(crate) async fn legacy_category_redirect(
     Path(slug): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let actor = load_page_chrome(&state, &headers).session.actor();
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
     let cat = match state.db.get_category_by_slug(&slug) {
         Ok(Some(cat)) => cat,
         Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                ui_text(&state).error_category_not_found,
-            )
-                .into_response();
+            let heading = chrome.ui.error_category_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "legacy_category_lookup"),
     };
     if !state.db.can_view_category(cat.id, actor).unwrap_or(false) {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_category_not_found,
-        )
-            .into_response();
+        let heading = chrome.ui.error_category_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
     }
     Redirect::permanent(&state.url(&cat.url())).into_response()
 }
@@ -980,7 +1007,8 @@ pub(crate) async fn category_page(
     let cat = match cat_res {
         Ok(Some(cat)) => cat,
         Ok(None) => {
-            return (StatusCode::NOT_FOUND, chrome.ui.error_category_not_found).into_response();
+            let heading = chrome.ui.error_category_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "category_page_lookup"),
     };
@@ -989,7 +1017,8 @@ pub(crate) async fn category_page(
         if actor.user_id.is_none() && cat.view_access == "members" {
             return Redirect::to(&state.url("/login")).into_response();
         }
-        return (StatusCode::NOT_FOUND, chrome.ui.error_category_not_found).into_response();
+        let heading = chrome.ui.error_category_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
     }
 
     if cat.is_link() && !cat.link_url.is_empty() {
@@ -1084,23 +1113,19 @@ pub(crate) async fn thread_page_noslash(
     Query(q): Query<ThreadSortQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let actor = load_page_chrome(&state, &headers).session.actor();
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
     let thread_id = parse_dot_id(&slug_id);
     if !state.db.can_view_thread(thread_id, actor).unwrap_or(false) {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response();
+        let heading = chrome.ui.error_discussion_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
     }
     let (id, slug) = match state.db.get_thread_canonical(thread_id) {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                ui_text(&state).error_discussion_not_found,
-            )
-                .into_response();
+            let heading = chrome.ui.error_discussion_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "thread_canonical_lookup"),
     };
@@ -1114,27 +1139,23 @@ pub(crate) async fn legacy_thread_redirect(
     Query(q): Query<ThreadSortQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let actor = load_page_chrome(&state, &headers).session.actor();
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
     let thread_id: i64 = id_slug
         .split('-')
         .next()
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(0);
     if !state.db.can_view_thread(thread_id, actor).unwrap_or(false) {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response();
+        let heading = chrome.ui.error_discussion_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
     }
     let (id, slug) = match state.db.get_thread_canonical(thread_id) {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                ui_text(&state).error_discussion_not_found,
-            )
-                .into_response();
+            let heading = chrome.ui.error_discussion_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "legacy_thread_lookup"),
     };
@@ -1155,17 +1176,20 @@ pub(crate) async fn thread_page(
     let (can_view, can_reply) = match state.db.can_reply_in_thread_for(thread_id, actor) {
         Ok(Some(pair)) => pair,
         Ok(None) => {
-            return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
+            let heading = chrome.ui.error_discussion_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "can_reply_in_thread_for"),
     };
     if !can_view {
-        return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
+        let heading = chrome.ui.error_discussion_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
     }
     let (id, canonical_slug) = match state.db.get_thread_canonical(thread_id) {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
+            let heading = chrome.ui.error_discussion_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "thread_canonical_lookup"),
     };
@@ -1204,7 +1228,8 @@ pub(crate) async fn thread_page(
     let (thread, all_posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (StatusCode::NOT_FOUND, chrome.ui.error_discussion_not_found).into_response();
+            let heading = chrome.ui.error_discussion_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
@@ -1541,13 +1566,12 @@ pub(crate) async fn post_permalink_redirect(
     Path(post_id): Path<i64>,
     headers: HeaderMap,
 ) -> Response {
-    let actor = load_page_chrome(&state, &headers).session.actor();
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
     if !state.db.can_view_post(post_id, actor).unwrap_or(false) {
-        return (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response();
+        let heading = chrome.ui.error_discussion_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
     }
     match state.db.get_post_location(post_id, POSTS_PER_PAGE) {
         Ok(Some((thread_id, slug, page))) => {
@@ -1561,11 +1585,10 @@ pub(crate) async fn post_permalink_redirect(
             };
             Redirect::to(&state.url(&target)).into_response()
         }
-        Ok(None) => (
-            StatusCode::NOT_FOUND,
-            ui_text(&state).error_discussion_not_found,
-        )
-            .into_response(),
+        Ok(None) => {
+            let heading = chrome.ui.error_discussion_not_found.clone();
+            not_found_response(&state, chrome, heading, start)
+        }
         Err(err) => db_error_response(&state, err, "post_permalink_redirect"),
     }
 }
@@ -1582,7 +1605,8 @@ pub(crate) async fn user_profile_page(
     {
         Ok(Some(v)) => v,
         Ok(None) => {
-            return (StatusCode::NOT_FOUND, chrome.ui.error_user_not_found).into_response();
+            let heading = chrome.ui.error_user_not_found.clone();
+            return not_found_response(&state, chrome, heading, start);
         }
         Err(err) => return db_error_response(&state, err, "get_user_profile"),
     };

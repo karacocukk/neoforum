@@ -817,5 +817,9 @@
   "email_unsub_all_btn": "Tüm takip e-postalarını kapat",
   "email_unsub_done_thread": "Bu konuyu takipten çıktınız; artık bu konu için e-posta almayacaksınız.",
   "email_unsub_done_all": "Takip edilen konu e-posta bildirimleri kapatıldı. İstediğiniz zaman Hesap ayarlarından tekrar açabilirsiniz.",
-  "email_unsub_invalid": "Bu abonelikten çıkış bağlantısı geçersiz veya artık etkin değil."
+  "email_unsub_invalid": "Bu abonelikten çıkış bağlantısı geçersiz veya artık etkin değil.",
+  "not_found_title": "Sayfa bulunamadı",
+  "not_found_message": "Aradığınız sayfa bulunamadı veya taşınmış olabilir.",
+  "not_found_back_home": "Ana sayfaya dön",
+  "not_found_browse_forums": "Forumlara göz at"
 }

@@ -489,6 +489,24 @@ pub(crate) struct ProfileTemplate {
 }
 
 #[derive(Template)]
+#[template(path = "forum/not_found.html")]
+pub(crate) struct NotFoundTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) active_tab: String,
+    pub(crate) heading: String,
+    pub(crate) message: String,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
 #[template(path = "forum/edit_post.html")]
 pub(crate) struct EditPostTemplate {
     pub(crate) ui: UiText,

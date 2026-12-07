@@ -817,5 +817,9 @@
   "email_unsub_all_btn": "Turn off all followed-thread emails",
   "email_unsub_done_thread": "You have unfollowed this thread and will no longer receive emails about it.",
   "email_unsub_done_all": "You have turned off email notifications for followed threads. You can re-enable them anytime in Account settings.",
-  "email_unsub_invalid": "This unsubscribe link is invalid or no longer active."
+  "email_unsub_invalid": "This unsubscribe link is invalid or no longer active.",
+  "not_found_title": "Page not found",
+  "not_found_message": "The page you are looking for does not exist or may have been moved.",
+  "not_found_back_home": "Back to home",
+  "not_found_browse_forums": "Browse forums"
 }
