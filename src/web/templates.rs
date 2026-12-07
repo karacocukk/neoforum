@@ -472,8 +472,6 @@ pub(crate) struct ProfileTemplate {
     pub(crate) base_path: String,
     pub(crate) canonical_url: String,
     pub(crate) meta_description: String,
-    pub(crate) profile_schema_json: String,
-    pub(crate) noindex: bool,
     pub(crate) active_tab: String,
     pub(crate) profile: UserProfile,
     pub(crate) threads: Vec<ThreadSummary>,

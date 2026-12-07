@@ -1592,7 +1592,6 @@ pub(crate) async fn user_profile_page(
     let stats = default_stats(&state.db);
     let is_own_profile = chrome.session.user_id == Some(profile.id);
     let can_ban_profile = actor.can_ban_target(profile.is_admin, profile.is_moderator);
-    let public_base = seo_public_base_url(&state, &headers);
     let canonical_url = canonical_page_url(
         &state,
         &headers,
@@ -1607,64 +1606,11 @@ pub(crate) async fn user_profile_page(
         },
         155,
     );
-    let mut person = serde_json::json!({
-        "@type": "Person",
-        "name": &profile.username,
-        "alternateName": &profile.username,
-        "url": &canonical_url,
-        "interactionStatistic": [
-            {
-                "@type": "InteractionCounter",
-                "interactionType": "https://schema.org/WriteAction",
-                "userInteractionCount": profile.post_count
-            },
-            {
-                "@type": "InteractionCounter",
-                "interactionType": "https://schema.org/LikeAction",
-                "userInteractionCount": profile.reaction_count
-            }
-        ]
-    });
-    if let Some(person_obj) = person.as_object_mut() {
-        if !profile.joined_at_raw.trim().is_empty() {
-            person_obj.insert(
-                "dateCreated".into(),
-                serde_json::json!(profile.joined_at_raw.trim()),
-            );
-        }
-        if !profile.bio.trim().is_empty() {
-            person_obj.insert("description".into(), serde_json::json!(profile.bio.trim()));
-        }
-        if !profile.avatar_url.is_empty() {
-            person_obj.insert(
-                "image".into(),
-                serde_json::json!(absolute_asset_url(
-                    &public_base,
-                    &profile.avatar_url,
-                    &state.base_path,
-                )),
-            );
-        }
-        let website = profile.website.trim();
-        if website.starts_with("https://") || website.starts_with("http://") {
-            person_obj.insert("sameAs".into(), serde_json::json!(website));
-        }
-    }
-    let profile_schema_json = json_ld(serde_json::json!({
-        "@context": "https://schema.org",
-        "@type": "ProfilePage",
-        "url": &canonical_url,
-        "mainEntity": person
-    }));
-    let noindex =
-        profile.post_count == 0 && profile.thread_count == 0 && profile.bio.trim().is_empty();
     render_html(ProfileTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         canonical_url,
         meta_description,
-        profile_schema_json,
-        noindex,
         active_tab: "profile".into(),
         profile,
         threads,

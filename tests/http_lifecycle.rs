@@ -477,26 +477,10 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     )
     .await;
     assert_eq!(profile_page.status, 200);
-    let profile_schema = json_ld_schema(&profile_page.body, "ProfilePage").unwrap();
-    assert_eq!(profile_schema["url"], "http://seo.example.test/u/admin");
-    assert_eq!(profile_schema["mainEntity"]["@type"], "Person");
-    assert_eq!(profile_schema["mainEntity"]["name"], "admin");
-    assert_eq!(
-        profile_schema["mainEntity"]["url"],
-        "http://seo.example.test/u/admin"
-    );
-    assert!(profile_schema["mainEntity"]["dateCreated"]
-        .as_str()
-        .is_some_and(|v| !v.is_empty()));
-    assert!(profile_schema["mainEntity"]["interactionStatistic"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|item| item["interactionType"] == "https://schema.org/LikeAction"));
     assert!(profile_page
         .body
-        .contains("<meta name=\"robots\" content=\"index, follow, max-image-preview:large\" />"));
-    assert!(!profile_page.body.contains("noindex"));
+        .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
+    assert!(json_ld_schema(&profile_page.body, "ProfilePage").is_none());
 
     let login_page = send_http(
         addr,

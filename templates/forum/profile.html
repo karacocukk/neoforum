@@ -6,8 +6,7 @@
 
 {% block head %}
 <link rel="canonical" href="{{ canonical_url }}" />
-{% if noindex %}<meta name="robots" content="noindex, follow" />{% else %}<meta name="robots" content="index, follow, max-image-preview:large" />{% endif %}
-<script type="application/ld+json">{{ profile_schema_json|safe }}</script>
+<meta name="robots" content="noindex, follow" />
 {% endblock %}
 
 {% block content %}
