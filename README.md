@@ -149,7 +149,7 @@ templates/
   partials/             # Reusable HTMX fragments and shared SVG icon glyphs
 static/
   css/                  # Modular stylesheets (`tokens`, `components`, `forum`, `admin`, `auth`)
-  js/                   # Self-hosted `htmx.min.js` and vanilla JS helpers (`admin`, `admin_navigation`, `password_ui`, `logo_upload`, `installer`)
+  js/                   # Self-hosted `htmx.min.js` and vanilla JS helpers (`forum`, `thread_editor`, `admin`, `admin_navigation`, `password_ui`, `logo_upload`, `installer`)
   img/                  # Bundled UI assets (`neoforum-icon.png` and `reactions/` SVG icons)
 docs/
   DEPLOYMENT.md         # Linux systemd, Caddy/Nginx HTTPS, backup/restore, and SQLite notes
