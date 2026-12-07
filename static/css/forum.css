@@ -3619,6 +3619,8 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     overscroll-behavior-x: contain;
   }
 
+  .reply-emoji-picker,
+  .reply-more-tools-panel,
   .reply-emoji-picker.is-viewport-positioned,
   .reply-more-tools-panel.is-viewport-positioned {
     position: fixed;
@@ -4677,10 +4679,16 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     border-radius: 6px;
     background: transparent;
     color: var(--text-secondary);
-    font-size: .76rem;
-    font-weight: 550;
+    font-size: .78rem !important;
+    font-weight: 550 !important;
     text-align: left;
     white-space: normal;
+  }
+
+  .reply-more-tools-mobile > button span {
+    font-size: inherit !important;
+    font-weight: inherit !important;
+    line-height: 1.25 !important;
   }
 
   .reply-more-tools-mobile > button:hover,
@@ -4934,6 +4942,21 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 
   .mobile-sign-in {
     font-size: 0.72rem;
+  }
+
+  .reply-format-group > button,
+  .reply-tool-more,
+  .reply-toolbar-attach,
+  .reply-more-tools {
+    width: 38px;
+    min-width: 38px;
+    flex-basis: 38px;
+  }
+
+  .reply-preview-toggle {
+    width: 40px;
+    min-width: 40px;
+    flex: 0 0 40px;
   }
 }
 

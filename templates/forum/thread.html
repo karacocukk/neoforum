@@ -608,7 +608,7 @@
   document.querySelectorAll('.reply-more-tools').forEach((details) => {
     details.addEventListener('toggle', () => {
       const panel = details.querySelector('.reply-more-tools-panel');
-      if (details.open) requestAnimationFrame(() => positionResponsivePopover(panel, details.querySelector('summary')));
+      if (details.open) positionResponsivePopover(panel, details.querySelector('summary'));
       else if (panel) clearResponsivePopover(panel);
     });
   });
