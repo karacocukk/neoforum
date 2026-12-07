@@ -1065,7 +1065,12 @@ fn build_forum_filter_panel(
 
     let mut prefix_counts: Vec<(String, usize)> = Vec::new();
     for thread in all_threads {
-        if let Some(pfx) = thread.prefix.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(pfx) = thread
+            .prefix
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             if let Some((_, count)) = prefix_counts
                 .iter_mut()
                 .find(|(existing, _)| existing.eq_ignore_ascii_case(pfx))

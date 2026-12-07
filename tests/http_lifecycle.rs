@@ -2337,13 +2337,34 @@ async fn category_page_supports_local_prefix_status_and_sort_filters() {
     let macbooks = create_test_forum(&db, "MacBooks", "everyone", "members");
     let other_forum = create_test_forum(&db, "Other Forum", "everyone", "members");
     let (deal_id, _) = db
-        .create_thread(macbooks, 1, "MacBook Deal Thread", Some("Deals"), "Body", false)
+        .create_thread(
+            macbooks,
+            1,
+            "MacBook Deal Thread",
+            Some("Deals"),
+            "Body",
+            false,
+        )
         .unwrap();
     let (guide_id, _) = db
-        .create_thread(macbooks, 1, "MacBook Guide Thread", Some("Guide"), "Body", true)
+        .create_thread(
+            macbooks,
+            1,
+            "MacBook Guide Thread",
+            Some("Guide"),
+            "Body",
+            true,
+        )
         .unwrap();
     let _ = db
-        .create_thread(other_forum, 1, "Other Forum Thread", Some("OtherTag"), "Body", false)
+        .create_thread(
+            other_forum,
+            1,
+            "Other Forum Thread",
+            Some("OtherTag"),
+            "Body",
+            false,
+        )
         .unwrap();
     db.add_reply(deal_id, 1, "First reply on deal").unwrap();
     let _ = guide_id;
@@ -2388,9 +2409,9 @@ async fn category_page_supports_local_prefix_status_and_sort_filters() {
     assert!(by_prefix
         .body
         .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
-    assert!(by_prefix
-        .body
-        .contains(&format!("<link rel=\"canonical\" href=\"http://forum.example.test{base_url}\" />")));
+    assert!(by_prefix.body.contains(&format!(
+        "<link rel=\"canonical\" href=\"http://forum.example.test{base_url}\" />"
+    )));
 
     let unanswered = send_http(
         addr,
