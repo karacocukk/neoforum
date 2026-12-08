@@ -115,6 +115,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`) plus coordinated `.tar.gz` full-archive backup and restore bundling both SQLite and the persistent `uploads/` directory (CLI + Admin System & Backup download).
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
+- [ ] Batch high-frequency SQLite writes (such as thread view counters and non-critical activity updates) in memory and flush them periodically in a single WAL transaction, including a flush on graceful shutdown, to prevent write-lock contention under higher traffic.
+- [ ] Keep SQLite WAL as the zero-dependency single-binary default while keeping the persistence layer modular enough to evaluate optional external backends (such as PostgreSQL or Redis caching) if larger communities later require them.
 
 ### Community importer and cutover
 
@@ -150,7 +152,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [ ] Specify extension failure reporting and recovery behavior.
 - [ ] Treat extensions as trusted code at first; clearly explain that installed code can affect the forum process and data.
 - [ ] Do not enable one-click installation of arbitrary packages until package provenance, integrity, permissions, and recovery are designed.
-- [ ] Evaluate stronger isolation, such as WASM or separate processes, only when concrete extension needs justify the added complexity.
+- [ ] Prioritize an embedded WASM runtime (such as Wasmtime) as the primary sandboxed extension host to keep single-binary deployment intact and isolate extension crashes from the core process; reserve separate-process IPC only for extensions that genuinely need out-of-process execution.
 
 ## Phase 4 — Community extensions and ecosystem
 
