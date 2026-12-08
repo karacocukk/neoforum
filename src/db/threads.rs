@@ -1,7 +1,123 @@
 use super::{db_language, parse_age_hours, record_audit_log, Db};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Result, TransactionBehavior};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+const VIEW_WINDOW_SECONDS: i64 = 24 * 60 * 60;
+const VIEW_PRUNE_INTERVAL_SECONDS: i64 = 5 * 60;
+const MAX_RECENT_VIEW_KEYS: usize = 50_000;
+
+struct ViewTrackerInner {
+    recent_views: HashMap<(i64, String), i64>,
+    pending_deltas: HashMap<i64, i64>,
+    last_pruned_at: i64,
+}
+
+/// In-memory thread view deduplicator and write batcher.
+/// Keeps thread GET requests read-only on SQLite by buffering unique 24-hour
+/// views in memory and flushing them periodically in one WAL transaction.
+#[derive(Clone)]
+pub struct ViewTracker {
+    inner: Arc<Mutex<ViewTrackerInner>>,
+}
+
+impl Default for ViewTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ViewTracker {
+    pub fn new() -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(ViewTrackerInner {
+                recent_views: HashMap::new(),
+                pending_deltas: HashMap::new(),
+                last_pruned_at: 0,
+            })),
+        }
+    }
+
+    pub fn record_view(&self, thread_id: i64, viewer_hash: &str, now: i64) -> bool {
+        let cutoff = now - VIEW_WINDOW_SECONDS;
+        let mut inner = self.inner.lock().unwrap();
+
+        if now - inner.last_pruned_at >= VIEW_PRUNE_INTERVAL_SECONDS
+            || inner.recent_views.len() >= MAX_RECENT_VIEW_KEYS
+        {
+            inner
+                .recent_views
+                .retain(|_, last_seen| *last_seen > cutoff);
+            inner.last_pruned_at = now;
+            if inner.recent_views.len() >= MAX_RECENT_VIEW_KEYS {
+                // Bound memory under extreme bot floods without losing pending deltas.
+                inner.recent_views.clear();
+            }
+        }
+
+        let key = (thread_id, viewer_hash.to_string());
+        let should_count = match inner.recent_views.get(&key) {
+            Some(&last_seen) => last_seen <= cutoff,
+            None => true,
+        };
+        inner.recent_views.insert(key, now);
+
+        if should_count {
+            *inner.pending_deltas.entry(thread_id).or_insert(0) += 1;
+        }
+        should_count
+    }
+
+    pub fn pending_count_for(&self, thread_id: i64) -> i64 {
+        let inner = self.inner.lock().unwrap();
+        inner.pending_deltas.get(&thread_id).copied().unwrap_or(0)
+    }
+
+    pub fn drain_deltas(&self) -> Vec<(i64, i64)> {
+        let mut inner = self.inner.lock().unwrap();
+        std::mem::take(&mut inner.pending_deltas)
+            .into_iter()
+            .filter(|&(_, delta)| delta > 0)
+            .collect()
+    }
+
+    pub fn flush_to_db(&self, db: &Db) -> Result<usize> {
+        let deltas = self.drain_deltas();
+        if deltas.is_empty() {
+            return Ok(0);
+        }
+        match db.apply_thread_view_deltas(&deltas) {
+            Ok(updated) => Ok(updated),
+            Err(err) => {
+                // Re-queue drained deltas so counts are not dropped on transient DB errors.
+                let mut inner = self.inner.lock().unwrap();
+                for (thread_id, delta) in deltas {
+                    *inner.pending_deltas.entry(thread_id).or_insert(0) += delta;
+                }
+                Err(err)
+            }
+        }
+    }
+}
+
+pub(crate) fn compute_trending_score(
+    reply_count: i64,
+    participant_count: i64,
+    reaction_count: i64,
+    view_count: i64,
+    created_age_hours: f64,
+    last_post_age_hours: f64,
+) -> f64 {
+    let extra_participants = (participant_count - 1).max(0) as f64;
+    let effective_age_hours =
+        (created_age_hours.max(0.0) * 0.30) + (last_post_age_hours.max(0.0) * 0.70);
+    let engagement = reply_count.max(0) as f64 * 2.0
+        + extra_participants * 3.5
+        + reaction_count.max(0) as f64 * 1.8
+        + view_count.max(0) as f64 * 0.04;
+    engagement / (effective_age_hours + 2.0).powf(1.45)
+}
 
 use crate::i18n::{
     format_exact_date, format_joined_date, format_reaction_count, format_relative_time, UiText,
@@ -102,7 +218,12 @@ impl Db {
                 u.username, u.initials, u.avatar_color, COALESCE(u.avatar_url, ''),
                 lp.username, lp.initials, lp.avatar_color, COALESCE(lp.avatar_url, ''),
                 t.reply_count, t.view_count, t.reaction_count,
-                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
+                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki,
+                COALESCE((
+                    SELECT COUNT(DISTINCT p.author_id)
+                    FROM posts p
+                    WHERE p.thread_id = t.id AND p.deleted_at IS NULL AND p.is_hidden = 0
+                ), 1)
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -122,11 +243,18 @@ impl Db {
             let is_pinned = row.get::<_, i64>(23)? == 1;
             let is_locked = row.get::<_, i64>(24)? == 1;
             let is_wiki = row.get::<_, i64>(25)? == 1;
+            let participant_count: i64 = row.get(26)?;
 
-            let age_hours = parse_age_hours(&created_raw, now);
-            let score =
-                (reply_count as f64 * 2.5 + reaction_count as f64 * 1.8 + view_count as f64 * 0.04)
-                    / (age_hours + 2.0).powf(1.45);
+            let created_age_hours = parse_age_hours(&created_raw, now);
+            let last_post_age_hours = parse_age_hours(&last_raw, now);
+            let score = compute_trending_score(
+                reply_count,
+                participant_count,
+                reaction_count,
+                view_count,
+                created_age_hours,
+                last_post_age_hours,
+            );
 
             Ok(ThreadSummary {
                 id: row.get(0)?,
@@ -243,13 +371,33 @@ impl Db {
             .collect())
     }
 
+    pub fn apply_thread_view_deltas(&self, deltas: &[(i64, i64)]) -> Result<usize> {
+        if deltas.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut updated = 0usize;
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE threads SET view_count = view_count + ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            )?;
+            for &(thread_id, delta) in deltas {
+                if delta > 0 {
+                    updated += stmt.execute(params![delta, thread_id])?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(updated)
+    }
+
     pub fn record_thread_view_at(
         &self,
         thread_id: i64,
         viewer_hash: &str,
         now: i64,
     ) -> Result<bool> {
-        const VIEW_WINDOW_SECONDS: i64 = 24 * 60 * 60;
         let cutoff = now - VIEW_WINDOW_SECONDS;
         let mut conn = self.conn.lock().unwrap();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;

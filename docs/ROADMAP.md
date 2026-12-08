@@ -115,7 +115,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`) plus coordinated `.tar.gz` full-archive backup and restore bundling both SQLite and the persistent `uploads/` directory (CLI + Admin System & Backup download).
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
-- [ ] Batch high-frequency SQLite writes (such as thread view counters and non-critical activity updates) in memory and flush them periodically in a single WAL transaction, including a flush on graceful shutdown, to prevent write-lock contention under higher traffic.
+- [x] Batch high-frequency SQLite writes (such as thread view counters and non-critical activity updates) in memory and flush them periodically in a single WAL transaction, including a flush on graceful shutdown, to prevent write-lock contention under higher traffic.
 - [ ] Keep SQLite WAL as the zero-dependency single-binary default while keeping the persistence layer modular enough to evaluate optional external backends (such as PostgreSQL or Redis caching) if larger communities later require them.
 
 ### Community importer and cutover

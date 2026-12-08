@@ -1483,13 +1483,10 @@ pub(crate) async fn thread_page(
             Some(token),
         )
     };
-    if let Err(err) = state
-        .db
-        .record_thread_view_at(id, &viewer_hash, Utc::now().timestamp())
-    {
-        return db_error_response(&state, err, "record_thread_view");
-    }
-    let (thread, all_posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
+    state
+        .view_tracker
+        .record_view(id, &viewer_hash, Utc::now().timestamp());
+    let (mut thread, all_posts) = match state.db.get_thread_and_posts(id, sort_by_reactions) {
         Ok(Some(v)) => v,
         Ok(None) => {
             let heading = chrome.ui.error_discussion_not_found.clone();
@@ -1497,6 +1494,7 @@ pub(crate) async fn thread_page(
         }
         Err(err) => return db_error_response(&state, err, "get_thread_and_posts"),
     };
+    thread.view_count += state.view_tracker.pending_count_for(id);
     chrome.ui.active_category_id = thread.category_id;
     let opening_post = all_posts
         .iter()

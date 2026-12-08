@@ -194,7 +194,30 @@ async fn main() {
         state = state.with_uploads_dir(uploads_dir);
     }
     let state = state.with_base_path(&config.base_path);
+    let flush_state = state.clone();
     let app = build_router(state);
+
+    let view_flusher = tokio::spawn({
+        let flush_state = flush_state.clone();
+        async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(20));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                let state = flush_state.clone();
+                match tokio::task::spawn_blocking(move || state.flush_pending_views()).await {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(err)) => {
+                        tracing::warn!(?err, "failed to flush buffered thread views");
+                    }
+                    Err(err) => {
+                        tracing::warn!(?err, "buffered thread view flush task panicked");
+                    }
+                }
+            }
+        }
+    });
 
     let listener = tokio::net::TcpListener::bind(&config.bind_addr)
         .await
@@ -205,6 +228,46 @@ async fn main() {
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
+    .with_graceful_shutdown(shutdown_signal())
     .await
     .unwrap();
+
+    view_flusher.abort();
+    if let Err(err) = flush_state.flush_pending_views() {
+        tracing::warn!(
+            ?err,
+            "failed final flush of buffered thread views on shutdown"
+        );
+    }
+
+    view_flusher.abort();
+    if let Err(err) = flush_state.flush_pending_views() {
+        tracing::warn!(?err, "failed final flush of buffered thread views on shutdown");
+    }
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sigterm) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            sigterm.recv().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+    tracing::info!("shutdown signal received, flushing buffered views");
 }

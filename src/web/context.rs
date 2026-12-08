@@ -1,5 +1,5 @@
 use crate::{
-    db::Db,
+    db::{Db, ViewTracker},
     i18n::UiText,
     models::{ForumStats, SubnavShortcut},
     normalize_base_path,
@@ -22,6 +22,7 @@ const SESSION_COOKIE: &str = "neoforum_session";
 #[derive(Clone)]
 pub struct AppState {
     pub(crate) db: Db,
+    pub(crate) view_tracker: ViewTracker,
     pub(crate) rate_limiter: RateLimiter,
     pub(crate) db_path: String,
     pub(crate) uploads_dir: PathBuf,
@@ -38,12 +39,17 @@ impl AppState {
         let uploads_dir = default_uploads_dir(&db_path);
         Self {
             db,
+            view_tracker: ViewTracker::new(),
             rate_limiter: RateLimiter::new(),
             db_path,
             uploads_dir,
             bind_addr,
             base_path: String::new(),
         }
+    }
+
+    pub fn flush_pending_views(&self) -> rusqlite::Result<usize> {
+        self.view_tracker.flush_to_db(&self.db)
     }
 
     pub fn with_uploads_dir(mut self, uploads_dir: impl Into<PathBuf>) -> Self {

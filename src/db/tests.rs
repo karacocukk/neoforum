@@ -843,3 +843,103 @@ fn followed_reply_emails_throttle_until_read_and_support_unsubscribe() {
         .unwrap();
     assert_eq!(reenabled.len(), 1);
 }
+
+#[test]
+fn trending_score_rewards_recent_activity_and_distinct_participants() {
+    use super::threads::compute_trending_score;
+
+    // Older thread revived by a recent reply beats an equally old stale thread
+    let revived = compute_trending_score(5, 3, 2, 100, 720.0, 1.0);
+    let stale = compute_trending_score(5, 3, 2, 100, 720.0, 720.0);
+    assert!(revived > stale * 3.0);
+
+    // Same reply count from 5 unique participants beats 2 people going back and forth
+    let broad = compute_trending_score(5, 5, 0, 50, 12.0, 1.0);
+    let narrow = compute_trending_score(5, 2, 0, 50, 12.0, 1.0);
+    assert!(broad > narrow);
+
+    // End-to-end DB ranking verifies COUNT(DISTINCT author_id)
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
+        .unwrap();
+    let u2 = db
+        .register_user("alice", "alice@example.com", "StrongPass1234")
+        .unwrap();
+    let u3 = db
+        .register_user("bob", "bob@example.com", "StrongPass1234")
+        .unwrap();
+    let u4 = db
+        .register_user("carol", "carol@example.com", "StrongPass1234")
+        .unwrap();
+    let cat_id = db.create_category("General", "General forum").unwrap();
+
+    let (narrow_tid, _) = db
+        .create_thread(cat_id, 1, "Two-person chat", None, "Opening post", false)
+        .unwrap();
+    let (broad_tid, _) = db
+        .create_thread(cat_id, 1, "Broad discussion", None, "Opening post", false)
+        .unwrap();
+
+    // 3 replies from the same second user
+    db.add_reply(narrow_tid, u2, "Reply 1").unwrap();
+    db.add_reply(narrow_tid, u2, "Reply 2").unwrap();
+    db.add_reply(narrow_tid, u2, "Reply 3").unwrap();
+
+    // 3 replies from 3 distinct users
+    db.add_reply(broad_tid, u2, "Reply A").unwrap();
+    db.add_reply(broad_tid, u3, "Reply B").unwrap();
+    db.add_reply(broad_tid, u4, "Reply C").unwrap();
+
+    let feed = db.list_trending_for(None, Actor::default()).unwrap();
+    assert_eq!(feed.len(), 2);
+    assert_eq!(feed[0].id, broad_tid);
+    assert_eq!(feed[1].id, narrow_tid);
+    assert!(feed[0].trending_score > feed[1].trending_score);
+}
+
+#[test]
+fn view_tracker_deduplicates_24h_and_batches_flushes_to_sqlite() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
+        .unwrap();
+    let cat_id = db.create_category("General", "General forum").unwrap();
+    let (tid1, _) = db
+        .create_thread(cat_id, 1, "Thread One", None, "Opening post", false)
+        .unwrap();
+    let (tid2, _) = db
+        .create_thread(cat_id, 1, "Thread Two", None, "Opening post", false)
+        .unwrap();
+
+    let tracker = super::ViewTracker::new();
+    let t0 = 1_700_000_000i64;
+
+    // First view counts; duplicate within 24h does not
+    assert!(tracker.record_view(tid1, "viewer_a", t0));
+    assert!(!tracker.record_view(tid1, "viewer_a", t0 + 60));
+    assert!(tracker.record_view(tid1, "viewer_b", t0 + 120));
+    assert!(tracker.record_view(tid2, "viewer_a", t0 + 120));
+
+    // Pending views are buffered in RAM and not yet committed to SQLite
+    assert_eq!(tracker.pending_count_for(tid1), 2);
+    assert_eq!(tracker.pending_count_for(tid2), 1);
+    let (before1, _) = db.get_thread_and_posts(tid1, false).unwrap().unwrap();
+    assert_eq!(before1.view_count, 0);
+
+    // Single batched flush persists both threads and clears memory deltas
+    let updated = tracker.flush_to_db(&db).unwrap();
+    assert_eq!(updated, 2);
+    assert_eq!(tracker.pending_count_for(tid1), 0);
+    assert_eq!(tracker.pending_count_for(tid2), 0);
+    assert_eq!(tracker.flush_to_db(&db).unwrap(), 0);
+
+    let (after1, _) = db.get_thread_and_posts(tid1, false).unwrap().unwrap();
+    let (after2, _) = db.get_thread_and_posts(tid2, false).unwrap().unwrap();
+    assert_eq!(after1.view_count, 2);
+    assert_eq!(after2.view_count, 1);
+
+    // Same viewer counts again after the 24-hour window expires
+    assert!(tracker.record_view(tid1, "viewer_a", t0 + 24 * 60 * 60 + 61));
+    assert_eq!(tracker.flush_to_db(&db).unwrap(), 1);
+    let (after_window, _) = db.get_thread_and_posts(tid1, false).unwrap().unwrap();
+    assert_eq!(after_window.view_count, 3);
+}
