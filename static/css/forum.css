@@ -121,7 +121,7 @@ html[data-theme="dark"] .masthead-wordmark {
   align-items: center;
   padding: 0 16px;
   color: #dbe5f2;
-  font-size: 0.92rem;
+  font-size: 15px;
   font-weight: 500;
   text-decoration: none;
   transition: background 0.12s ease, color 0.12s ease;
@@ -136,7 +136,7 @@ html[data-theme="dark"] .masthead-wordmark {
 .primary-nav a.is-active {
   background: var(--steel);
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .header-account {
@@ -234,8 +234,8 @@ html[data-theme="dark"] .masthead-wordmark {
 .sub-nav-action {
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 0.83rem;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   padding: 9px 10px;
   text-decoration: none;
   white-space: nowrap;
@@ -398,9 +398,9 @@ html[data-theme="dark"] .sub-nav-action:hover {
 
 .page-head h1 {
   margin: 0;
-  font-size: 1.72rem;
-  font-weight: 800;
-  letter-spacing: -0.025em;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   line-height: 1.2;
   color: var(--navy);
 }
@@ -420,7 +420,7 @@ html[data-theme="dark"] .page-head h1 {
   border: 1px solid #44628d;
   background: var(--steel);
   color: #ffffff;
-  font-size: 0.86rem;
+  font-size: 14px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -445,8 +445,8 @@ html[data-theme="dark"] .page-head h1 {
 
 .nf-tab {
   padding: 9px 16px;
-  font-size: 0.87rem;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 400;
   color: var(--text-secondary);
   text-decoration: none;
   border-radius: 6px 6px 0 0;
@@ -495,12 +495,12 @@ html[data-theme="dark"] .page-head h1 {
 }
 
 .nf-filter-note {
-  font-size: 0.82rem;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 
 .nf-filter-count {
-  font-size: 0.78rem;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
@@ -518,8 +518,8 @@ html[data-theme="dark"] .page-head h1 {
   border: 1px solid transparent;
   border-radius: 5px;
   padding: 4px 8px;
-  font-size: 0.84rem;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--link);
   font-family: inherit;
   cursor: pointer;
@@ -689,7 +689,7 @@ html[data-theme="dark"] .nf-filter-trigger.is-filtered {
 
 .thread-row {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 118px 188px;
+  grid-template-columns: 46px minmax(0, 1fr) 128px 196px;
   gap: 14px;
   align-items: center;
   padding: 13px 16px;
@@ -747,8 +747,8 @@ html[data-theme="dark"] .nf-filter-trigger.is-filtered {
 /* Thread prefix label */
 .nf-prefix {
   display: inline-block;
-  font-size: 0.71rem;
-  font-weight: 650;
+  font-size: 11.2px;
+  font-weight: 600;
   line-height: 1.38;
   padding: 1px 7px;
   border-radius: 4px;
@@ -840,9 +840,9 @@ html[data-theme="dark"] .nf-prefix-rose {
 }
 
 .thread-title {
-  font-size: 0.98rem;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.005em;
   color: #152235;
   text-decoration: none;
   word-break: break-word;
@@ -853,7 +853,7 @@ html[data-theme="dark"] .thread-title {
 }
 
 .thread-row.is-read .thread-title {
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-secondary);
 }
 
@@ -864,7 +864,7 @@ html[data-theme="dark"] .thread-title {
 
 .thread-meta {
   margin-top: 3px;
-  font-size: 0.8rem;
+  font-size: 13px;
   color: var(--text-muted);
   display: flex;
   align-items: center;
@@ -887,6 +887,7 @@ html[data-theme="dark"] .thread-title {
 
 .meta-dot {
   color: var(--text-muted);
+  font-size: 10px;
 }
 
 .meta-pill-btn {
@@ -894,10 +895,10 @@ html[data-theme="dark"] .thread-title {
   border: 1px solid var(--border);
   border-radius: 2px;
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 12px;
   font-family: inherit;
   padding: 0 5px;
-  line-height: 1.5;
+  line-height: 1.45;
   cursor: pointer;
 }
 
@@ -908,10 +909,10 @@ html[data-theme="dark"] .thread-title {
 
 .nf-guide-badge {
   display: inline-block;
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   padding: 0 6px;
-  line-height: 1.55;
+  line-height: 1.45;
   border-radius: 2px;
   background: var(--guide-bg);
   border: 1px solid var(--guide-border);
@@ -920,10 +921,10 @@ html[data-theme="dark"] .thread-title {
 
 .meta-pill-unanswered {
   display: inline-block;
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   padding: 0 6px;
-  line-height: 1.55;
+  line-height: 1.45;
   border-radius: 2px;
   background: var(--unanswered-bg);
   border: 1px solid var(--unanswered-border);
@@ -931,7 +932,7 @@ html[data-theme="dark"] .thread-title {
 }
 
 .thread-stats {
-  font-size: 0.82rem;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   border-left: 1px solid var(--border-soft);
   padding-left: 12px;
@@ -972,14 +973,14 @@ html[data-theme="dark"] .thread-title {
 
 .latest-time {
   display: block;
-  font-size: 0.81rem;
+  font-size: 13px;
   color: var(--link);
   white-space: nowrap;
 }
 
 .latest-user {
   display: block;
-  font-size: 0.78rem;
+  font-size: 13px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1033,7 +1034,7 @@ html[data-theme="dark"] .thread-title {
 
 .node-title {
   margin: 0;
-  font-size: 1.02rem;
+  font-size: 15px;
   font-weight: 700;
 }
 
@@ -1051,7 +1052,7 @@ html[data-theme="dark"] .node-title a {
 
 .node-desc {
   margin: 3px 0 0;
-  font-size: 0.84rem;
+  font-size: 13px;
   color: var(--text-secondary);
 }
 
@@ -1080,7 +1081,7 @@ html[data-theme="dark"] .node-title a {
 
 .node-latest {
   min-width: 0;
-  font-size: 0.82rem;
+  font-size: 13px;
   border-left: 1px solid var(--border);
   padding-left: 14px;
 }
@@ -1096,7 +1097,7 @@ html[data-theme="dark"] .node-title a {
 
 .node-latest-meta {
   margin-top: 2px;
-  font-size: 0.76rem;
+  font-size: 12px;
   color: var(--text-muted);
   display: flex;
   gap: 4px;
@@ -1120,8 +1121,8 @@ html[data-theme="dark"] .node-title a {
 .thread-header h1 {
   display: inline;
   margin: 0;
-  font-size: 1.56rem;
-  font-weight: 800;
+  font-size: 26px;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--navy);
 }
@@ -1132,7 +1133,7 @@ html[data-theme="dark"] .thread-header h1 {
 
 .thread-header-meta {
   margin-top: 6px;
-  font-size: 0.83rem;
+  font-size: 13px;
   color: var(--text-secondary);
   display: flex;
   flex-wrap: wrap;
@@ -1411,14 +1412,14 @@ html[data-theme="dark"] .thread-header h1 {
 }
 
 .post-author-name {
-  font-size: 0.94rem;
+  font-size: 14px;
   font-weight: 700;
   color: var(--link);
   word-break: break-word;
 }
 
 .post-author-role {
-  font-size: 0.78rem;
+  font-size: 12px;
   color: var(--text-secondary);
   margin-top: 2px;
 }
@@ -1475,7 +1476,7 @@ html[data-theme="dark"] .thread-header h1 {
   padding: 0 0 0 16px;
   min-height: 34px;
   border-bottom: 1px solid var(--border-soft);
-  font-size: 0.79rem;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1526,7 +1527,7 @@ html[data-theme="dark"] .thread-header h1 {
   padding: 0 10px;
   background: var(--steel-num-bg);
   color: var(--steel-num-text);
-  font-size: 0.79rem;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-decoration: none;
@@ -1540,8 +1541,8 @@ html[data-theme="dark"] .thread-header h1 {
 
 .post-body {
   padding: 14px 16px 12px;
-  font-size: 0.97rem;
-  line-height: 1.62;
+  font-size: 15px;
+  line-height: 1.6;
   color: var(--text);
   flex: 1;
 }
@@ -3699,7 +3700,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 
 @media (min-width: 821px) and (max-width: 1023px) {
   .thread-row {
-    grid-template-columns: 44px minmax(0, 1fr) 108px 162px;
+    grid-template-columns: 44px minmax(0, 1fr) 118px 172px;
     gap: 12px;
   }
 
@@ -3753,7 +3754,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 
   .thread-row {
-    grid-template-columns: 40px minmax(0, 1fr) 92px 134px;
+    grid-template-columns: 40px minmax(0, 1fr) 104px 146px;
     gap: 10px;
     padding: 11px 13px;
   }
@@ -3765,7 +3766,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 
   .thread-stats {
-    font-size: 0.78rem;
+    font-size: 12px;
     padding-left: 10px;
   }
 
@@ -4594,6 +4595,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   .page-head h1 {
     min-width: 0;
     flex: 1 1 auto;
+    font-size: 24px;
     overflow-wrap: anywhere;
   }
 
