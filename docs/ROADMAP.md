@@ -1,6 +1,6 @@
 # NeoForum Roadmap
 
-NeoForum aims to be a free, self-hosted forum engine that gives communities a fast, dependable, and extensible place for discussion.
+NeoForum aims to be a free, self-hosted forum engine that gives communities a fast, dependable place for discussion. The 1.0 release focuses on the core forum and safe operator workflows; importer adapters and extension infrastructure are separate follow-up projects.
 
 This roadmap is a direction, not a promise that every item belongs in the core. The core should provide a secure, reliable forum foundation. Community-specific features can be delivered as extensions once the extension API is stable.
 
@@ -9,9 +9,9 @@ This roadmap is a direction, not a promise that every item belongs in the core. 
 - Free and self-hostable, with a straightforward installation and upgrade path.
 - Fast, readable, information-dense pages that work well on mobile and desktop.
 - Safe defaults for authentication, permissions, user content, and administration.
-- Reliable backups, upgrades, and data portability before production use.
-- A small, stable core with documented extension points.
-- Migration tools that make moving an existing community practical.
+- Reliable backups, upgrades, and data portability before stable release.
+- A small, supportable core with a clear compatibility and release policy.
+- Revisit migration adapters when a specific source platform is selected.
 
 ## Phase 0 — Prototype foundation
 
@@ -51,7 +51,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Rate limits for login, registration, install, search, posting, and reactions (`429 Too Many Requests` with `Retry-After`).
 - [x] Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS under HTTPS) and safe error responses.
 - [x] Publish `docs/SECURITY.md` with a vulnerability reporting process.
-- [x] Use OWASP ASVS as a security review checklist and track applicable requirements (`docs/ASVS_REVIEW.md`; first-pass applicability map is recorded, with controls still awaiting verification).
+- [x] Use OWASP ASVS 5.0.0 as an internal security review checklist (`docs/ASVS_REVIEW.md`); requirement-level evidence and deployment checks remain release gates.
 
 ### Roles, permissions, and moderation
 
@@ -107,7 +107,9 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 ### Installation and operations
 
 - [x] First-run setup for the initial administrator and basic forum identity settings (name and logo URL).
-- [ ] Production configuration for bind address, database path, data directory, email, and seed mode.
+- [x] Production configuration for bind address, database path, uploads directory, base path, HTTPS cookies, trusted proxy, optional challenge service, and email.
+- [ ] Add a separate data-directory setting only if deployments need the database and uploads in distinct configurable locations; uploads already default beside the database.
+- [x] Start fresh installations without seeded demo users, categories, or discussions; no separate seed-mode switch is needed.
 - [x] CLI commands for backup, restore, and diagnostics (`neo_forum backup`, `neo_forum restore`, `neo_forum doctor`).
 - [x] Linux service/deployment guide, reverse proxy guide, logging, and health check (`docs/DEPLOYMENT.md`, `/healthz`).
 - [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
@@ -116,32 +118,25 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
 - [x] Batch high-frequency SQLite writes (such as thread view counters and non-critical activity updates) in memory and flush them periodically in a single WAL transaction, including a flush on graceful shutdown, to prevent write-lock contention under higher traffic.
-- [ ] Keep SQLite WAL as the zero-dependency single-binary default while keeping the persistence layer modular enough to evaluate optional external backends (such as PostgreSQL or Redis caching) if larger communities later require them.
+- [x] Keep SQLite WAL as the documented zero-dependency, single-server backend. A PostgreSQL/Redis storage abstraction is deferred until measured scale or a concrete deployment requires it.
 
-### Community importer and cutover
+### Community import adapters (post-1.0; source platform not selected)
 
-- [ ] Inventory the source community's users, groups, categories, discussions, posts, timestamps, avatars, and attachments.
-- [ ] Define an import mapping and preserve source IDs or maintain a source-to-NeoForum ID map.
-- [ ] Import users, groups, categories, discussions, posts, timestamps, and supported media.
-- [ ] Produce an import summary and actionable error report.
-- [ ] Make imports safe to rerun or resume without creating duplicates.
-- [ ] Preserve old links where practical and generate redirects for legacy URLs.
-- [ ] Rewrite internal legacy links inside imported post bodies (e.g., `/d/{id}` to canonical `/threads/{slug}.{id}/`) to avoid internal redirect chains.
-- [ ] Compare counts and spot-check content, authorship, timestamps, links, and media after import.
-- [ ] Test on a staging copy before touching the live forum.
-- [ ] Document final sync, maintenance window, DNS/cutover, and rollback steps.
+No importer is included in 1.0. Each adapter needs a named source platform, field mapping, media rules, and source-specific test fixtures. Reopen this work only when an actual migration target is chosen.
 
-## Phase 3 — Stable 1.0 and extension developer foundation
+## Phase 3 — Stable 1.0 release contract and operations
 
-### Stable platform contracts
+### Stable platform and release contract
 
 - [ ] Stabilize the core data model and migration policy.
-- [ ] Document a versioned API for integrations and external clients.
 - [ ] Define compatibility guarantees and supported upgrade paths.
-- [ ] Add contribution guidance, review expectations, and issue templates.
-- [ ] Publish supported-version and security-update policies.
+- [x] Configure tagged Linux and Docker release artifacts with checksums and version metadata; the first stable release still needs a version tag and sign-off.
+- [x] Add the project changelog.
+- [ ] Publish release notes for each tagged stable release.
+- [x] Add contribution guidance and issue templates.
+- [x] Document the current supported-version and security-update policies in `docs/SECURITY.md`.
 
-### Extension API
+### Integration API and extension runtime (deferred until there is a real consumer)
 
 - [ ] Define a versioned extension manifest: ID, version, compatibility, dependencies, and declared capabilities.
 - [ ] Provide documented extension points for routes, events, pages, menus, settings, permissions, and commands.
@@ -154,7 +149,9 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [ ] Do not enable one-click installation of arbitrary packages until package provenance, integrity, permissions, and recovery are designed.
 - [ ] Prioritize an embedded WASM runtime (such as Wasmtime) as the primary sandboxed extension host to keep single-binary deployment intact and isolate extension crashes from the core process; reserve separate-process IPC only for extensions that genuinely need out-of-process execution.
 
-## Phase 4 — Community extensions and ecosystem
+## Phase 4 — Community import adapters, extensions, and ecosystem
+
+Start an importer only after choosing a source platform. Start an API or extension runtime only after naming a real consumer and documenting its use case. Neither is required to ship the 1.0 core forum.
 
 - [ ] Start with a community-maintained extension catalog containing source, publisher, version, compatibility, and install instructions.
 - [ ] Define extension review and reporting processes; do not imply that catalog listing guarantees safety.
@@ -191,7 +188,7 @@ Core responsibilities:
 - Categories, discussions, posts, canonical URLs, and essential navigation.
 - Safe content rendering, moderation primitives, and auditability.
 - Configuration, migrations, backups/restores, and upgrade safety.
-- API and stable extension contracts.
+- A stable API and extension contract may be added later when a concrete integration requires it.
 
 Good extension candidates:
 
@@ -202,10 +199,10 @@ Good extension candidates:
 - [ ] A fresh installation can be completed from documented instructions.
 - [ ] An administrator can configure the forum without editing source code.
 - [ ] Account, permission, moderation, and recovery paths work end to end.
-- [ ] Backup and restore have been exercised, including uploaded files.
-- [ ] Migration has been exercised on a representative forum copy and has a rollback plan.
+- [ ] Full backup and restore have been exercised, including uploaded files.
+- [ ] Upgrade has been exercised from a supported earlier schema and has a rollback plan.
 - [ ] Errors are visible in logs and actionable without exposing secrets to users.
-- [ ] Security review covers applicable OWASP ASVS requirements.
+- [ ] Local security review covers applicable OWASP ASVS 5.0.0 Level 1 requirements and selected Level 2 controls; external deployment evidence is recorded separately.
 - [ ] Upgrade compatibility and supported versions are documented.
 - [ ] The official support forum can be moderated and recovered if something goes wrong.
 

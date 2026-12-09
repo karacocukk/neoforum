@@ -105,9 +105,13 @@ fn extract_hidden_csrf(html: &str) -> String {
 }
 
 fn json_ld_schema(body: &str, schema_type: &str) -> Option<serde_json::Value> {
-    body.split("<script type=\"application/ld+json\">")
+    body.split("<script")
         .skip(1)
         .filter_map(|script| {
+            let (attributes, script) = script.split_once('>')?;
+            if !attributes.contains("application/ld+json") {
+                return None;
+            }
             let json = script.split_once("</script>")?.0;
             serde_json::from_str::<serde_json::Value>(json).ok()
         })
@@ -244,7 +248,7 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
             "/install",
             None,
             &[],
-            Some("forum_name=TestForum&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=supersecret1234&password_confirm=supersecret1234&csrf_token=wrong"),
+            Some("forum_name=TestForum&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=Hawk-River-Lantern-Quartz%2137&password_confirm=Hawk-River-Lantern-Quartz%2137&csrf_token=wrong"),
         )
         .await;
     assert_eq!(bad_install.status, 403);
@@ -252,7 +256,7 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     // 5. POST /install with valid CSRF creates admin and issues session cookie
     let auth_cookie = format!("neoforum_auth_csrf={auth_csrf}");
     let install_body = format!(
-            "forum_name=TestForum&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=supersecret1234&password_confirm=supersecret1234&csrf_token={auth_csrf}"
+            "forum_name=TestForum&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=Hawk-River-Lantern-Quartz%2137&password_confirm=Hawk-River-Lantern-Quartz%2137&csrf_token={auth_csrf}"
         );
     let ok_install = send_http(
         addr,
@@ -925,36 +929,217 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert!(register.body.contains(">Rust Talk</a>"));
     assert!(!register.body.contains("cf-turnstile"));
 
-    // Public forgot-password & invalid reset/verify token endpoints render cleanly
+    // Public recovery pages keep one-time tokens out of request URLs and require POST actions.
     let fp = send_http(addr, "GET", "/forgot-password", None, &[], None).await;
     assert_eq!(fp.status, 200);
     assert!(fp.body.contains("Send reset link"));
     assert!(fp.body.contains(">Rust Talk</a>"));
 
-    let bad_reset = send_http(
-        addr,
-        "GET",
-        "/reset-password/invalidtokenvalue000000000000000000",
-        None,
-        &[],
-        None,
-    )
-    .await;
-    assert_eq!(bad_reset.status, 200);
-    assert!(bad_reset.body.contains("invalid or has expired"));
-    assert!(bad_reset.body.contains(">Rust Talk</a>"));
+    let reset = send_http(addr, "GET", "/reset-password", None, &[], None).await;
+    assert_eq!(reset.status, 200);
+    assert!(reset.body.contains("action=\"/reset-password\""));
+    assert!(reset.body.contains("data-auth-token"));
+    assert!(!reset.body.contains("/reset-password/"));
+    assert_eq!(reset.header("cache-control"), Some("no-store"));
 
-    let bad_verify = send_http(
+    let verify = send_http(addr, "GET", "/verify-email", None, &[], None).await;
+    assert_eq!(verify.status, 200);
+    assert!(verify.body.contains("Confirm that you want to verify"));
+    assert!(verify.body.contains("action=\"/verify-email\""));
+    assert!(!verify.body.contains("invalid or has expired"));
+    assert_eq!(verify.header("referrer-policy"), Some("no-referrer"));
+
+    let csrf = verify
+        .cookie("neoforum_auth_csrf")
+        .expect("pre-auth csrf cookie");
+    let invalid_verify = send_http(
+        addr,
+        "POST",
+        "/verify-email",
+        Some(&format!("neoforum_auth_csrf={csrf}")),
+        &[],
+        Some(&format!("csrf_token={csrf}&token=invalid")),
+    )
+    .await;
+    assert_eq!(invalid_verify.status, 200);
+    assert!(invalid_verify.body.contains("invalid or has expired"));
+}
+
+#[tokio::test]
+async fn authentication_tokens_stay_out_of_paths_and_get_is_read_only() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin(
+        "admin",
+        "admin@example.test",
+        "Hawk-River-Lantern-Quartz!37",
+    )
+    .unwrap();
+    let user_id = db
+        .register_user(
+            "member",
+            "member@example.test",
+            "Hawk-River-Lantern-Quartz!37",
+        )
+        .unwrap();
+    let verification_token = db.create_auth_token(user_id, "email_verify", 1440).unwrap();
+    let reset_token = db.create_auth_token(user_id, "password_reset", 30).unwrap();
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    let legacy_verify = send_http(
         addr,
         "GET",
-        "/verify-email/invalidtokenvalue000000000000000000",
+        &format!("/verify-email/{verification_token}"),
         None,
         &[],
         None,
     )
     .await;
-    assert_eq!(bad_verify.status, 200);
-    assert!(bad_verify.body.contains("invalid or has expired"));
+    assert_eq!(legacy_verify.status, 303);
+    assert_eq!(
+        legacy_verify.header("location"),
+        Some(format!("/verify-email#{verification_token}").as_str())
+    );
+    assert_eq!(legacy_verify.header("cache-control"), Some("no-store"));
+    assert!(db
+        .peek_valid_auth_token(&verification_token, "email_verify")
+        .unwrap()
+        .is_some());
+
+    let verify_page = send_http(addr, "GET", "/verify-email", None, &[], None).await;
+    assert_eq!(verify_page.status, 200);
+    assert!(!verify_page.body.contains(&verification_token));
+    assert!(db
+        .peek_valid_auth_token(&verification_token, "email_verify")
+        .unwrap()
+        .is_some());
+    let verify_csrf = verify_page
+        .cookie("neoforum_auth_csrf")
+        .expect("verification csrf cookie");
+    let verify_result = send_http(
+        addr,
+        "POST",
+        "/verify-email",
+        Some(&format!("neoforum_auth_csrf={verify_csrf}")),
+        &[],
+        Some(&format!(
+            "csrf_token={verify_csrf}&token={verification_token}"
+        )),
+    )
+    .await;
+    assert_eq!(verify_result.status, 200);
+    assert!(verify_result.body.contains("member"));
+    assert!(db
+        .peek_valid_auth_token(&verification_token, "email_verify")
+        .unwrap()
+        .is_none());
+
+    let reset_page = send_http(addr, "GET", "/reset-password", None, &[], None).await;
+    assert_eq!(reset_page.status, 200);
+    assert!(!reset_page.body.contains(&reset_token));
+    assert!(db
+        .peek_valid_auth_token(&reset_token, "password_reset")
+        .unwrap()
+        .is_some());
+
+    let legacy_reset = send_http(
+        addr,
+        "GET",
+        &format!("/reset-password/{reset_token}"),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(legacy_reset.status, 303);
+    assert_eq!(
+        legacy_reset.header("location"),
+        Some(format!("/reset-password#{reset_token}").as_str())
+    );
+    assert_eq!(legacy_reset.header("cache-control"), Some("no-store"));
+    assert!(db
+        .peek_valid_auth_token(&reset_token, "password_reset")
+        .unwrap()
+        .is_some());
+
+    let reset_csrf = reset_page
+        .cookie("neoforum_auth_csrf")
+        .expect("reset csrf cookie");
+    let reset_result = send_http(
+        addr,
+        "POST",
+        "/reset-password",
+        Some(&format!("neoforum_auth_csrf={reset_csrf}")),
+        &[],
+        Some(&format!(
+            "csrf_token={reset_csrf}&token={reset_token}&new_password=Hawk-River-Lantern-Quartz%2137&confirm_password=Hawk-River-Lantern-Quartz%2137"
+        )),
+    )
+    .await;
+    assert_eq!(reset_result.status, 303);
+    assert_eq!(
+        reset_result.header("location"),
+        Some("/login?notice=password_reset")
+    );
+    assert!(db
+        .peek_valid_auth_token(&reset_token, "password_reset")
+        .unwrap()
+        .is_none());
+    assert!(db
+        .login_user("member", "Hawk-River-Lantern-Quartz!37")
+        .unwrap()
+        .is_some());
+}
+
+#[tokio::test]
+async fn csp_nonce_matches_json_ld_and_script_policy_blocks_inline_code() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin(
+        "admin",
+        "admin@example.test",
+        "Hawk-River-Lantern-Quartz!37",
+    )
+    .unwrap();
+    let category_id = create_test_forum(&db, "General", "everyone", "everyone");
+    let (thread_id, slug) = db
+        .create_thread(
+            category_id,
+            1,
+            "CSP nonce verification",
+            None,
+            "A thread for checking JSON-LD script nonces.",
+            false,
+        )
+        .unwrap();
+    let addr = spawn_app(AppState::new(db)).await;
+    let page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{slug}.{thread_id}/"),
+        None,
+        &[],
+        None,
+    )
+    .await;
+
+    assert_eq!(page.status, 200);
+    let csp = page.header("content-security-policy").unwrap();
+    let script_src = csp
+        .split(';')
+        .find(|directive| directive.trim_start().starts_with("script-src "))
+        .expect("script-src CSP directive");
+    assert!(script_src.contains("'nonce-"));
+    assert!(!script_src.contains("unsafe-inline"));
+    assert!(csp.contains("object-src 'none'"));
+    assert!(csp.contains("base-uri 'none'"));
+    let nonce = script_src
+        .split("'nonce-")
+        .nth(1)
+        .and_then(|value| value.split('\'').next())
+        .expect("CSP nonce value");
+    assert!(page.body.contains("application/ld+json"));
+    assert!(page.body.contains(&format!("nonce=\"{nonce}\"")));
+    assert!(!page.body.contains("onclick="));
+    assert!(!page.body.contains("onsubmit="));
 }
 
 #[tokio::test]
@@ -994,7 +1179,7 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
 
     // Complete setup under /social/install with scoped cookie
     let setup_body = format!(
-        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=StrongPass1234&password_confirm=StrongPass1234&csrf_token={pre_csrf}"
+        "forum_name=NeoTiler+Community&forum_logo_url=&language=en&username=admin&email=admin%40example.com&password=Hawk-River-Lantern-Quartz%2137&password_confirm=Hawk-River-Lantern-Quartz%2137&csrf_token={pre_csrf}"
     );
     let setup_res = send_http(
         addr,
@@ -1675,7 +1860,7 @@ async fn post_controls_follow_login_reply_and_hidden_post_permissions() {
     assert!(member_thread
         .body
         .contains("class=\"nf-post-btn post-quote-button\""));
-    assert!(member_thread.body.contains("onclick=\"quotePost(this)\""));
+    assert!(member_thread.body.contains("data-action=\"quote-post\""));
     let hidden_card = member_thread
         .body
         .split_once(&format!("id=\"post-{}\"", reply.id))

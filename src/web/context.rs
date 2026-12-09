@@ -5,7 +5,10 @@ use crate::{
     normalize_base_path,
     permissions::Actor,
     prefix_url,
-    security::{cookie_secure_flag, cookie_value, RateLimiter, VISITOR_COOKIE},
+    security::{
+        cookie_name, cookie_secure_flag, cookie_value, generate_token, CspNonce, RateLimiter,
+        VISITOR_COOKIE,
+    },
 };
 use askama::Template;
 use axum::{
@@ -115,7 +118,7 @@ pub(crate) struct PageChrome {
 }
 
 pub(crate) fn session_token(headers: &HeaderMap) -> Option<String> {
-    cookie_value(headers, SESSION_COOKIE)
+    cookie_value(headers, &cookie_name(SESSION_COOKIE))
 }
 
 pub(crate) fn email_verification_banner_visible(
@@ -346,7 +349,8 @@ pub(crate) fn session_cookie_response_with_persistence(
     let secure = cookie_secure_flag();
     let max_age = if remember_me { "; Max-Age=1209600" } else { "" };
     let value = format!(
-        "{SESSION_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict{max_age}{secure}"
+        "{}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict{max_age}{secure}",
+        cookie_name(SESSION_COOKIE)
     );
     if let Ok(value) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -357,7 +361,8 @@ pub(crate) fn session_cookie_response_with_persistence(
 pub(crate) fn clear_session_cookie(mut response: Response, cookie_path: &str) -> Response {
     let secure = cookie_secure_flag();
     let value = format!(
-        "{SESSION_COOKIE}=; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
+        "{}=; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=0{secure}",
+        cookie_name(SESSION_COOKIE)
     );
     if let Ok(value) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -372,7 +377,8 @@ pub(crate) fn visitor_cookie_response(
 ) -> Response {
     let secure = cookie_secure_flag();
     let value = format!(
-        "{VISITOR_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Lax; Max-Age=86400{secure}"
+        "{}={token}; Path={cookie_path}; HttpOnly; SameSite=Lax; Max-Age=86400{secure}",
+        cookie_name(VISITOR_COOKIE)
     );
     if let Ok(value) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, value);
@@ -419,7 +425,18 @@ pub(crate) fn render_html<T: Template>(tmpl: T) -> Response {
 
 pub(crate) fn render_html_status<T: Template>(status: StatusCode, tmpl: T) -> Response {
     match tmpl.render() {
-        Ok(html) => (status, Html(html)).into_response(),
+        Ok(html) => {
+            const CSP_NONCE_PLACEHOLDER: &str = "__NEOFORUM_CSP_NONCE__";
+            if html.contains(CSP_NONCE_PLACEHOLDER) {
+                let nonce = generate_token();
+                let html = html.replace(CSP_NONCE_PLACEHOLDER, &nonce);
+                let mut response = (status, Html(html)).into_response();
+                response.extensions_mut().insert(CspNonce(nonce));
+                response
+            } else {
+                (status, Html(html)).into_response()
+            }
+        }
         Err(err) => {
             tracing::error!(?err, "template render failed");
             (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error").into_response()

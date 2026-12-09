@@ -1,42 +1,121 @@
-# OWASP ASVS Review
+# OWASP ASVS 5.0.0 Review
 
-This is the security review tracker for NeoForum. It uses the stable OWASP ASVS 5.0.0 release as its baseline. It is an engineering checklist, not a certification or independent penetration test. Review each requirement against implementation and runtime evidence before changing its status to **Verified**.
+This is NeoForum's internal, requirement-level engineering tracker against the stable [OWASP ASVS 5.0.0 requirements](https://github.com/OWASP/ASVS/blob/v5.0.0_release/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv). It is not an independent penetration test, a certification, or a claim of ASVS conformance. The target is every applicable Level 1 requirement and the selected Level 2 requirements listed below. Code evidence alone does not verify reverse-proxy, mail-provider, browser, or production-host behavior.
 
-Reference: [OWASP ASVS 5.0.0](https://asvs.owasp.org/), [official downloads](https://asvs.owasp.org/downloads/).
+## Status meanings
 
-## Status key
+- **Code present; verify locally** — implementation is present, but the listed journey or behavior still needs local test evidence.
+- **Deployment evidence needed** — application configuration is present; the installed proxy, TLS endpoint, or host must be inspected before release.
+- **Gap** — a known missing requirement or decision.
+- **N/A** — the application does not implement the described protocol or capability; the reason is recorded.
+- **Verified locally** — code and the named local automated check were exercised. This is not production evidence.
 
-- **Implemented, verify** — code exists; requirement still needs a targeted check and evidence.
-- **Gap** — known missing behavior or design decision.
-- **N/A review** — applicability must be recorded with a reason.
-- **Verified** — requirement was checked against current code and suitable runtime evidence; include the evidence below.
+## Applicable Level 1 requirements
 
-## First-pass applicable areas
+| Requirement | Applicability and implementation evidence | Status / next evidence |
+| --- | --- | --- |
+| V1.2.1 | Server-rendered Askama HTML; templates escape ordinary values. Markdown output is sanitized in `src/markdown.rs`. | Code present; verify locally with output-encoding and Markdown lifecycle tests. |
+| V1.2.2 | Redirects, URLs, user website fields, social links, and file URLs are validated/constructed in `src/web`, `src/security.rs`, and `src/markdown.rs`. Newly generated reset and verification links carry tokens in URL fragments and submit them in POST bodies; previously issued path links still have a compatibility redirect. | Code present; verify local fragment flow and unsafe URL rejection. |
+| V1.2.3 | Structured data is serialized with `serde_json`; templates and JavaScript use explicit values. | Code present; verify JSON-LD and user-controlled text tests. |
+| V1.2.4 | SQLite statements use bound parameters in `src/db`; dynamically selected SQL fragments are built from fixed internal allowlists. | Code present; verify query construction review and existing DB tests. |
+| V1.2.5 | The application does not execute OS commands from request data; operational actions use Rust filesystem and SQLite APIs. | Code present; verify source search for process execution before release. |
+| V1.3.1 | User posts use Markdown rather than accepted raw HTML; rendered HTML is sanitized with `ammonia`. | Code present; verify Markdown sanitization tests. |
+| V1.3.2 | No user-controlled dynamic code execution is intended; browser behavior uses self-hosted JavaScript. | Code present; verify `eval`, `Function`, and equivalent sink search. |
+| V1.5.1 | No XML parser or XML upload/import flow is present. | N/A — NeoForum does not parse XML. |
+| V2.1.1 | Input rules are documented in `docs/SECURITY.md`; form constraints are enforced by handlers and DB constraints. | Code present; verify the documented validation matrix matches all security-sensitive forms. |
+| V2.2.1 | Usernames, email, passwords, URLs, image data, request bodies, and role/action values are validated at server handlers. | Code present; verify lifecycle and malformed-input tests. |
+| V2.2.2 | Validation runs in trusted Rust handlers and database helpers; browser checks are only usability hints. | Code present; verify handlers do not rely on client-side validation. |
+| V2.3.1 | Install, login, reset, verification, moderation, and account workflows enforce server-side authorization, expiry, CSRF, and single-use tokens. | Code present; verify state-transition tests. |
+| V3.2.1 | Uploads are restricted to PNG/JPEG/WebP signatures and generated filenames; Markdown is sanitized; uploads are served as static files. | Code present; verify MIME and direct-upload URL behavior. |
+| V3.2.2 | Client-side text uses DOM text APIs; server-rendered values use Askama escaping. | Code present; verify JavaScript sink search and XSS lifecycle tests. |
+| V3.3.1 | With `NEOFORUM_COOKIE_SECURE=1`, all cookies carry `Secure` and the `__Secure-` prefix. Plain names are limited to local HTTP development. | Deployment evidence needed — inspect that production sets the flag and verify all `Set-Cookie` headers over HTTPS. |
+| V3.4.1 | `NEOFORUM_COOKIE_SECURE=1` enables HSTS with `max-age=31536000`; the deployment guide configures HTTPS at Caddy/Nginx. | Deployment evidence needed — inspect HTTPS responses from the installed reverse proxy. |
+| V3.4.2 | NeoForum does not emit `Access-Control-Allow-Origin` or enable CORS. | N/A — cross-origin browser access is not supported; same-origin policy applies. |
+| V3.5.1 | Authenticated state changes require session CSRF tokens; unauthenticated auth flows use double-submit CSRF cookies. | Code present; verify all POST routes and CSRF lifecycle tests. |
+| V3.5.2 | NeoForum does not rely on CORS preflight for protection. | N/A — CORS is not enabled. |
+| V3.5.3 | State-changing routes use POST; notification reads and unsubscribe confirmation GETs are read-only. | Code present; verify route inventory contains no GET mutation. |
+| V4.1.1 | Axum responses, Askama pages, JSON exports, and `ServeDir` resources set response media types. | Code present; verify content types for success, error, JSON, and static responses. |
+| V4.4.1 | No WebSocket endpoint exists. | N/A — NeoForum uses ordinary HTTP and HTMX requests. |
+| V5.2.1 | Global body cap is 64 KiB, selected image routes have explicit higher caps, and decoded uploads are limited to 300 KiB. | Code present; verify request and decoded-size boundary tests. |
+| V5.2.2 | Only PNG/JPEG/WebP are accepted; declared MIME and magic bytes must agree; filenames are generated internally. | Code present; verify malformed signature and MIME mismatch tests. |
+| V5.3.1 | Upload directory is served by `ServeDir`; file types are image-only and there is no runtime code interpreter for uploaded files. | Code present; verify deployed static-file behavior and content types. |
+| V5.3.2 | Stored upload names are generated from fixed stems and random tokens; submitted filenames are not used as filesystem paths. | Code present; verify upload/path tests. |
+| V6.1.1 | Login, registration, install, reset, verification, search, posting, and attachment rate limits are described in `docs/SECURITY.md`. | Code present; verify documentation values against handler configuration. |
+| V6.2.1 | User-set passwords require 12–128 UTF-8 bytes, exceeding the 8-character minimum. | Code present; verify all password entry points. |
+| V6.2.2 | Members can change their password in `/account/security`. | Code present; verify account lifecycle test. |
+| V6.2.3 | Password change requires the current password and a new password; reset is a separate expiring-token flow. | Code present; verify current-password failure and success paths. |
+| V6.2.4 | `password_meets_policy` uses zxcvbn's bundled common-password dictionary (30,000 entries) and requires score 3 or higher at install, registration, reset, and password change. | Code present; verify common, contextual, and passphrase cases at each entry point. |
+| V6.2.5 | The backend does not require a mix of uppercase, lowercase, digits, or symbols; guessability scoring is used instead. | Code present; verify long passphrase acceptance. |
+| V6.2.6 | Password inputs use `type=password`; the UI includes an explicit temporary visibility toggle. | Code present; verify install, registration, reset, and change forms. |
+| V6.2.7 | No code disables paste or browser password managers; fields have password-manager autocomplete values. | Code present; verify browser behavior on supported browsers. |
+| V6.2.8 | The password string is passed unchanged to zxcvbn and Argon2; no trimming, case folding, or truncation is applied. | Code present; verify exact-input handling. |
+| V6.3.1 | Authentication rate limits are applied by client IP without account lockout; optional Turnstile protects registration. | Code present; verify rate-limit and enumeration behavior. |
+| V6.3.2 | Fresh installs create no default account; the first administrator is explicitly chosen during installation. | Code present; verify clean-install flow. |
+| V6.4.1 | No generated initial password is used. Email verification tokens are random, one-use, and expire after 24 hours; reset tokens are one-use and expire after 30 minutes. | Code present; verify token lifecycle and password policy separation. |
+| V6.4.2 | Password hints and knowledge-based recovery questions are not implemented. | Code present; verify auth templates and routes. |
+| V7.2.1 | Session tokens are verified against server-side SQLite session state. | Code present; verify login and revocation tests. |
+| V7.2.2 | Session tokens are dynamically generated opaque reference tokens, not static secrets. | Code present; verify token-generation call sites. |
+| V7.2.3 | Session identifiers use the CSPRNG-backed 64-character alphanumeric token generator. | Code present; verify generator and uniqueness behavior. |
+| V7.2.4 | Successful authentication issues a new session and revokes an existing browser session. | Code present; verify login/registration rotation tests. |
+| V7.4.1 | Logout deletes backend session state and expires the cookie; session expiry is checked server-side. | Code present; verify logout and expiry tests. |
+| V7.4.2 | Bans, account deletion, password reset, and privilege changes revoke affected sessions. | Code present; verify each revocation path. |
+| V8.1.1 | Role, node-visibility, posting, and moderation rules are described in `docs/SECURITY.md` and centralized in `src/permissions.rs`. | Code present; verify documentation against permission tests. |
+| V8.2.1 | Function-level permissions are enforced in Rust handlers, not only templates. | Code present; verify admin/moderation route tests. |
+| V8.2.2 | Data-specific checks protect private nodes, threads, posts, reports, and member actions. | Code present; verify direct-ID and private-node tests. |
+| V8.3.1 | Authorization is checked at the trusted handler/database layer; browser controls only reflect access. | Code present; verify direct-route permission tests. |
+| V11.3.1 | NeoForum does not encrypt application data with block ciphers. Password hashing and token hashing are tracked under V11.4. | N/A — no application-level block encryption is implemented. |
+| V11.3.2 | NeoForum does not implement application-level encryption algorithms or modes. | N/A — transport TLS is configured at the reverse proxy/provider boundary and tracked under V12. |
+| V11.4.1 | Passwords use Argon2; one-time tokens and viewer identifiers use SHA-256; randomness uses `rand`'s secure RNG. | Code present; verify algorithm inventory and call sites. |
+| V12.1.1 | The application binary does not terminate public TLS; the documented Caddy/Nginx edge is responsible for TLS 1.2/1.3. | Deployment evidence needed — verify the live proxy's enabled protocol versions. |
+| V12.2.1 | Browser traffic and HTTP-based provider calls are expected to use HTTPS; configured API providers use HTTPS endpoints. | Deployment evidence needed — verify public HTTPS and ensure no external API configuration falls back to HTTP. |
+| V12.2.2 | The public HTTPS certificate is supplied by Caddy or the operator's certificate authority. | Deployment evidence needed — inspect the installed certificate chain and hostname. |
+| V13.4.1 | Docker runtime contains only the binary and `static/`; systemd instructions install the binary and static files, not the repository. | Code present; verify the actual deployment directory has no source-control metadata. |
+| V14.2.1 | Newly generated reset/verification links put tokens in URL fragments; the fragment is moved into a POST body and removed from the address bar. Legacy path links still accept previously sent links and redirect to fragments without consuming tokens. | Local tests verify new POST flows and legacy redirects. Requirement remains open until previously issued path-style links have expired; those requests still expose tokens in the incoming URL. |
+| V14.3.1 | Dynamic HTML/JSON and cookie-setting or non-GET responses use `Cache-Control: no-store`; logout expires the session cookie. | Code present; verify local authenticated navigation and back-button behavior in supported browsers. |
+| V15.1.1 | Vulnerability remediation windows are defined in `docs/SECURITY.md`. | Code present; review the policy at every dependency release. |
+| V15.2.1 | CI runs a RustSec advisory audit on dependency changes. | Code present; verify the workflow's advisory result before release. |
+| V15.3.1 | Handlers and template view models return explicit fields; account export is a separate authenticated endpoint. | Code present; verify DTO/response review and account export test. |
 
-| ASVS area | NeoForum surface | Status | Evidence / next action |
-| --- | --- | --- | --- |
-| V2 Authentication | registration, login, password reset, email verification | Implemented, verify | `src/web/auth.rs`, `src/db/users.rs`; verify lockout/rate-limit and reset-token lifecycle behavior. |
-| V3 Session Management | server-side sessions, CSRF, cookies | Implemented, verify | `src/web/context.rs`, `src/db/users.rs`; verify rotation, expiry, logout, and cookie behavior in a running deployment. |
-| V4 Access Control | `Actor`, private categories, moderation routes | Implemented, verify | `src/permissions.rs`, `src/db/nodes.rs`; review every route and direct-object access path. |
-| V5 Validation, Sanitization and Encoding | forms, Markdown, HTML templates | Implemented, verify | `src/security.rs`, `src/markdown.rs`; review all user-controlled output and boundaries. |
-| V6 Stored Cryptography | password hashes and token hashes | Implemented, verify | `src/db/users.rs`, `src/security.rs`; confirm algorithm/parameter policy and key handling. |
-| V7 Error Handling and Logging | HTTP errors, tracing, moderation audit | Implemented, verify | `src/web/context.rs`, `src/db/moderation.rs`; check secrets and personal data are not logged. |
-| V8 Data Protection | profile export, account anonymization, backups | Gap | Define retention/erasure policy for backups, mail logs, reports, and other records tied to a deleted account. |
-| V10 Malicious Code | dependencies and client scripts | Implemented, verify | HTMX 2.0.4 is self-hosted in `static/js/htmx.min.js` and `unpkg.com` removed from CSP; continue dependency update reviews. |
-| V12 Files and Resources | avatar upload and request limits | Implemented, verify | `src/security.rs`; verify image decoding, storage permissions, and cleanup paths. |
-| V13 API and Web Service | Axum routes and HTMX endpoints | Implemented, verify | `src/web/routes.rs`, handlers; review authorization, CSRF, and rate limiting per route. |
-| V14 Configuration | environment settings and deployment | Gap | Review production secrets, debug configuration, trusted proxy assumptions, and secure defaults. |
+## Selected Level 2 requirements
 
-## Review log
+| Requirement | Evidence | Status / next evidence |
+| --- | --- | --- |
+| V3.3.2 | Session and CSRF cookies use `SameSite=Strict`; the anonymous visitor cookie uses `Lax`. | Code present; verify browser flows and HTTPS cookies. |
+| V3.3.4 | Session, visitor, and pre-auth CSRF values are `HttpOnly` and delivered through `Set-Cookie`. | Code present; verify all cookie issuance and clearing paths. |
+| V3.4.3 | Global CSP includes `object-src 'none'`, `base-uri 'none'`, explicit source lists, and a per-response nonce for JSON-LD scripts. Inline JavaScript and event-handler attributes were moved to self-hosted scripts and delegated listeners. | Verified locally — `csp_nonce_matches_json_ld_and_script_policy_blocks_inline_code` confirms the response nonce matches the JSON-LD tags and the script policy omits `unsafe-inline`. Browser behavior remains to be checked on the release candidate. |
+| V6.2.9 | Backend allows passwords up to 128 bytes, so at least 64 ASCII characters are permitted. | Code present; verify a 64-character passphrase with policy scoring. |
+| V7.3.2 | Sessions have an absolute expiry (14 days when remembered; otherwise browser-session cookie with the database expiry policy). | Code present; verify expiry behavior and document the no-remember duration. |
+| V11.4.2 | Passwords are hashed with the `argon2` crate's Argon2id default parameters. | Code present; record effective parameters and local verification evidence. |
+| V14.3.2 | Sensitive HTML/JSON and session-changing responses use `Cache-Control: no-store`. | Code present; verify browser cache behavior. |
 
-| Date | Reviewer | Scope | Result |
-| --- | --- | --- | --- |
-| 2026-12-04 | NeoForum maintainers | Initial applicability map | Areas and evidence locations recorded; no ASVS conformance claim made. |
-| 2026-12-06 | NeoForum maintainers | V10 client script supply chain | Self-hosted `htmx.min.js` v2.0.4 and removed `https://unpkg.com` from CSP `script-src`. |
+## Reviewed as not applicable
+
+The following ASVS areas are not implemented by NeoForum and should stay N/A while that remains true:
+
+- **V1.5.1 XML/XXE:** no XML parser or XML input feature.
+- **V3.4.2 / V3.5.2 CORS:** no CORS response headers or preflight-based security.
+- **V4.4.1–V4.4.4 WebSocket:** no WebSocket endpoint is implemented; HTTP endpoints use Axum routes. V4.3 GraphQL requirements are Level 2 and not selected for this target.
+- **V9.1.1–V9.1.3 and V9.2.1 Self-contained Tokens:** browser sessions and auth links use opaque server-side tokens, not JWT or other self-contained tokens.
+- **V10 OAuth/OIDC:** no OAuth/OIDC client, identity provider, or authorization server; this includes the Level 1 authorization-server requirements V10.4.1–V10.4.5.
+- **V11.3.1–V11.3.2 application encryption:** no application-level block encryption. Revisit if encrypted fields or archives are introduced.
+- **V17 WebRTC:** no TURN, signaling, or media service.
+
+N/A decisions must be revisited if an API, SSO, importer, real-time feature, or new file format adds one of these surfaces.
+
+## Local review log
+
+| Date | Scope | Result |
+| --- | --- | --- |
+| 2026-12-09 | ASVS 5.0.0 chapter and requirement mapping | Replaced the stale 4.x chapter map with the v5.0.0 requirement IDs. |
+| 2026-12-09 | Auth link transport | `cargo test --locked`: `authentication_tokens_stay_out_of_paths_and_get_is_read_only` passed, including legacy redirects, read-only GETs, and POST token submission. |
+| 2026-12-09 | Password policy | `cargo test --locked`: `password_policy_rejects_common_and_contextual_passwords_but_allows_passphrases` passed; the shared policy is used by install, registration, reset, and account password change. |
+| 2026-12-09 | Local verification | `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (50 unit and 10 HTTP lifecycle tests), and `git diff --check` passed. |
+| 2026-12-09 | CSP and schema upgrade | `csp_nonce_matches_json_ld_and_script_policy_blocks_inline_code`, `upgrades_schema_v16_to_v17_without_losing_users_or_thread_follows`, and `repairs_a_missing_v17_column_even_when_the_migration_is_marked_applied` passed. Latest full-suite result: 52 unit and 10 HTTP lifecycle tests. |
 
 ## Updating this tracker
 
-1. Use the stable ASVS release linked above; record the version when it changes.
-2. Track specific requirement IDs from the official spreadsheet or JSON when reviewing a control. Record implementation and runtime evidence, not just file names.
-3. Mark requirements N/A only with a short rationale.
-4. Keep gaps open until the code and verification evidence are both present.
+1. Keep requirement IDs tied to the pinned ASVS 5.0.0 release above.
+2. Record the exact code, test, and deployment evidence; a filename alone is not verification.
+3. Keep production-only controls open until the live edge configuration is inspected.
+4. Mark N/A only with a reason, and revisit it when product scope changes.
+5. Do not use this checklist to claim certification or independent assurance.

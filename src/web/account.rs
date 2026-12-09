@@ -2,7 +2,10 @@ use crate::{
     db::ProfileUpdate,
     i18n::UiText,
     mail::{render_template, resolve_public_base_url, send_email, TemplateVars},
-    security::{client_ip, rate_limited_response, remove_uploaded_avatar, save_uploaded_avatar},
+    security::{
+        client_ip, password_meets_policy, rate_limited_response, remove_uploaded_avatar,
+        save_uploaded_avatar,
+    },
     web::{auth::valid_email, context::*, forms::*, templates::*},
 };
 use axum::{
@@ -478,7 +481,7 @@ pub(crate) async fn update_account_email_action(
                         &headers,
                         &state.base_path,
                     );
-                    let action_url = format!("{base_url}/verify-email/{raw_tok}");
+                    let action_url = format!("{base_url}/verify-email#{raw_tok}");
                     let (forum_name, _) = branded(&state);
                     let db_clone = state.db.clone();
                     let uname = ctx.username.clone();
@@ -579,7 +582,7 @@ pub(crate) async fn resend_verification_action(
         Err(err) => return db_error_response(&state, err, "create_email_verify_token"),
     };
     let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
-    let action_url = format!("{base_url}/verify-email/{raw_tok}");
+    let action_url = format!("{base_url}/verify-email#{raw_tok}");
     let (forum_name, _) = branded(&state);
     let tpl = match state.db.get_email_template("email_verification") {
         Ok(t) => t,
@@ -634,8 +637,7 @@ pub(crate) async fn change_account_password_action(
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    if form.new_password.len() < 12
-        || form.new_password.len() > 128
+    if !password_meets_policy(&form.new_password, &[ctx.username.as_str()])
         || form.new_password != form.confirm_password
     {
         return Redirect::to(&state.url("/account/security?err=password_invalid")).into_response();

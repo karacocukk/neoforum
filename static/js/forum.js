@@ -2,6 +2,43 @@
   var root = document.documentElement;
   var basePath = document.body.dataset.basePath || '';
 
+  document.addEventListener('click', function (event) {
+    var target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    var confirmControl = target.closest('[data-confirm-click]');
+    if (confirmControl && !window.confirm(confirmControl.dataset.confirmClick || 'Are you sure?')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+
+    var control = target.closest('[data-action]');
+    if (!control) return;
+    switch (control.dataset.action) {
+      case 'copy-post-link': window.copyPostLink(control.dataset.postUrl, control); break;
+      case 'toggle-post-quote': window.togglePostQuote(control); break;
+      case 'quote-post': window.quotePost(control); break;
+      case 'insert-selected-quotes': window.insertSelectedQuotes(); break;
+      case 'clear-selected-quotes': window.clearSelectedPostQuotes(); break;
+      case 'share-thread': if (window.shareThread) window.shareThread(control); break;
+      case 'copy-page-link': window.copyPageLink(control); break;
+      case 'toggle-filter-menu': window.toggleFilterMenu(); break;
+      case 'mark-row-read': window.markRowRead(control); break;
+      case 'scroll-top': window.scrollTo({ top: 0, behavior: 'smooth' }); break;
+      case 'scroll-bottom': window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }); break;
+    }
+  }, true);
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target instanceof HTMLFormElement ? event.target : null;
+    if (form && form.hasAttribute('data-confirm-submit')
+      && !window.confirm(form.dataset.confirmSubmit || 'Are you sure?')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
   document.body.addEventListener('htmx:configRequest', function (event) {
     var token = document.querySelector('meta[name="csrf-token"]')?.content;
     if (token) event.detail.headers['X-CSRF-Token'] = token;

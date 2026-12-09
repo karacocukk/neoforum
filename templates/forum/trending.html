@@ -17,8 +17,8 @@
 <meta name="twitter:title" content="{{ document_title }}" />
 <meta name="twitter:description" content="{{ meta_description }}" />
 <meta name="twitter:image" content="{{ og_image_url }}" />
-{% if is_homepage %}<script type="application/ld+json">{{ website_schema_json|safe }}</script>{% endif %}
-{% if !breadcrumb_schema_json.is_empty() %}<script type="application/ld+json">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
+{% if is_homepage %}<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ website_schema_json|safe }}</script>{% endif %}
+{% if !breadcrumb_schema_json.is_empty() %}<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
 {% endblock %}
 
 {% block content %}
@@ -192,7 +192,7 @@
     </div>
 
     <div class="filter-menu-wrap">
-      <button type="button" class="nf-filter-trigger{% if forum_filter.has_active %} is-filtered{% endif %}" onclick="toggleFilterMenu()">
+      <button type="button" class="nf-filter-trigger{% if forum_filter.has_active %} is-filtered{% endif %}" data-action="toggle-filter-menu">
         <span>{{ ui.filters }}</span>
         {% if forum_filter.active_count > 0 %}<span class="nf-filter-badge">{{ forum_filter.active_count }}</span>{% endif %}
         <span class="caret" aria-hidden="true">&#9662;</span>
@@ -319,7 +319,7 @@
           </span>
           <span class="meta-dot meta-dot-category">&middot;</span>
           <a href="{{ t.category_href(base_path) }}" class="meta-cat">{{ t.category_name }}</a>
-          {% if t.is_unread %}<button type="button" class="meta-pill-btn" hx-post="{{ base_path }}/threads/{{ t.id }}/read" onclick="markRowRead(this)">{{ ui.mark_read }}</button>{% endif %}
+          {% if t.is_unread %}<button type="button" class="meta-pill-btn" hx-post="{{ base_path }}/threads/{{ t.id }}/read" data-action="mark-row-read">{{ ui.mark_read }}</button>{% endif %}
           {% if t.is_locked %}
           <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
           {% endif %}

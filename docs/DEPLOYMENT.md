@@ -10,7 +10,7 @@ NeoForum compiles into a single Rust binary backed by SQLite in WAL mode. It is 
 | `NEOFORUM_BASE_PATH` | *(unset / root)* | Optional subpath mount prefix such as `/social` or `/forum` |
 | `NEOFORUM_DB` | `neo_forum.db` | SQLite database file path |
 | `NEOFORUM_UPLOADS_DIR` | Sibling `uploads/` directory beside `NEOFORUM_DB` | Optional persistent directory for logos, avatars, and post images |
-| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` behind HTTPS to enable `Secure` session/CSRF cookies and HSTS |
+| `NEOFORUM_COOKIE_SECURE` | *(unset)* | Set to `1` behind HTTPS to enable `Secure` cookies with the `__Secure-` prefix and one-year HSTS; leave unset for local HTTP development only |
 | `NEOFORUM_TRUST_PROXY` | *(unset)* | Set to `1` only behind a trusted reverse proxy so rate limits read `X-Forwarded-For` / `X-Real-IP` |
 | `NEOFORUM_TURNSTILE_SITE_KEY` | *(unset)* | Optional Cloudflare Turnstile public site key; used when the database setting is blank |
 | `NEOFORUM_TURNSTILE_SECRET_KEY` | *(unset)* | Optional Cloudflare Turnstile secret; used when the database setting is blank |
@@ -76,6 +76,7 @@ server {
     # TLS certificates managed by certbot or your CA
     ssl_certificate     /etc/letsencrypt/live/forum.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/forum.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
 
     location / {
         proxy_pass http://127.0.0.1:8080;
@@ -146,11 +147,15 @@ Notes on `backup` and `restore`:
 
 ## 6. Upgrade and Rollback Procedure
 
-1. Take a verified backup before upgrading: `neo_forum backup /var/backups/pre-upgrade.db`.
+1. Take a verified full backup before upgrading: `neo_forum backup /var/backups/pre-upgrade.tar.gz`. The supported forward path runs versioned SQLite migrations when the new binary starts; the current release migration path includes schema v16 to v17 and repairs a partially applied v17 migration.
 2. Stop the running service (`sudo systemctl stop neoforum`).
 3. Replace the `neo_forum` binary and `static/` directory with the new release. Keep the database and uploads directory together (or back both up); database backups do not include uploaded image files.
-4. Start the service (`sudo systemctl start neoforum`) and verify `neo_forum doctor` plus `GET /healthz`.
-5. To roll back, stop the service, restore the previous binary, run `neo_forum restore /var/backups/pre-upgrade.db`, and start the service.
+4. Start the service (`sudo systemctl start neoforum`) and verify `neo_forum doctor` reports the expected schema version and `GET /healthz` succeeds.
+5. Database downgrades are not supported. To roll back, stop the service, restore the previous binary and `static/`, run `neo_forum restore /var/backups/pre-upgrade.tar.gz`, and start the service. The full archive restores the database and uploads together.
+
+When upgrading from a build that used unprefixed cookie names, the first release configured with `NEOFORUM_COOKIE_SECURE=1` switches to `__Secure-` cookie names. Existing browser sessions will need to sign in again once; the server-side accounts and data are unchanged. Refresh any open login, install, or recovery forms after the upgrade so they receive the new CSRF cookie.
+
+Release workflows publish versioned Linux binaries with SHA-256 checksums and versioned container tags when a `vMAJOR.MINOR.PATCH` tag is pushed. The workflow refuses to replace an existing versioned release or image tag. Verify the checksum before installing a downloaded binary. Rolling `latest` images are a development convenience and are not a substitute for pinning a version tag.
 
 ## 7. SQLite / WAL Operational Limits
 

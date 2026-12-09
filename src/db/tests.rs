@@ -943,3 +943,97 @@ fn view_tracker_deduplicates_24h_and_batches_flushes_to_sqlite() {
     let (after_window, _) = db.get_thread_and_posts(tid1, false).unwrap().unwrap();
     assert_eq!(after_window.view_count, 3);
 }
+
+#[test]
+fn upgrades_schema_v16_to_v17_without_losing_users_or_thread_follows() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
+        .unwrap();
+    let member_id = db
+        .register_user("alice", "alice@example.com", "StrongPass5678")
+        .unwrap();
+    let category_id = db.create_category("General", "General forum").unwrap();
+    let (thread_id, _) = db
+        .create_thread(
+            category_id,
+            1,
+            "Followed thread",
+            None,
+            "Opening post",
+            false,
+        )
+        .unwrap();
+    assert!(db.toggle_thread_follow(member_id, thread_id).unwrap());
+
+    // Model the supported v16 schema: all current tables and data remain, but
+    // the three columns introduced by migration 17 and its marker are absent.
+    {
+        let conn = db.conn.lock().unwrap();
+        conn.execute_batch(
+            "ALTER TABLE users DROP COLUMN email_followed_replies;
+             ALTER TABLE users DROP COLUMN email_unsub_token;
+             ALTER TABLE thread_follows DROP COLUMN last_emailed_at;
+             DELETE FROM schema_migrations WHERE version = 17;",
+        )
+        .unwrap();
+    }
+
+    db.init_schema().unwrap();
+
+    let conn = db.conn.lock().unwrap();
+    let schema_version: i64 = conn
+        .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(schema_version, 17);
+
+    let (username, email_followed_replies, email_unsub_token): (String, i64, String) = conn
+        .query_row(
+            "SELECT username, email_followed_replies, email_unsub_token
+             FROM users WHERE id = ?1",
+            [member_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(username, "alice");
+    assert_eq!(email_followed_replies, 1);
+    assert!(email_unsub_token.is_empty());
+
+    let (follow_count, last_emailed_at): (i64, Option<String>) = conn
+        .query_row(
+            "SELECT COUNT(*), MAX(last_emailed_at)
+             FROM thread_follows WHERE user_id = ?1 AND thread_id = ?2",
+            (member_id, thread_id),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(follow_count, 1);
+    assert_eq!(last_emailed_at, None);
+}
+
+#[test]
+fn repairs_a_missing_v17_column_even_when_the_migration_is_marked_applied() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
+        .unwrap();
+
+    {
+        let conn = db.conn.lock().unwrap();
+        conn.execute_batch("ALTER TABLE users DROP COLUMN email_unsub_token")
+            .unwrap();
+    }
+
+    db.init_schema().unwrap();
+
+    let conn = db.conn.lock().unwrap();
+    let (username, email_unsub_token): (String, String) = conn
+        .query_row(
+            "SELECT username, email_unsub_token FROM users WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(username, "admin");
+    assert!(email_unsub_token.is_empty());
+}

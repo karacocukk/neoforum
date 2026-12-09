@@ -12,27 +12,13 @@
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css?v=2" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=69" />
   {% block head_extra %}{% endblock %}
+  <script src="{{ base_path }}/static/js/theme_init.js?v=1"></script>
   <script src="{{ base_path }}/static/js/htmx.min.js?v=2.0.4" defer></script>
-  <script src="{{ base_path }}/static/js/forum.js?v=1" defer></script>
+  <script src="{{ base_path }}/static/js/forum.js?v=2" defer></script>
   {% if stats.analytics_ga_id != "" %}
+  <script src="{{ base_path }}/static/js/analytics.js?v=1" data-ga-id="{{ stats.analytics_ga_id }}"></script>
   <script async src="https://www.googletagmanager.com/gtag/js?id={{ stats.analytics_ga_id }}"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', '{{ stats.analytics_ga_id }}');
-  </script>
   {% endif %}
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem('neo_theme_v3');
-        var w = localStorage.getItem('neo_width_v3');
-        if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
-        if (w === 'wide' || w === 'standard') document.documentElement.setAttribute('data-width', w);
-      } catch (e) {}
-    })();
-  </script>
 </head>
 <body data-base-path="{{ base_path }}" data-reported-label="{{ ui.reported_status }}" data-quote-attribution="{{ ui.quote_attribution }}" data-quote-selected-label="{{ ui.quote_selected }}" data-quote-expand-label="{{ ui.quote_expand }}">
   <header class="site-header" id="top">
@@ -306,10 +292,10 @@
     {% block content %}{% endblock %}
     <!-- Floating Up / Down Scroll Circles -->
     <div class="floating-nav" aria-label="{{ ui.aria_page_jump }}">
-      <button type="button" class="float-btn" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" title="{{ ui.scroll_to_top }}" aria-label="{{ ui.scroll_to_top }}">
+      <button type="button" class="float-btn" data-action="scroll-top" title="{{ ui.scroll_to_top }}" aria-label="{{ ui.scroll_to_top }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
       </button>
-      <button type="button" class="float-btn" onclick="window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'})" title="{{ ui.scroll_to_bottom }}" aria-label="{{ ui.scroll_to_bottom }}">
+      <button type="button" class="float-btn" data-action="scroll-bottom" title="{{ ui.scroll_to_bottom }}" aria-label="{{ ui.scroll_to_bottom }}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg>
       </button>
     </div>

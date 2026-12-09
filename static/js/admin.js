@@ -390,9 +390,9 @@
       var username = panel.getAttribute('data-sample-user') || 'admin';
       var email = panel.getAttribute('data-sample-email') || 'member@example.com';
       var actionUrl = key === 'password_reset'
-        ? site + '/reset-password/example-preview-token'
+        ? site + '/reset-password#example-preview-token'
         : key === 'email_verification'
-          ? site + '/verify-email/example-preview-token'
+          ? site + '/verify-email#example-preview-token'
           : key === 'followed_reply'
             ? site + '/threads/sample-discussion.1/#post-2'
             : site;

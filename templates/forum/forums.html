@@ -17,8 +17,8 @@
 <meta name="twitter:title" content="{{ document_title }}" />
 <meta name="twitter:description" content="{{ meta_description }}" />
 <meta name="twitter:image" content="{{ og_image_url }}" />
-{% if is_homepage %}<script type="application/ld+json">{{ website_schema_json|safe }}</script>{% endif %}
-{% if !breadcrumb_schema_json.is_empty() %}<script type="application/ld+json">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
+{% if is_homepage %}<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ website_schema_json|safe }}</script>{% endif %}
+{% if !breadcrumb_schema_json.is_empty() %}<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
 {% endblock %}
 
 {% block content %}

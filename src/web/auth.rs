@@ -1,14 +1,14 @@
 use crate::{
     mail::{render_template, resolve_public_base_url, send_email, TemplateVars},
     security::{
-        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, pre_auth_csrf_token,
-        rate_limited_response, verify_pre_auth_csrf,
+        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, password_meets_policy,
+        pre_auth_csrf_token, rate_limited_response, verify_pre_auth_csrf,
     },
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form,
 };
@@ -213,8 +213,7 @@ pub(crate) async fn register_action(
     if !valid_email(email) {
         return (StatusCode::BAD_REQUEST, ui_text(&state).error_email_invalid).into_response();
     }
-    if form.password.len() < 12
-        || form.password.len() > 128
+    if !password_meets_policy(&form.password, &[username, email])
         || form.password != form.password_confirm
     {
         return (
@@ -254,7 +253,7 @@ pub(crate) async fn register_action(
                         .create_auth_token(new_user_id, "email_verify", 1440)
                     {
                         Ok(raw_tok) => {
-                            let action_url = format!("{base_url}/verify-email/{raw_tok}");
+                            let action_url = format!("{base_url}/verify-email#{raw_tok}");
                             match state.db.get_email_template("email_verification") {
                                 Ok(tpl) => {
                                     let rendered = render_template(
@@ -533,7 +532,7 @@ pub(crate) async fn forgot_password_action(
             if let Ok(raw_tok) = state.db.create_auth_token(user_id, "password_reset", 30) {
                 let base_url =
                     resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
-                let action_url = format!("{base_url}/reset-password/{raw_tok}");
+                let action_url = format!("{base_url}/reset-password#{raw_tok}");
                 let (forum_name, _) = branded(&state);
                 let db_clone = state.db.clone();
                 tokio::spawn(async move {
@@ -573,29 +572,73 @@ pub(crate) async fn forgot_password_action(
     Redirect::to(&state.url("/forgot-password?notice=sent")).into_response()
 }
 
-pub(crate) async fn reset_password_page(
+pub(crate) async fn legacy_reset_password_redirect(
     State(state): State<AppState>,
     Path(token): Path<String>,
+) -> Response {
+    let target = if valid_auth_link_token(&token) {
+        state.url(&format!("/reset-password#{token}"))
+    } else {
+        state.url("/reset-password?err=invalid_token")
+    };
+    let mut response = Redirect::to(&target).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+pub(crate) async fn legacy_verify_email_redirect(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> Response {
+    let target = if valid_auth_link_token(&token) {
+        state.url(&format!("/verify-email#{token}"))
+    } else {
+        state.url("/verify-email")
+    };
+    let mut response = Redirect::to(&target).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+pub(crate) async fn reset_password_page(
+    State(state): State<AppState>,
     Query(query): Query<AuthPageQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let chrome = load_page_chrome(&state, &headers);
+    let show_form = query.err.as_deref() != Some("invalid_token");
+    reset_password_response(&state, &headers, "", query.err.as_deref(), show_form)
+}
+
+fn reset_password_response(
+    state: &AppState,
+    headers: &HeaderMap,
+    token: &str,
+    error: Option<&str>,
+    show_form: bool,
+) -> Response {
+    let chrome = load_page_chrome(state, headers);
     let mut ui = chrome.ui.clone();
-    set_session_email_verification_banner(&state, &headers, &mut ui);
-    let peek = state
-        .db
-        .peek_valid_auth_token(&token, "password_reset")
-        .ok()
-        .flatten();
-    let (token_valid, target_username) = match peek {
-        Some((_, uname, _)) => (true, uname),
-        None => (false, String::new()),
+    set_session_email_verification_banner(state, headers, &mut ui);
+    let peek = if token.is_empty() {
+        None
+    } else {
+        state
+            .db
+            .peek_valid_auth_token(token, "password_reset")
+            .ok()
+            .flatten()
     };
-    let error_text = match query.err.as_deref() {
+    let resolved_form = show_form && (token.is_empty() || peek.is_some());
+    let target_username = peek.map(|(_, username, _)| username).unwrap_or_default();
+    let error_text = match error {
         Some("password_invalid") => ui.error_password_invalid.clone(),
         _ => String::new(),
     };
-    let csrf_token = pre_auth_csrf_token(&headers);
+    let csrf_token = pre_auth_csrf_token(headers);
     let response = render_html(ResetPasswordTemplate {
         account_name: chrome.session.account_name,
         account_avatar_url: chrome.session.account_avatar_url,
@@ -606,8 +649,8 @@ pub(crate) async fn reset_password_page(
         is_admin: chrome.session.is_admin,
         csrf_token: csrf_token.clone(),
         active_tab: "reset-password".into(),
-        token,
-        token_valid,
+        token: token.to_string(),
+        token_valid: resolved_form,
         target_username,
         error_text,
         stats: default_stats(&state.db),
@@ -619,7 +662,6 @@ pub(crate) async fn reset_password_page(
 pub(crate) async fn reset_password_action(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    Path(token): Path<String>,
     headers: HeaderMap,
     Form(form): Form<ResetPasswordForm>,
 ) -> Response {
@@ -634,16 +676,33 @@ pub(crate) async fn reset_password_action(
     if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
         return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
     }
-    if form.new_password.len() < 12
-        || form.new_password.len() > 128
+    if !valid_auth_link_token(&form.token) {
+        return reset_password_response(&state, &headers, "", Some("invalid_token"), false);
+    }
+    let target_username = match state
+        .db
+        .peek_valid_auth_token(&form.token, "password_reset")
+    {
+        Ok(Some((_, username, _))) => username,
+        Ok(None) => {
+            return reset_password_response(&state, &headers, "", Some("invalid_token"), false)
+        }
+        Err(err) => return db_error_response(&state, err, "peek_password_reset_token"),
+    };
+    if !password_meets_policy(&form.new_password, &[target_username.as_str()])
         || form.new_password != form.confirm_password
     {
-        return Redirect::to(&state.url(&format!("/reset-password/{token}?err=password_invalid")))
-            .into_response();
+        return reset_password_response(
+            &state,
+            &headers,
+            &form.token,
+            Some("password_invalid"),
+            true,
+        );
     }
     match state
         .db
-        .consume_password_reset_token(&token, &form.new_password)
+        .consume_password_reset_token(&form.token, &form.new_password)
     {
         Ok(Some(_)) => clear_pre_auth_csrf_cookie(
             Redirect::to(&state.url("/login?notice=password_reset")).into_response(),
@@ -656,16 +715,11 @@ pub(crate) async fn reset_password_action(
 
 pub(crate) async fn verify_email_page(
     State(state): State<AppState>,
-    Path(token): Path<String>,
     headers: HeaderMap,
 ) -> Response {
     let chrome = load_page_chrome(&state, &headers);
-    let (verified, verified_username) = match state.db.consume_email_verification_token(&token) {
-        Ok(Some(uname)) => (true, uname),
-        Ok(None) => (false, String::new()),
-        Err(err) => return db_error_response(&state, err, "consume_email_verification_token"),
-    };
-    render_html(VerifyEmailTemplate {
+    let csrf_token = pre_auth_csrf_token(&headers);
+    let response = render_html(VerifyEmailTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         site_name: chrome.site_name,
@@ -673,13 +727,69 @@ pub(crate) async fn verify_email_page(
         is_admin: chrome.session.is_admin,
         account_name: chrome.session.account_name,
         account_avatar_url: chrome.session.account_avatar_url,
-        csrf_token: chrome.session.csrf_token,
+        csrf_token: csrf_token.clone(),
         active_tab: "account".into(),
+        awaiting_confirmation: true,
+        verified: false,
+        verified_username: String::new(),
+        stats: default_stats(&state.db),
+        render_us: 0,
+    });
+    attach_pre_auth_csrf_cookie(response, &csrf_token, state.cookie_path())
+}
+
+pub(crate) async fn verify_email_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Form(form): Form<VerifyEmailForm>,
+) -> Response {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "verify_email", 10, Duration::from_secs(900))
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !verify_pre_auth_csrf(&headers, &form.csrf_token) {
+        return (StatusCode::FORBIDDEN, ui_text(&state).error_csrf_invalid).into_response();
+    }
+    let (verified, verified_username) = if !valid_auth_link_token(&form.token) {
+        (false, String::new())
+    } else {
+        match state.db.consume_email_verification_token(&form.token) {
+            Ok(Some(username)) => (true, username),
+            Ok(None) => (false, String::new()),
+            Err(err) => return db_error_response(&state, err, "consume_email_verification_token"),
+        }
+    };
+    let chrome = load_page_chrome(&state, &headers);
+    let response = render_html(VerifyEmailTemplate {
+        ui: chrome.ui,
+        base_path: chrome.base_path,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: String::new(),
+        active_tab: "account".into(),
+        awaiting_confirmation: false,
         verified,
         verified_username,
         stats: default_stats(&state.db),
         render_us: 0,
-    })
+    });
+    if verified {
+        clear_pre_auth_csrf_cookie(response, state.cookie_path())
+    } else {
+        response
+    }
+}
+
+fn valid_auth_link_token(token: &str) -> bool {
+    token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
 #[cfg(test)]

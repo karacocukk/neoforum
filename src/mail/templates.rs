@@ -382,7 +382,7 @@ mod tests {
             site_url: "https://forum.example.com",
             username: "<script>alert(1)</script>",
             email: "u@example.com",
-            action_url: "https://forum.example.com/reset-password/abc?x=1&y=2",
+            action_url: "https://forum.example.com/reset-password#abc?x=1&y=2",
             expires_minutes: 30,
         };
         let rendered = render_template(&tpl, &vars);

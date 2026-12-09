@@ -473,19 +473,54 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                 [],
             );
         }
-        if version == 17 && !already_applied {
-            let _ = conn.execute(
-                "ALTER TABLE users ADD COLUMN email_followed_replies INTEGER NOT NULL DEFAULT 1",
-                [],
-            );
-            let _ = conn.execute(
-                "ALTER TABLE users ADD COLUMN email_unsub_token TEXT NOT NULL DEFAULT ''",
-                [],
-            );
-            let _ = conn.execute(
-                "ALTER TABLE thread_follows ADD COLUMN last_emailed_at TEXT",
-                [],
-            );
+        if version == 17 {
+            let columns = [
+                (
+                    "users",
+                    "email_followed_replies",
+                    "ALTER TABLE users ADD COLUMN email_followed_replies INTEGER NOT NULL DEFAULT 1",
+                ),
+                (
+                    "users",
+                    "email_unsub_token",
+                    "ALTER TABLE users ADD COLUMN email_unsub_token TEXT NOT NULL DEFAULT ''",
+                ),
+                (
+                    "thread_follows",
+                    "last_emailed_at",
+                    "ALTER TABLE thread_follows ADD COLUMN last_emailed_at TEXT",
+                ),
+            ];
+            let has_all_columns =
+                columns
+                    .iter()
+                    .try_fold(true, |all_present, (table, column, _)| {
+                        Ok::<_, rusqlite::Error>(all_present && column_exists(conn, table, column)?)
+                    })?;
+
+            if !already_applied || !has_all_columns {
+                conn.execute_batch("SAVEPOINT migration_17")?;
+                let migration_result = (|| -> Result<()> {
+                    for (table, column, alter_sql) in columns {
+                        if !column_exists(conn, table, column)? {
+                            conn.execute(alter_sql, [])?;
+                        }
+                    }
+                    conn.execute(
+                        "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at)
+                         VALUES (?1, ?2, ?3)",
+                        params![version, name, now],
+                    )?;
+                    Ok(())
+                })();
+
+                if let Err(error) = migration_result {
+                    conn.execute_batch("ROLLBACK TO migration_17; RELEASE migration_17")?;
+                    return Err(error);
+                }
+                conn.execute_batch("RELEASE migration_17")?;
+            }
+            continue;
         }
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
@@ -493,4 +528,16 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         )?;
     }
     Ok(())
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool> {
+    let mut statement = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let name: String = row.get(1)?;
+        if name == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

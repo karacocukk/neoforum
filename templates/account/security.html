@@ -156,7 +156,7 @@
       <h2 class="account-danger-heading">{{ ui.account_delete_heading }}</h2>
       <p>{{ ui.account_delete_hint }}</p>
     </div>
-    <form method="post" action="{{ base_path }}/account/delete" class="account-delete-form" onsubmit="return confirm('{{ ui.account_delete_confirm }}')">
+    <form method="post" action="{{ base_path }}/account/delete" class="account-delete-form" data-confirm-submit="{{ ui.account_delete_confirm }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <label for="delete-current-password" class="sr-only">{{ ui.account_current_password }}</label>
       <div class="password-field-wrap account-delete-pw">

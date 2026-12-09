@@ -210,10 +210,21 @@ fn auth_routes() -> Router<AppState> {
             get(auth::forgot_password_page).post(auth::forgot_password_action),
         )
         .route(
-            "/reset-password/{token}",
+            "/reset-password",
             get(auth::reset_password_page).post(auth::reset_password_action),
         )
-        .route("/verify-email/{token}", get(auth::verify_email_page))
+        .route(
+            "/reset-password/{token}",
+            get(auth::legacy_reset_password_redirect),
+        )
+        .route(
+            "/verify-email",
+            get(auth::verify_email_page).post(auth::verify_email_action),
+        )
+        .route(
+            "/verify-email/{token}",
+            get(auth::legacy_verify_email_redirect),
+        )
 }
 
 fn admin_routes() -> Router<AppState> {

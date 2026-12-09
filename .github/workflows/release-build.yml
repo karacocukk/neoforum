@@ -3,6 +3,7 @@ name: Release Build & Docker
 on:
   push:
     branches: ["main"]
+    tags: ["v*.*.*"]
     paths:
       - "Cargo.toml"
       - "Cargo.lock"
@@ -10,6 +11,7 @@ on:
       - "src/**"
       - "templates/**"
       - "locales/**"
+      - "static/**"
       - ".github/workflows/release-build.yml"
   workflow_dispatch:
 
@@ -21,8 +23,73 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  verify-versioned-release:
+    name: Verify tagged release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check tag matches Cargo package version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PACKAGE_VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "neo_forum") | .version')"
+          test "$TAG_VERSION" = "$PACKAGE_VERSION"
+
+      - name: Refuse to reuse an existing versioned release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Versioned release $GITHUB_REF_NAME already exists" >&2
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry for preflight
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Refuse to reuse an existing versioned image tag
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Versioned image $IMAGE:$GITHUB_REF_NAME already exists" >&2
+            exit 1
+          fi
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+      - name: Install RustSec audit tool
+        run: cargo install cargo-audit --version 0.23.0 --locked
+
+      - name: Audit locked dependencies
+        run: cargo audit --locked
+
   build-linux-binary:
-    name: Build Optimized Linux Binary (x86_64)
+    name: Build Linux release assets (x86_64)
+    needs: [verify-versioned-release]
+    if: ${{ always() && (needs.verify-versioned-release.result == 'success' || needs.verify-versioned-release.result == 'skipped') }}
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -40,35 +107,57 @@ jobs:
       - name: Build optimized release binary
         run: cargo build --release --locked
 
-      - name: Prepare release asset and SHA256 checksum
+      - name: Prepare release assets and checksums
         run: |
-          mkdir -p dist
+          mkdir -p dist/package
           cp target/release/neo_forum dist/neo_forum-linux-x86_64
           chmod +x dist/neo_forum-linux-x86_64
-          (cd dist && sha256sum neo_forum-linux-x86_64 > neo_forum-linux-x86_64.sha256)
+          cp target/release/neo_forum dist/package/neo_forum
+          cp -R static dist/package/static
+          tar -czf dist/neoforum-linux-x86_64.tar.gz -C dist/package neo_forum static
+          (cd dist && sha256sum neo_forum-linux-x86_64 neoforum-linux-x86_64.tar.gz > SHA256SUMS)
           printf '%s\n' "$GITHUB_SHA" > dist/neo_forum-linux-x86_64.commit
-          ls -lh dist/
-          cat dist/neo_forum-linux-x86_64.sha256
 
-      - name: Publish rolling latest-main release asset
+      - name: Publish rolling latest-main release assets
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="latest-main"
-          NOTES="Automated optimized release binary built from \`main\` commit \`${GITHUB_SHA::7}\` (opt-level=3, thin LTO, stripped symbols)."
+          NOTES="Automated build from main commit ${GITHUB_SHA::7}. Use a versioned release for production installs."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/neo_forum-linux-x86_64 dist/neo_forum-linux-x86_64.sha256 dist/neo_forum-linux-x86_64.commit --clobber
+            gh release upload "$TAG" dist/neo_forum-linux-x86_64 dist/neoforum-linux-x86_64.tar.gz dist/SHA256SUMS dist/neo_forum-linux-x86_64.commit --clobber
             gh release edit "$TAG" --target "$GITHUB_SHA" --notes "$NOTES"
           else
-            gh release create "$TAG" dist/neo_forum-linux-x86_64 dist/neo_forum-linux-x86_64.sha256 dist/neo_forum-linux-x86_64.commit \
+            gh release create "$TAG" dist/neo_forum-linux-x86_64 dist/neoforum-linux-x86_64.tar.gz dist/SHA256SUMS dist/neo_forum-linux-x86_64.commit \
               --target "$GITHUB_SHA" \
               --title "Latest Main Build" \
               --prerelease \
               --notes "$NOTES"
           fi
 
+      - name: Publish versioned GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Refusing to overwrite existing versioned release $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            dist/neo_forum-linux-x86_64 \
+            dist/neoforum-linux-x86_64.tar.gz \
+            dist/SHA256SUMS \
+            dist/neo_forum-linux-x86_64.commit \
+            --verify-tag \
+            --title "NeoForum ${GITHUB_REF_NAME#v}" \
+            --generate-notes
+
   publish-docker:
     name: Publish Docker Image (GHCR)
+    needs: [verify-versioned-release]
+    if: ${{ always() && (needs.verify-versioned-release.result == 'success' || needs.verify-versioned-release.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -86,7 +175,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Docker image
+      - name: Refuse to overwrite an existing versioned image
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Refusing to overwrite existing versioned image $IMAGE:$GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+
+      - name: Build and push rolling image
+        if: github.ref_type != 'tag'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -94,5 +194,16 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push versioned image
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

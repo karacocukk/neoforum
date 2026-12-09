@@ -16,7 +16,10 @@ use std::{
 pub const AUTH_CSRF_COOKIE: &str = "neoforum_auth_csrf";
 pub const VISITOR_COOKIE: &str = "neoforum_visitor";
 
-const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+#[derive(Clone)]
+pub(crate) struct CspNonce(pub(crate) String);
+
+const CSP_HEADER_VALUE: &str = "default-src 'self'; script-src 'self' https://www.googletagmanager.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://www.google-analytics.com https://region1.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net; frame-src https://challenges.cloudflare.com; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";
 
 pub fn normalize_ga_measurement_id(raw: &str) -> String {
     let trimmed = raw.trim().to_ascii_uppercase();
@@ -34,6 +37,21 @@ pub fn cookie_secure_flag() -> &'static str {
     } else {
         ""
     }
+}
+
+pub fn cookie_name(base_name: &str) -> String {
+    if cookie_secure_flag().is_empty() {
+        base_name.to_string()
+    } else {
+        format!("__Secure-{base_name}")
+    }
+}
+
+pub fn password_meets_policy(password: &str, user_inputs: &[&str]) -> bool {
+    if password.len() < 12 || password.len() > 128 {
+        return false;
+    }
+    u8::from(zxcvbn::zxcvbn(password, user_inputs).score()) >= 3
 }
 
 pub fn trust_proxy_enabled() -> bool {
@@ -72,7 +90,7 @@ pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 pub fn visitor_cookie_token(headers: &HeaderMap) -> Option<String> {
-    cookie_value(headers, VISITOR_COOKIE)
+    cookie_value(headers, &cookie_name(VISITOR_COOKIE))
         .filter(|token| token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_alphanumeric()))
 }
 
@@ -85,7 +103,7 @@ pub fn hash_viewer_key(kind: &str, value: &str) -> String {
 }
 
 pub fn pre_auth_csrf_token(headers: &HeaderMap) -> String {
-    cookie_value(headers, AUTH_CSRF_COOKIE)
+    cookie_value(headers, &cookie_name(AUTH_CSRF_COOKIE))
         .filter(|t| t.len() >= 32 && t.bytes().all(|b| b.is_ascii_alphanumeric()))
         .unwrap_or_else(generate_token)
 }
@@ -97,7 +115,8 @@ pub fn attach_pre_auth_csrf_cookie(
 ) -> Response {
     let secure = cookie_secure_flag();
     let value = format!(
-        "{AUTH_CSRF_COOKIE}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=3600{secure}"
+        "{}={token}; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=3600{secure}",
+        cookie_name(AUTH_CSRF_COOKIE)
     );
     if let Ok(val) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, val);
@@ -108,7 +127,8 @@ pub fn attach_pre_auth_csrf_cookie(
 pub fn clear_pre_auth_csrf_cookie(mut response: Response, cookie_path: &str) -> Response {
     let secure = cookie_secure_flag();
     let value = format!(
-        "{AUTH_CSRF_COOKIE}=; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=0{secure}"
+        "{}=; Path={cookie_path}; HttpOnly; SameSite=Strict; Max-Age=0{secure}",
+        cookie_name(AUTH_CSRF_COOKIE)
     );
     if let Ok(val) = HeaderValue::from_str(&value) {
         response.headers_mut().append(header::SET_COOKIE, val);
@@ -120,7 +140,7 @@ pub fn verify_pre_auth_csrf(headers: &HeaderMap, submitted: &str) -> bool {
     if submitted.is_empty() {
         return false;
     }
-    match cookie_value(headers, AUTH_CSRF_COOKIE) {
+    match cookie_value(headers, &cookie_name(AUTH_CSRF_COOKIE)) {
         Some(cookie) if !cookie.is_empty() => {
             constant_time_eq(cookie.as_bytes(), submitted.as_bytes())
         }
@@ -153,7 +173,17 @@ pub fn client_ip(headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
 }
 
 pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
+    let is_sensitive_method =
+        req.method() != axum::http::Method::GET && req.method() != axum::http::Method::HEAD;
     let mut res = next.run(req).await;
+    let csp_value = res
+        .extensions()
+        .get::<CspNonce>()
+        .and_then(|nonce| {
+            let (before, after) = CSP_HEADER_VALUE.split_once("script-src ")?;
+            HeaderValue::from_str(&format!("{before}script-src 'nonce-{}' {after}", nonce.0)).ok()
+        })
+        .unwrap_or_else(|| HeaderValue::from_static(CSP_HEADER_VALUE));
     let headers = res.headers_mut();
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -162,16 +192,24 @@ pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
     headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(
         header::REFERRER_POLICY,
-        HeaderValue::from_static("strict-origin-when-cross-origin"),
+        HeaderValue::from_static("no-referrer"),
     );
     headers.insert(
         header::HeaderName::from_static("permissions-policy"),
         HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
     );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CSP_HEADER_VALUE),
-    );
+    headers.insert(header::CONTENT_SECURITY_POLICY, csp_value);
+    let is_sensitive_response = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value.starts_with("text/html") || value.starts_with("application/json")
+        })
+        || headers.contains_key(header::SET_COOKIE)
+        || is_sensitive_method;
+    if is_sensitive_response {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     if !cookie_secure_flag().is_empty() {
         headers.insert(
             header::STRICT_TRANSPORT_SECURITY,
@@ -362,7 +400,10 @@ pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{constant_time_eq, decode_base64_standard, detect_safe_image_ext, RateLimiter};
+    use super::{
+        constant_time_eq, cookie_name, cookie_secure_flag, decode_base64_standard,
+        detect_safe_image_ext, password_meets_policy, RateLimiter,
+    };
     use std::time::{Duration, Instant};
 
     #[test]
@@ -382,6 +423,25 @@ mod tests {
         assert!(constant_time_eq(b"secret-token-123", b"secret-token-123"));
         assert!(!constant_time_eq(b"secret-token-123", b"secret-token-124"));
         assert!(!constant_time_eq(b"short", b"much-longer"));
+    }
+
+    #[test]
+    fn password_policy_rejects_common_and_contextual_passwords_but_allows_passphrases() {
+        assert!(!password_meets_policy("passwordpassword123!", &[]));
+        assert!(!password_meets_policy("ForumName!2026", &["ForumName"]));
+        assert!(password_meets_policy("Hawk-River-Lantern-Quartz!37", &[]));
+        assert!(!password_meets_policy("short", &[]));
+        assert!(!password_meets_policy(&"x".repeat(129), &[]));
+    }
+
+    #[test]
+    fn secure_cookie_names_use_the_secure_prefix() {
+        let name = cookie_name("neoforum_session");
+        if cookie_secure_flag().is_empty() {
+            assert_eq!(name, "neoforum_session");
+        } else {
+            assert_eq!(name, "__Secure-neoforum_session");
+        }
     }
 
     #[test]

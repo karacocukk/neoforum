@@ -17,8 +17,8 @@
 <meta name="twitter:title" content="{{ thread.title }}" />
 <meta name="twitter:description" content="{{ meta_description }}" />
 <meta name="twitter:image" content="{{ og_image_url }}" />
-{% if !schema_json.is_empty() %}<script type="application/ld+json">{{ schema_json|safe }}</script>{% endif %}
-<script type="application/ld+json">{{ breadcrumb_schema_json|safe }}</script>
+{% if !schema_json.is_empty() %}<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ schema_json|safe }}</script>{% endif %}
+<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ breadcrumb_schema_json|safe }}</script>
 {% endblock %}
 
 {% block content %}
@@ -115,7 +115,7 @@
           </div>
           <button type="submit" class="thread-menu-item">{{ ui.move_thread }}</button>
         </form>
-        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="thread-menu-form thread-menu-danger" onsubmit="return confirm('{{ ui.mod_confirm_delete_thread }}')">
+        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="thread-menu-form thread-menu-danger" data-confirm-submit="{{ ui.mod_confirm_delete_thread }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="thread-menu-item">{{ ui.mod_delete_thread }}</button>
         </form>
@@ -248,8 +248,8 @@
       <div id="quote-queue-controls" class="quote-queue-controls" hidden>
         <span id="quote-queue-status" data-count-label="{{ ui.selected_quotes }}"></span>
         <div>
-          <button type="button" class="quote-queue-insert" onclick="insertSelectedQuotes()">{{ ui.insert_quotes }}</button>
-          <button type="button" class="quote-queue-clear" onclick="clearSelectedPostQuotes()">{{ ui.clear_quotes }}</button>
+          <button type="button" class="quote-queue-insert" data-action="insert-selected-quotes">{{ ui.insert_quotes }}</button>
+          <button type="button" class="quote-queue-clear" data-action="clear-selected-quotes">{{ ui.clear_quotes }}</button>
         </div>
       </div>
       <div class="reply-editor-shell">
@@ -301,7 +301,7 @@
   <div class="thread-share-bar">
     <span class="thread-share-label">{{ ui.share_thread }}</span>
     <div class="thread-share-links">
-      <button type="button" class="thread-share-link share-native" onclick="shareThread(this)" data-share-url="{{ canonical_url }}" data-share-title="{{ thread.title }}" aria-label="{{ ui.share_native }}" title="{{ ui.share_native }}">
+      <button type="button" class="thread-share-link share-native" data-action="share-thread" data-share-url="{{ canonical_url }}" data-share-title="{{ thread.title }}" aria-label="{{ ui.share_native }}" title="{{ ui.share_native }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="m8.7 10.6 6.6-4.2M8.7 13.4l6.6 4.2"></path></svg><span class="sr-only">{{ ui.share_native }}</span>
       </button>
       {% for share in share_links %}
@@ -314,7 +314,7 @@
         <span class="sr-only">{{ share.label }}</span>
       </a>
       {% endfor %}
-      <button type="button" class="thread-share-link share-copy" onclick="copyPageLink(this)" aria-label="{{ ui.copy_link }}" data-tooltip="{{ ui.copy_link }}" data-copied-label="{{ ui.copied }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15 15 9"></path><path d="M8 8H6a4 4 0 0 0 0 8h2m8-8h2a4 4 0 0 1 0 8h-2"></path></svg><span class="sr-only">{{ ui.copy_link }}</span></button>
+      <button type="button" class="thread-share-link share-copy" data-action="copy-page-link" aria-label="{{ ui.copy_link }}" data-tooltip="{{ ui.copy_link }}" data-copied-label="{{ ui.copied }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15 15 9"></path><path d="M8 8H6a4 4 0 0 0 0 8h2m8-8h2a4 4 0 0 1 0 8h-2"></path></svg><span class="sr-only">{{ ui.copy_link }}</span></button>
     </div>
   </div>
 </div>

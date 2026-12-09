@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a user-facing improvement or integration
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What user problem should this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Who needs it and how would they use it?
+      description: For importers, name the source platform. For APIs or extensions, name the integration consumer.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behavior
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

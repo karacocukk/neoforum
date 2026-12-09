@@ -385,8 +385,15 @@ pub(crate) struct ForgotPasswordForm {
 
 #[derive(Deserialize)]
 pub(crate) struct ResetPasswordForm {
+    pub(crate) token: String,
     pub(crate) new_password: String,
     pub(crate) confirm_password: String,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct VerifyEmailForm {
+    pub(crate) token: String,
     pub(crate) csrf_token: String,
 }
 

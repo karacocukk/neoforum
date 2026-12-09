@@ -1,8 +1,8 @@
 use crate::{
     i18n::UiText,
     security::{
-        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, pre_auth_csrf_token,
-        rate_limited_response, save_uploaded_logo, verify_pre_auth_csrf,
+        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, password_meets_policy,
+        pre_auth_csrf_token, rate_limited_response, save_uploaded_logo, verify_pre_auth_csrf,
     },
     web::{auth::valid_email, context::*, forms::*, templates::*},
 };
@@ -118,8 +118,7 @@ pub(crate) async fn install_action(
     if !valid_email(email) {
         return (StatusCode::BAD_REQUEST, install_ui.error_email_invalid).into_response();
     }
-    if form.password.len() < 12
-        || form.password.len() > 128
+    if !password_meets_policy(&form.password, &[username, email])
         || form.password != form.password_confirm
     {
         return (StatusCode::BAD_REQUEST, install_ui.error_password_invalid).into_response();

@@ -233,6 +233,7 @@ pub(crate) struct VerifyEmailTemplate {
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) active_tab: String,
+    pub(crate) awaiting_confirmation: bool,
     pub(crate) verified: bool,
     pub(crate) verified_username: String,
     pub(crate) stats: ForumStats,

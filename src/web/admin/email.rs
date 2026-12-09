@@ -214,8 +214,8 @@ pub(crate) async fn admin_email_test_action(
     let (forum_name, _) = branded(&state);
     let base_url = resolve_public_base_url(&mail_cfg.site_base_url, &headers, &state.base_path);
     let action_url = match tpl_key {
-        "password_reset" => format!("{base_url}/reset-password/example-preview-token"),
-        "email_verification" => format!("{base_url}/verify-email/example-preview-token"),
+        "password_reset" => format!("{base_url}/reset-password#example-preview-token"),
+        "email_verification" => format!("{base_url}/verify-email#example-preview-token"),
         "followed_reply" => format!("{base_url}/threads/sample-discussion.1/#post-2"),
         _ => base_url.clone(),
     };

@@ -1,0 +1,40 @@
+name: Bug report
+description: Report a reproducible NeoForum problem
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not include passwords, tokens, private member data, database backups, or email logs. Report security vulnerabilities privately using the security policy."
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Describe the behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: List steps or provide a minimal example.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: NeoForum version or commit
+      placeholder: v0.1.0 or commit hash
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, browser, Docker/systemd, and reverse proxy if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or screenshots
+      description: Remove secrets and member data before sharing.

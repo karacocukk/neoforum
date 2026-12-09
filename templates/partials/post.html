@@ -38,7 +38,7 @@
         {% if post.is_recent %}
         <span class="post-new-badge">{{ ui.new_badge }}</span>
         {% endif %}
-        <button type="button" class="post-util-btn" onclick="copyPostLink('{{ base_path }}/posts/{{ post.id }}', this)" aria-label="{{ ui.share_post }}" title="{{ ui.copy_link }}">
+        <button type="button" class="post-util-btn" data-action="copy-post-link" data-post-url="{{ base_path }}/posts/{{ post.id }}" aria-label="{{ ui.share_post }}" title="{{ ui.copy_link }}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="18" cy="5" r="3"></circle>
             <circle cx="6" cy="12" r="3"></circle>
@@ -101,7 +101,7 @@
         <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="nf-post-btn">{{ ui.edit_post_btn }}</a>
         {% endif %}
         {% if !post.is_first_post && (can_moderate || account_name == post.author_name) %}
-        <form method="post" action="{{ base_path }}/posts/{{ post.id }}/delete" class="mod-inline-form" onsubmit="return confirm('{{ ui.mod_confirm_delete_post }}')">
+        <form method="post" action="{{ base_path }}/posts/{{ post.id }}/delete" class="mod-inline-form" data-confirm-submit="{{ ui.mod_confirm_delete_post }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="nf-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>
         </form>
@@ -195,7 +195,7 @@
           data-quote="{{ post.quote_text }}"
           data-quote-label="{{ ui.quote }}"
           aria-pressed="false"
-          onclick="togglePostQuote(this)"
+          data-action="toggle-post-quote"
         >
           <span class="plus-glyph" aria-hidden="true">+</span>
           <span class="post-quote-label">{{ ui.quote }}</span>
@@ -207,7 +207,7 @@
           data-post-id="{{ post.id }}"
           data-author="{{ post.author_name }}"
           data-quote="{{ post.quote_text }}"
-          onclick="quotePost(this)"
+          data-action="quote-post"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="9 17 4 12 9 7"></polyline>

@@ -10,7 +10,15 @@
     <p class="eyebrow">{{ ui.account_tab_security }}</p>
     <h1>{{ ui.verify_email_title }}</h1>
 
-    {% if verified %}
+    {% if awaiting_confirmation %}
+    <p class="admin-intro">{{ ui.verify_email_ready }}</p>
+    <form method="post" action="{{ base_path }}/verify-email" class="admin-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="token" value="" data-auth-token />
+      <button class="btn-nf-primary" type="submit">{{ ui.verify_email_confirm }}</button>
+    </form>
+    <script src="{{ base_path }}/static/js/auth_token.js?v=1" defer></script>
+    {% else if verified %}
     <div class="account-banner is-ok" role="status">{{ ui.account_notice_email_verified }}</div>
     <p class="admin-intro">{{ ui.verify_email_ok_hint }} <strong>{{ verified_username }}</strong>.</p>
     <a class="btn-nf-primary auth-full-btn" href="{{ base_path }}/">{{ ui.back_to_forum }}</a>
