@@ -11,11 +11,11 @@ repository = "https://github.com/karacocukk/neoforum"
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 askama = "0.12"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 pulldown-cmark = "0.12"
 ammonia = "4"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 chrono = { version = "0.4", features = ["serde"] }
 flate2 = "1.1"
 tower-http = { version = "0.6", features = ["fs", "compression-gzip", "trace"] }
