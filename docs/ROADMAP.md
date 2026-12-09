@@ -33,8 +33,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 ### Accounts and identity
 
 - [x] Registration, login, and logout; email verification and resend flows included when mail delivery is enabled.
-- [x] Secure password storage using Argon2.
-- [x] One-time, expiring password-reset tokens (SHA-256 hashed at rest, 30-minute expiry, automatic session revocation on reset).
+- [x] Secure password storage using Argon2id; reject common and account-contextual passwords with zxcvbn scoring at installation, registration, reset, and password change.
+- [x] One-time, expiring password-reset and email-verification tokens (SHA-256 hashed at rest, automatic session revocation on reset); new links carry tokens in URL fragments and submit them by POST, while GET remains read-only.
 - [x] User profiles (`/u/{username}`), constrained username changes, custom PNG/JPEG/WebP avatar uploads, bio, location, HTTPS website, editable signature, join date, activity lists, and `/account/security` (verified email/password changes & revoking other device sessions).
 - [x] Account deletion and user-data export: export profile, posts, bookmarks, reactions, followed threads, and notifications as JSON; account deletion requires the current password, anonymizes the account while preserving discussion posts, removes sessions/tokens/profile data, and protects the last administrator.
 
@@ -42,14 +42,14 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 - [x] Server-managed sessions with random identifiers, server-side expiry, and logout revocation.
 - [x] Revoke existing browser sessions on login/registration, rotate/revoke sessions on privilege changes and bans, and clean up expired sessions.
-- [x] Secure cookie defaults: `HttpOnly`, `SameSite=Strict`, and opt-in HTTPS `Secure` + HSTS via `NEOFORUM_COOKIE_SECURE=1`.
+- [x] Secure cookie defaults: `HttpOnly`, `SameSite=Strict`, and opt-in HTTPS `Secure`, `__Secure-` cookie names, and HSTS via `NEOFORUM_COOKIE_SECURE=1`.
 - [x] HTTPS deployment guidance and trusted reverse-proxy configuration (`docs/DEPLOYMENT.md`, `NEOFORUM_COOKIE_SECURE=1`, `NEOFORUM_TRUST_PROXY=1`).
 - [x] Complete CSRF coverage for `/install`, `/login`, `/admin/login`, `/register`, and all authenticated state-changing browser requests using constant-time verification.
 - [x] Add centralized server-side authorization checks (`src/permissions.rs`) across posting, editing, moderation, and administration.
 - [x] Safe Markdown rendering and sanitization (`ammonia`, `http`/`https`/`mailto` schemes, `rel="ugc nofollow noopener noreferrer"` on external links).
 - [x] Input validation and size limits for forms, search, URLs, passwords, and global 64 KB request bodies.
 - [x] Rate limits for login, registration, install, search, posting, and reactions (`429 Too Many Requests` with `Retry-After`).
-- [x] Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS under HTTPS) and safe error responses.
+- [x] Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS under HTTPS) and safe error responses; CSP blocks inline scripts, uses per-response nonces for JSON-LD, and sensitive responses use `Cache-Control: no-store`.
 - [x] Publish `docs/SECURITY.md` with a vulnerability reporting process.
 - [x] Use OWASP ASVS 5.0.0 as an internal security review checklist (`docs/ASVS_REVIEW.md`); requirement-level evidence and deployment checks remain release gates.
 
@@ -114,6 +114,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Linux service/deployment guide, reverse proxy guide, logging, and health check (`docs/DEPLOYMENT.md`, `/healthz`).
 - [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
 - [x] Upgrade and rollback guidance; `restore` creates an automatic pre-restore backup (`docs/DEPLOYMENT.md`).
+- [x] Add migration fixtures for schema v16 to v17 and recovery of missing v17 columns when the migration marker already exists.
 - [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`) plus coordinated `.tar.gz` full-archive backup and restore bundling both SQLite and the persistent `uploads/` directory (CLI + Admin System & Backup download).
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
@@ -130,7 +131,7 @@ No importer is included in 1.0. Each adapter needs a named source platform, fiel
 
 - [ ] Stabilize the core data model and migration policy.
 - [ ] Define compatibility guarantees and supported upgrade paths.
-- [x] Configure tagged Linux and Docker release artifacts with checksums and version metadata; the first stable release still needs a version tag and sign-off.
+- [x] Configure tagged Linux and Docker release artifacts with checksums and version metadata, including checks against overwriting existing version tags; the first stable release still needs a version tag and sign-off.
 - [x] Add the project changelog.
 - [ ] Publish release notes for each tagged stable release.
 - [x] Add contribution guidance and issue templates.
