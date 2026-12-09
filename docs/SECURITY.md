@@ -2,16 +2,16 @@
 
 ## Project status
 
-NeoForum is an active `0.1` alpha preparing a `1.0` release. The ASVS tracker is an internal review, not a security certification or independent penetration test. Review [ASVS_REVIEW.md](ASVS_REVIEW.md) and the remaining release evidence before treating a build as stable.
+NeoForum `1.x` is the stable release line, beginning with `1.0.0`. The ASVS tracker is an internal review, not a security certification or independent penetration test. Deployment-specific evidence, such as reverse-proxy TLS settings, remains the operator's responsibility.
 
 ## Supported versions
 
 | Version | Support |
 | --- | --- |
-| `main` (`0.1.x`, pre-1.0) | Best-effort security fixes while 1.0 work is active |
-| `1.x` | Not released yet |
+| `1.0.x` | Current stable line; only the latest patch is supported |
+| `main` | Development branch; unreleased changes are not supported release artifacts |
 
-After 1.0, the latest patch in the current major version will receive security fixes. Older major versions will receive fixes only when the project explicitly announces extended support.
+Pre-1.0 (`0.x`) builds are no longer supported. Older major versions receive security fixes only when the project explicitly announces extended support.
 
 ## Report a vulnerability
 

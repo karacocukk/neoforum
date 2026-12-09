@@ -12,7 +12,7 @@ use std::time::Duration;
 
 fn build_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NeoForum/0.1")
+        .user_agent("NeoForum/1.0")
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))

@@ -147,11 +147,13 @@ Notes on `backup` and `restore`:
 
 ## 6. Upgrade and Rollback Procedure
 
+NeoForum `1.0.0` uses SQLite schema `v17`. In-place upgrades are supported from the latest pre-1.0 database at schema `v17`; schema `v16` upgrades to `v17` through a migration tested to preserve users and thread follows. Earlier schema versions have migration code, but are outside the tested 1.0 compatibility guarantee; validate those upgrades against a copy of a full backup first. Within the `1.x` line, releases use ordered forward-only migrations and preserve existing account and discussion data. Database downgrades are not supported.
+
 1. Take a verified full backup before upgrading: `neo_forum backup /var/backups/pre-upgrade.tar.gz`. The supported forward path runs versioned SQLite migrations when the new binary starts; the current release migration path includes schema v16 to v17 and repairs a partially applied v17 migration.
 2. Stop the running service (`sudo systemctl stop neoforum`).
 3. Replace the `neo_forum` binary and `static/` directory with the new release. Keep the database and uploads directory together (or back both up); database backups do not include uploaded image files.
 4. Start the service (`sudo systemctl start neoforum`) and verify `neo_forum doctor` reports the expected schema version and `GET /healthz` succeeds.
-5. Database downgrades are not supported. To roll back, stop the service, restore the previous binary and `static/`, run `neo_forum restore /var/backups/pre-upgrade.tar.gz`, and start the service. The full archive restores the database and uploads together.
+5. To roll back, stop the service, restore the previous binary and `static/`, run `neo_forum restore /var/backups/pre-upgrade.tar.gz`, and start the service. The full archive restores the database and uploads together.
 
 When upgrading from a build that used unprefixed cookie names, the first release configured with `NEOFORUM_COOKIE_SECURE=1` switches to `__Secure-` cookie names. Existing browser sessions will need to sign in again once; the server-side accounts and data are unchanged. Refresh any open login, install, or recovery forms after the upgrade so they receive the new CSRF cookie.
 

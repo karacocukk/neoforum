@@ -111,6 +111,7 @@ N/A decisions must be revisited if an API, SSO, importer, real-time feature, or 
 | 2026-12-09 | Password policy | `cargo test --locked`: `password_policy_rejects_common_and_contextual_passwords_but_allows_passphrases` passed; the shared policy is used by install, registration, reset, and account password change. |
 | 2026-12-09 | Local verification | `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (50 unit and 10 HTTP lifecycle tests), and `git diff --check` passed. |
 | 2026-12-09 | CSP and schema upgrade | `csp_nonce_matches_json_ld_and_script_policy_blocks_inline_code`, `upgrades_schema_v16_to_v17_without_losing_users_or_thread_follows`, and `repairs_a_missing_v17_column_even_when_the_migration_is_marked_applied` passed. Latest full-suite result: 52 unit and 10 HTTP lifecycle tests. |
+| 2026-12-10 | 1.0.0 local preflight | Format, Clippy, all 52 unit and 10 HTTP lifecycle tests passed; `cargo audit` reported no vulnerabilities and six allowed maintenance/yanked warnings. Docker health and installer endpoints passed; CLI doctor, SQLite backup/restore, full backup/restore with a synthetic upload, and schema v16 to v17 upgrade checks passed. |
 
 ## Updating this tracker
 

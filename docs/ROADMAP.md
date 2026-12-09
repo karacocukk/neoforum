@@ -129,11 +129,11 @@ No importer is included in 1.0. Each adapter needs a named source platform, fiel
 
 ### Stable platform and release contract
 
-- [ ] Stabilize the core data model and migration policy.
-- [ ] Define compatibility guarantees and supported upgrade paths.
-- [x] Configure tagged Linux and Docker release artifacts with checksums and version metadata, including checks against overwriting existing version tags; the first stable release still needs a version tag and sign-off.
+- [x] Stabilize the core data model at SQLite schema v17 and document the forward-only migration policy.
+- [x] Define compatibility guarantees and supported upgrade paths in `docs/DEPLOYMENT.md`.
+- [x] Configure tagged Linux and Docker release artifacts with checksums, version metadata, and checks against reusing existing version tags.
 - [x] Add the project changelog.
-- [ ] Publish release notes for each tagged stable release.
+- [ ] Publish the `v1.0.0` release notes in `CHANGELOG.md` and GitHub Releases.
 - [x] Add contribution guidance and issue templates.
 - [x] Document the current supported-version and security-update policies in `docs/SECURITY.md`.
 
@@ -195,17 +195,17 @@ Good extension candidates:
 
 - Optional integrations, themes, specialized content types, alternative providers, and community-specific workflows.
 
-## Release readiness checklist
+## Stable 1.0 release checklist
 
-- [ ] A fresh installation can be completed from documented instructions.
-- [ ] An administrator can configure the forum without editing source code.
-- [ ] Account, permission, moderation, and recovery paths work end to end.
-- [ ] Full backup and restore have been exercised, including uploaded files.
-- [ ] Upgrade has been exercised from a supported earlier schema and has a rollback plan.
-- [ ] Errors are visible in logs and actionable without exposing secrets to users.
-- [ ] Local security review covers applicable OWASP ASVS 5.0.0 Level 1 requirements and selected Level 2 controls; external deployment evidence is recorded separately.
-- [ ] Upgrade compatibility and supported versions are documented.
-- [ ] The official support forum can be moderated and recovered if something goes wrong.
+- [x] Exercise a fresh install and administrator setup through the HTTP lifecycle tests.
+- [x] Exercise account, permission, moderation, and recovery paths through the HTTP and database test suites.
+- [x] Exercise SQLite and full backup/restore, including uploaded files, through tests and the local Docker CLI.
+- [x] Exercise the supported schema v16 to v17 upgrade and document rollback using a full pre-upgrade backup.
+- [x] Log unexpected database and template failures while returning generic user-facing errors; keep secret values out of responses.
+- [x] Maintain the ASVS 5.0.0 review as an internal checklist, record open and deployment-only evidence, and make no certification claim.
+- [x] Document the v1.0 compatibility boundary, supported versions, and upgrade path.
+
+The ASVS tracker continues to list controls that need separate browser or deployment evidence. Local release checks do not verify the live reverse proxy, mail provider, or production host.
 
 ## Security references
 

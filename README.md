@@ -4,7 +4,7 @@ NeoForum is a free, self-hosted forum engine written in Rust. It brings the dens
 
 > **Live in production:** NeoForum is now running live at **[getneotiler.com/social](https://getneotiler.com/social)** (mounted under a `/social` subpath) and is actively developed in the open on our real community. If you want to test it out, report bugs, share ideas, or contribute, feel free to [create an account](https://getneotiler.com/social/register) and join us there.
 >
-> **Project status: active `v0.1` alpha, preparing for 1.0.** NeoForum includes accounts, profiles, JSON data export & account deletion, avatar & logo uploads, a hierarchical category/forum node tree with per-node access permissions, an 8-section admin console, a multi-provider email & HTML template studio (with followed-thread reply notifications and RFC 8058 one-click unsubscribe), password recovery, email verification, moderation with recoverable soft delete and a Staff Trash console, pagination, per-user toggleable SVG reactions, bookmarks, thread following, guarded post image attachments, personal notifications, a rich Quick Reply editor, self-hosted HTMX, forum SEO structured data, a localized 404 page, subpath mounting (`NEOFORUM_BASE_PATH`), `/sitemap.xml`, security hardening, and verified SQLite + uploads `.tar.gz` backup/restore tooling. 1.0 focuses on the core forum and operator workflows; importer adapters and API/extension infrastructure are deferred until a source platform or integration consumer is selected. Contributions and feedback are welcome.
+> **Project status: stable `v1.0.0`.** NeoForum includes accounts, profiles, JSON data export & account deletion, avatar & logo uploads, a hierarchical category/forum node tree with per-node access permissions, an 8-section admin console, a multi-provider email & HTML template studio (with followed-thread reply notifications and RFC 8058 one-click unsubscribe), password recovery, email verification, moderation with recoverable soft delete and a Staff Trash console, pagination, per-user toggleable SVG reactions, bookmarks, thread following, guarded post image attachments, personal notifications, a rich Quick Reply editor, self-hosted HTMX, forum SEO structured data, a localized 404 page, subpath mounting (`NEOFORUM_BASE_PATH`), `/sitemap.xml`, security hardening, and verified SQLite + uploads `.tar.gz` backup/restore tooling. Platform-specific importers and an extension API remain deferred until a source platform or integration consumer is selected. Contributions and feedback are welcome.
 
 ## What works today
 
@@ -89,7 +89,7 @@ docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
 
 Passwords are hashed with Argon2id; user-set passwords are 12 to 128 UTF-8 bytes and must pass common-password scoring. Sessions are stored server-side, use 64-character random tokens, expire after 1 or 14 days, rotate on sign-in, and are revoked on logout, account deletion, password reset, bans, or privilege changes. Cookies use `HttpOnly` and purpose-specific `SameSite`; with `NEOFORUM_COOKIE_SECURE=1` they also use `Secure` and the `__Secure-` prefix, and HSTS is enabled. All state-changing forms, including `/install`, `/login`, `/register`, posting, editing, bookmarks, reports, reactions, and moderation actions, enforce constant-time CSRF verification. Responses include `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`, backed by a 64 KB global body cap and per-IP sliding-window rate limits. See [docs/SECURITY.md](docs/SECURITY.md) for the security policy and vulnerability reporting process.
 
-Before a `1.0` release, complete the remaining local verification of applicable security controls, upgrade and full-restore journeys, define compatibility guarantees, and run the tagged Linux/Docker release build. Importers and API/extension infrastructure are outside 1.0 until a concrete source or integration consumer is selected. [docs/ASVS_REVIEW.md](docs/ASVS_REVIEW.md) tracks applicable OWASP ASVS 5.0.0 requirements; it is an engineering checklist, not a certification or independent penetration test. Track product and engineering work in [docs/ROADMAP.md](docs/ROADMAP.md).
+NeoForum 1.0 is the stable core forum and operator-workflow release. Importers and API/extension infrastructure remain out of scope until a concrete source or integration consumer is selected. [docs/ASVS_REVIEW.md](docs/ASVS_REVIEW.md) tracks applicable OWASP ASVS 5.0.0 requirements; it is an engineering checklist, not a certification or independent penetration test. Track product and engineering work in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Screenshots
 
@@ -168,7 +168,7 @@ cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo install cargo-audit --version 0.23.0 --locked # once, for the RustSec dependency audit
-cargo audit --locked
+cargo audit
 git diff --check
 ```
 

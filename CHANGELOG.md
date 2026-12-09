@@ -4,13 +4,31 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ## Unreleased
 
+## [1.0.0] - 2026-12-10
+
+First stable release of NeoForum's self-hosted core forum.
+
+### Forum and accounts
+
+- Add the first-run English/Turkish installer and administrator-managed forum, category, and sub-forum setup.
+- Provide member registration, profiles, account security, password reset, email verification, data export, and account deletion.
+- Add discussion feeds, full-text search, replies, reactions, bookmarks, thread follows, notifications, and image attachments.
+- Add administrator and moderator roles, granular forum permissions, reports, moderation actions, recoverable deleted content, and audit history.
+- Support configurable SMTP and email API providers with editable templates and delivery logs.
+
 ### Security
 
-- Reject common and context-specific passwords with server-side guessability scoring.
-- Keep reset and email-verification tokens out of request paths by carrying them in URL fragments and submitting them in POST bodies.
-- Add secure cookie prefixes in HTTPS mode, no-store headers for sensitive responses, and a RustSec dependency audit in CI.
+- Store passwords with Argon2id and reject common or context-specific passwords.
+- Use expiring, single-use, hashed authentication tokens; server-managed sessions; CSRF protection; rate limits; sanitized Markdown; and security headers.
+- Keep authentication tokens out of request paths for new reset and verification links.
 
-### Scope and operations
+### Operations and compatibility
 
-- Define the 1.0 core scope; defer source-specific importers and API/extension infrastructure until a concrete use case is selected.
-- Align the roadmap, security policy, ASVS tracker, and release plan with the same scope.
+- Provide `backup`, `restore`, and `doctor` commands, including verified SQLite backups and full archives containing uploads.
+- Publish Linux x86_64 binaries with SHA-256 checksums and versioned Docker images through GitHub releases.
+- Set SQLite schema `v17` as the 1.0 baseline. The supported pre-1.0 upgrade boundary is documented in `docs/DEPLOYMENT.md`; the `v16` to `v17` migration is tested to preserve users and thread follows.
+- Define the stable 1.x data and upgrade policy in `docs/DEPLOYMENT.md` and supported-version policy in `docs/SECURITY.md`.
+
+### Scope
+
+- Defer source-specific importers until a platform is selected and extension infrastructure until there is a concrete integration consumer.
