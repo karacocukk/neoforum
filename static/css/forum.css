@@ -3423,16 +3423,6 @@ html[data-theme="dark"] .account-panel-head h2 {
   gap: 12px;
   padding-top: 6px;
 }
-.account-actions .btn-nf-primary,
-.account-actions .toolbar-btn {
-  height: auto;
-  min-height: 38px;
-  padding: 0 16px;
-  border-radius: 6px;
-  font-size: 0.86rem;
-  font-weight: 600;
-  justify-content: center;
-}
 
 .account-avatar-section {
   display: flex;
@@ -3596,8 +3586,8 @@ html[data-theme="dark"] .account-sessions-row h2.account-danger-heading {
   min-width: 196px;
   padding: 0 14px;
   justify-content: center;
-  border-radius: 5px;
-  font-size: 0.84rem;
+  border-radius: var(--radius);
+  font-size: 0.86rem;
   font-weight: 600;
   white-space: nowrap;
 }

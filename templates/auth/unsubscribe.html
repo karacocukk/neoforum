@@ -36,7 +36,7 @@
     <form method="post" action="{{ base_path }}/email/unsubscribe" class="admin-form">
       <input type="hidden" name="token" value="{{ token }}" />
       <input type="hidden" name="scope" value="all" />
-      <button type="submit" class="toolbar-btn auth-full-btn">{{ ui.email_unsub_all_btn }}</button>
+      <button type="submit" class="btn-nf-secondary auth-full-btn">{{ ui.email_unsub_all_btn }}</button>
     </form>
     {% endif %}
     {% else %}
