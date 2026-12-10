@@ -4847,12 +4847,10 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 
   .reply-format-toolbar button.reply-preview-toggle {
     display: inline-flex;
-    position: sticky;
-    right: 0;
     width: 44px;
     min-width: 44px;
-    height: 48px;
-    min-height: 48px;
+    height: 44px;
+    min-height: 44px;
     flex: 0 0 44px;
     align-items: center;
     justify-content: center;
@@ -4860,9 +4858,8 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     padding: 0;
     border: 0;
     border-radius: 7px;
-    background: var(--bg-surface);
+    background: transparent;
     color: var(--text-secondary);
-    box-shadow: -10px 0 10px -6px rgb(16 24 40 / 0.14);
   }
 
   .reply-preview-toggle:hover,
