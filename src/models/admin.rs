@@ -235,6 +235,8 @@ pub struct ForumExtendedSettings {
     pub site_navigation_custom_links_configured: bool,
     pub social_links: SocialLinks,
     pub turnstile: TurnstileSettings,
+    pub upload_max_kb: i64,
+    pub upload_webp_enabled: bool,
 }
 
 #[cfg(test)]

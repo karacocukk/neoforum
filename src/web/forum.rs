@@ -1781,6 +1781,7 @@ pub(crate) async fn thread_page(
         json_ld(schema)
     });
     let thread_locked = thread.is_locked;
+    let attachment_max_kb = state.db.forum_extended_settings().upload_max_kb;
     let out_of_bounds_page = q.page.is_some_and(|p| p == 0 || p > pagination.total_pages);
     let robots_content = if sort_by_reactions || out_of_bounds_page {
         "noindex, follow"
@@ -1814,6 +1815,7 @@ pub(crate) async fn thread_page(
         account_name: chrome.session.account_name,
         account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
+        attachment_max_kb,
         render_us: start.elapsed().as_micros(),
     });
     if let Some(token) = visitor_cookie {

@@ -296,6 +296,11 @@ impl Db {
             site_key: get_str("turnstile_site_key", ""),
             secret_key: get_str("turnstile_secret_key", ""),
         };
+        let upload_max_kb = get_str("upload_max_kb", "2048")
+            .parse::<i64>()
+            .unwrap_or(2048)
+            .clamp(64, 20480);
+        let upload_webp_enabled = get_str("upload_webp_enabled", "0") == "1";
         let legacy_navigation =
             serde_json::from_str::<PrimaryNavigationSettings>(&get_str("primary_navigation", ""))
                 .unwrap_or_default();
@@ -351,6 +356,8 @@ impl Db {
             site_navigation_custom_links_configured,
             social_links,
             turnstile,
+            upload_max_kb,
+            upload_webp_enabled,
         }
     }
 
@@ -407,6 +414,14 @@ impl Db {
         upsert("social_discord_url", &settings.social_links.discord)?;
         upsert("turnstile_site_key", &settings.turnstile.site_key)?;
         upsert("turnstile_secret_key", &settings.turnstile.secret_key)?;
+        upsert(
+            "upload_max_kb",
+            &settings.upload_max_kb.clamp(64, 20480).to_string(),
+        )?;
+        upsert(
+            "upload_webp_enabled",
+            if settings.upload_webp_enabled { "1" } else { "0" },
+        )?;
         upsert(
             "site_navigation_custom_links_configured",
             if settings.site_navigation_custom_links_configured {

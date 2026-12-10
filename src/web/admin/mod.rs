@@ -704,6 +704,15 @@ pub(crate) async fn admin_settings_action(
         Some(raw) => crate::security::normalize_ga_measurement_id(raw),
         None => existing.analytics_ga_id,
     };
+    let upload_max_kb = form
+        .upload_max_kb
+        .unwrap_or(existing.upload_max_kb)
+        .clamp(64, 20480);
+    let upload_webp_enabled = parse_checkbox(
+        form.upload_webp_enabled.as_deref(),
+        form.upload_webp_enabled_present.as_deref(),
+        existing.upload_webp_enabled,
+    );
 
     let mut navigation = existing.navigation.clone();
     navigation.trending = parse_checkbox(
@@ -820,6 +829,8 @@ pub(crate) async fn admin_settings_action(
         site_navigation_custom_links_configured,
         social_links,
         turnstile: existing.turnstile,
+        upload_max_kb,
+        upload_webp_enabled,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
         Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),

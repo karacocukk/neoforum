@@ -290,7 +290,7 @@ pub fn rate_limited_response(retry_after_secs: u64, message: String) -> Response
 
 const MAX_LOGO_BYTES: usize = 300 * 1024;
 
-fn decode_base64_standard(input: &str) -> Result<Vec<u8>, &'static str> {
+fn decode_base64_standard(input: &str, max_bytes: usize) -> Result<Vec<u8>, &'static str> {
     let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
     if clean.is_empty() || !clean.len().is_multiple_of(4) {
         return Err("invalid base64 length");
@@ -320,8 +320,8 @@ fn decode_base64_standard(input: &str) -> Result<Vec<u8>, &'static str> {
         } else if chunk[3] != b'=' {
             return Err("invalid base64 padding");
         }
-        if out.len() > MAX_LOGO_BYTES {
-            return Err("logo exceeds max size");
+        if out.len() > max_bytes {
+            return Err("image exceeds max size");
         }
     }
     Ok(out)
@@ -354,7 +354,7 @@ fn save_uploaded_image(
     ) {
         return Err("unsupported image mime type");
     }
-    let bytes = decode_base64_standard(b64)?;
+    let bytes = decode_base64_standard(b64, MAX_LOGO_BYTES)?;
     let ext = detect_safe_image_ext(&bytes).ok_or("invalid image signature")?;
     std::fs::create_dir_all(uploads_dir).map_err(|_| "failed to create uploads directory")?;
     let filename = format!("{stem}.{ext}");
@@ -384,12 +384,61 @@ pub fn save_uploaded_avatar(
     save_uploaded_image(uploads_dir, data_url, &format!("avatar-{user_id}"))
 }
 
+pub struct AttachmentSaveOptions {
+    pub max_bytes: usize,
+    pub convert_webp: bool,
+}
+
+/// Re-encode a PNG/JPEG to lossy WebP (quality ~82). Returns None when the
+/// image cannot be decoded so the caller can keep the original bytes.
+fn convert_to_webp(bytes: &[u8]) -> Option<Vec<u8>> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let encoder = webp::Encoder::from_rgba(image.as_raw(), width, height);
+    let encoded = encoder.encode(82.0);
+    Some(encoded.to_vec())
+}
+
 pub fn save_post_attachment(
     uploads_dir: &std::path::Path,
     data_url: &str,
+    options: &AttachmentSaveOptions,
 ) -> Result<String, &'static str> {
-    let stem = format!("attachment-{}", crate::security::generate_token());
-    save_uploaded_image(uploads_dir, data_url, &stem)
+    let trimmed = data_url.trim();
+    let (prefix, b64) = trimmed
+        .split_once(";base64,")
+        .ok_or("invalid image data URL")?;
+    if !matches!(
+        prefix,
+        "data:image/png" | "data:image/jpeg" | "data:image/webp"
+    ) {
+        return Err("unsupported image mime type");
+    }
+    let mut bytes = decode_base64_standard(b64, options.max_bytes)?;
+    let mut ext = detect_safe_image_ext(&bytes).ok_or("invalid image signature")?;
+    if options.convert_webp && ext != "webp" {
+        match convert_to_webp(&bytes) {
+            Some(converted) if !converted.is_empty() => {
+                bytes = converted;
+                ext = "webp";
+            }
+            _ => tracing::warn!("webp conversion failed; keeping the original image"),
+        }
+    }
+    std::fs::create_dir_all(uploads_dir).map_err(|_| "failed to create uploads directory")?;
+    let filename = format!("attachment-{}.{ext}", generate_token());
+    let dest = uploads_dir.join(&filename);
+    let temporary = uploads_dir.join(format!(".{filename}.{}.tmp", generate_token()));
+    std::fs::write(&temporary, &bytes).map_err(|_| "failed to write uploaded image")?;
+    if std::fs::rename(&temporary, &dest).is_err() {
+        let _ = std::fs::remove_file(temporary);
+        return Err("failed to finalize uploaded image");
+    }
+    let ts = chrono::Utc::now().timestamp_micros();
+    Ok(format!("/static/uploads/{filename}?v={ts}"))
 }
 
 pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
@@ -402,7 +451,8 @@ pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
 mod tests {
     use super::{
         constant_time_eq, cookie_name, cookie_secure_flag, decode_base64_standard,
-        detect_safe_image_ext, password_meets_policy, RateLimiter,
+        detect_safe_image_ext, generate_token, password_meets_policy, save_post_attachment,
+        AttachmentSaveOptions, RateLimiter,
     };
     use std::time::{Duration, Instant};
 
@@ -410,12 +460,56 @@ mod tests {
     fn validates_uploaded_image_magic_bytes_and_rejects_svg() {
         // Minimal 1x1 PNG header bytes in base64
         let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-        let bytes = decode_base64_standard(png_b64).expect("valid base64");
+        let bytes = decode_base64_standard(png_b64, 1024 * 1024).expect("valid base64");
         assert_eq!(detect_safe_image_ext(&bytes), Some("png"));
         assert_eq!(
             detect_safe_image_ext(b"<svg><script>alert(1)</script></svg>"),
             None
         );
+    }
+
+    #[test]
+    fn converts_post_attachments_to_lossy_webp_when_enabled() {
+        let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let dir = std::env::temp_dir().join(format!("neo-attach-{}", generate_token()));
+        let data_url = format!("data:image/png;base64,{png_b64}");
+        let url = save_post_attachment(
+            &dir,
+            &data_url,
+            &AttachmentSaveOptions {
+                max_bytes: 1024 * 1024,
+                convert_webp: true,
+            },
+        )
+        .expect("attachment saved");
+        assert!(url.contains(".webp?v="), "expected a webp url, got {url}");
+        let filename = url
+            .rsplit('/')
+            .next()
+            .and_then(|name| name.split('?').next())
+            .expect("filename");
+        let bytes = std::fs::read(dir.join(filename)).expect("saved file");
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WEBP");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_post_attachments_over_the_configured_size() {
+        let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let dir = std::env::temp_dir().join(format!("neo-attach-{}", generate_token()));
+        let data_url = format!("data:image/png;base64,{png_b64}");
+        let error = save_post_attachment(
+            &dir,
+            &data_url,
+            &AttachmentSaveOptions {
+                max_bytes: 8,
+                convert_webp: false,
+            },
+        )
+        .expect_err("oversized attachment must be rejected");
+        assert_eq!(error, "image exceeds max size");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

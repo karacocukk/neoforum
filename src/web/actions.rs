@@ -558,8 +558,18 @@ pub(crate) async fn upload_attachment(
     if form.data_url.len() > 5 * 1024 * 1024 {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    match crate::security::save_post_attachment(&state.uploads_dir, &form.data_url) {
+    let settings = state.db.forum_extended_settings();
+    let options = crate::security::AttachmentSaveOptions {
+        max_bytes: settings.upload_max_kb.max(1) as usize * 1024,
+        convert_webp: settings.upload_webp_enabled,
+    };
+    match crate::security::save_post_attachment(&state.uploads_dir, &form.data_url, &options) {
         Ok(url) => axum::Json(serde_json::json!({"url":state.url(&url),"user_id":ctx.user_id}))
+            .into_response(),
+        Err("image exceeds max size") => (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            ui_text(&state).attachment_too_large,
+        )
             .into_response(),
         Err(_) => (StatusCode::BAD_REQUEST, "Unsupported or invalid image").into_response(),
     }

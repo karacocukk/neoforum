@@ -129,6 +129,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) account_name: String,
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
+    pub(crate) attachment_max_kb: i64,
     pub(crate) render_us: u128,
 }
 

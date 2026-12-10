@@ -332,6 +332,7 @@
 
   const attachmentInput = document.getElementById('reply-image-input');
   const attachmentStatus = document.getElementById('attachment-status');
+  const attachmentMaxBytes = Math.max(64, Number(form.dataset.attachmentMaxKb) || 2048) * 1024;
   const setAttachmentStatus = (message, state = '') => {
     attachmentStatus.textContent = message;
     attachmentStatus.dataset.state = state;
@@ -463,7 +464,7 @@
     attachmentInput.disabled = true;
     const successful = [];
     for (const file of images) {
-      if (file.size > 300 * 1024) {
+      if (file.size > attachmentMaxBytes) {
         hasErrors = true;
         setAttachmentStatus(cfg.attachmentTooLarge || '', 'error');
         continue;

@@ -4,6 +4,10 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ## Unreleased
 
+### Forum and accounts
+
+- Make post image uploads configurable from `/admin/settings`: the per-file limit (KB, default 2048) now drives both the editor check and the server-side cap, and admins can optionally re-encode PNG/JPEG attachments to lossy WebP (quality 82) to save disk and bandwidth.
+
 ## [1.0.1] - 2026-12-10
 
 ### Security
