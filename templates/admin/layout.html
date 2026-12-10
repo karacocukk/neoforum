@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="{% if logo_url != "" %}{{ logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=27" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css?v=2" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/admin.css?v=6" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/admin.css?v=7" />
   <script src="{{ base_path }}/static/js/theme_init.js?v=1"></script>
 </head>
 <body class="admin-shell-body">
@@ -31,18 +31,40 @@
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
           <span>{{ ui.admin_nav_dashboard }}</span>
         </a>
-        <a href="{{ base_path }}/admin/settings" class="adm-nav-item{% if section == "settings" %} is-active{% endif %}">
+        <details class="adm-nav-group"{% if section == "settings" %} open{% endif %}>
+          <summary class="adm-nav-item adm-nav-parent{% if section == "settings" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
           <span>{{ ui.admin_nav_settings }}</span>
-        </a>
-        <a href="{{ base_path }}/admin/security" class="adm-nav-item{% if section == "security" %} is-active{% endif %}">
+        <span class="adm-nav-caret" aria-hidden="true"></span></summary>
+          <div class="adm-nav-sub">
+            <a href="{{ base_path }}/admin/settings#identity" class="adm-nav-subitem">{{ ui.admin_group_identity }}</a>
+            <a href="{{ base_path }}/admin/settings#navigation" class="adm-nav-subitem">{{ ui.admin_group_navigation }}</a>
+            <a href="{{ base_path }}/admin/settings#policies" class="adm-nav-subitem">{{ ui.admin_group_policies }}</a>
+            <a href="{{ base_path }}/admin/settings#marketing" class="adm-nav-subitem">{{ ui.admin_group_marketing }}</a>
+          </div>
+        </details>
+        <details class="adm-nav-group"{% if section == "security" %} open{% endif %}>
+          <summary class="adm-nav-item adm-nav-parent{% if section == "security" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
           <span>{{ ui.admin_nav_security }}</span>
-        </a>
-        <a href="{{ base_path }}/admin/email" class="adm-nav-item{% if section == "email" %} is-active{% endif %}">
+        <span class="adm-nav-caret" aria-hidden="true"></span></summary>
+          <div class="adm-nav-sub">
+            <a href="{{ base_path }}/admin/security#overview" class="adm-nav-subitem">{{ ui.admin_security_overview }}</a>
+            <a href="{{ base_path }}/admin/security#turnstile" class="adm-nav-subitem">{{ ui.admin_turnstile_title }}</a>
+          </div>
+        </details>
+        <details class="adm-nav-group"{% if section == "email" %} open{% endif %}>
+          <summary class="adm-nav-item adm-nav-parent{% if section == "email" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
           <span>{{ ui.admin_nav_email }}</span>
-        </a>
+        <span class="adm-nav-caret" aria-hidden="true"></span></summary>
+          <div class="adm-nav-sub">
+            <a href="{{ base_path }}/admin/email#provider" class="adm-nav-subitem">{{ ui.admin_mail_delivery_title }}</a>
+            <a href="{{ base_path }}/admin/email#test" class="adm-nav-subitem">{{ ui.admin_mail_test_title }}</a>
+            <a href="{{ base_path }}/admin/email#templates" class="adm-nav-subitem">{{ ui.admin_mail_templates_title }}</a>
+            <a href="{{ base_path }}/admin/email#logs" class="adm-nav-subitem">{{ ui.admin_mail_logs_title }}</a>
+          </div>
+        </details>
         <a href="{{ base_path }}/admin/forums" class="adm-nav-item{% if section == "forums" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
           <span>{{ ui.admin_nav_forums }}</span>
@@ -52,15 +74,28 @@
           <span>{{ ui.admin_nav_members }}</span>
         </a>
         {% endif %}
-        <a href="{{ base_path }}/admin/moderation" class="adm-nav-item{% if section == "moderation" || section == "moderation_mod" %} is-active{% endif %}">
+        <details class="adm-nav-group"{% if section == "moderation" || section == "moderation_mod" %} open{% endif %}>
+          <summary class="adm-nav-item adm-nav-parent{% if section == "moderation" || section == "moderation_mod" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
           <span>{{ ui.admin_nav_moderation }}</span>
           {% if open_reports_count > 0 %}<span class="adm-nav-badge">{{ open_reports_count }}</span>{% endif %}
-        </a>
-        {% if section != "moderation_mod" %}<a href="{{ base_path }}/admin/system" class="adm-nav-item{% if section == "system" %} is-active{% endif %}">
+        <span class="adm-nav-caret" aria-hidden="true"></span></summary>
+          <div class="adm-nav-sub">
+            <a href="{{ base_path }}/admin/moderation#reports" class="adm-nav-subitem">{{ ui.report_queue_title }}</a>
+            <a href="{{ base_path }}/admin/moderation#trash" class="adm-nav-subitem">{{ ui.admin_trash_title }}</a>
+            <a href="{{ base_path }}/admin/moderation#audit-log" class="adm-nav-subitem">{{ ui.audit_log_title }}</a>
+          </div>
+        </details>
+        {% if section != "moderation_mod" %}<details class="adm-nav-group"{% if section == "system" %} open{% endif %}>
+          <summary class="adm-nav-item adm-nav-parent{% if section == "system" %} is-active{% endif %}">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
           <span>{{ ui.admin_nav_system }}</span>
-        </a>{% endif %}
+        <span class="adm-nav-caret" aria-hidden="true"></span></summary>
+          <div class="adm-nav-sub">
+            <a href="{{ base_path }}/admin/system#diagnostics" class="adm-nav-subitem">{{ ui.admin_sec_title }}</a>
+            <a href="{{ base_path }}/admin/system#ops" class="adm-nav-subitem">{{ ui.admin_ops_title }}</a>
+          </div>
+        </details>{% endif %}
       </nav>
 
       <div class="adm-sidebar-foot">

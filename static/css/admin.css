@@ -504,6 +504,59 @@ details.adm-acc > summary.adm-acc-summary:hover h2 {
   color: var(--adm-ink);
 }
 
+/* Sidebar accordion groups */
+.adm-nav-group > summary.adm-nav-parent {
+  list-style: none;
+  cursor: pointer;
+}
+.adm-nav-group > summary.adm-nav-parent::-webkit-details-marker { display: none; }
+.adm-nav-group > summary.adm-nav-parent .adm-nav-caret {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.55;
+  transition: transform 0.16s ease;
+}
+.adm-nav-group[open] > summary.adm-nav-parent .adm-nav-caret {
+  transform: rotate(225deg);
+}
+.adm-nav-sub {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 8px 18px;
+  padding-left: 10px;
+  border-left: 1px solid var(--adm-border);
+}
+.adm-nav-subitem {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: var(--adm-text-sec);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+.adm-nav-subitem:hover {
+  background: var(--adm-sidebar-hover);
+  color: var(--adm-text);
+  text-decoration: none;
+}
+
+/* Sub-headings inside grouped settings cards */
+.adm-subhead {
+  margin: 22px 0 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--adm-text-sec);
+}
+.adm-subhead:first-child { margin-top: 0; }
+
+
 
 .adm-checklist {
   display: grid;

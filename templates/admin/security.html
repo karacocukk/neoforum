@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="adm-stack">
-  <section class="adm-card">
+  <section class="adm-card" id="overview">
     <div class="adm-card-head"><div><h2>{{ ui.admin_security_overview }}</h2><p>{{ ui.admin_security_overview_hint }}</p></div><span class="adm-security-readonly">{{ ui.admin_security_readonly }}</span></div>
     <div class="adm-form-grid adm-security-grid">
       <div class="adm-field adm-security-item">
@@ -35,7 +35,7 @@
     </div>
   </section>
 
-  <form method="post" action="{{ base_path }}/admin/security/settings" class="adm-card">
+  <form method="post" action="{{ base_path }}/admin/security/settings" class="adm-card" id="turnstile">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="adm-card-head"><div><h2>{{ ui.admin_turnstile_title }}</h2><p>{{ ui.admin_turnstile_hint }}</p></div><span class="adm-status-pill{% if turnstile_active %} is-enabled{% else %} is-disabled{% endif %}">{% if turnstile_active %}{{ ui.admin_turnstile_active }}{% else %}{{ ui.admin_turnstile_not_configured }}{% endif %}</span></div>
     <div class="adm-form-grid">
