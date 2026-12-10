@@ -1918,6 +1918,14 @@ html[data-theme="dark"] .quick-reply-head {
   gap: 10px;
 }
 
+/* Shared editor wrapper used by the reply box, the new-thread form and edits. */
+.reply-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
 /* Unified composer surface: toolbar + editor read as one card. */
 .reply-composer-frame {
   display: block;

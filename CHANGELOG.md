@@ -8,6 +8,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 - Make post image uploads configurable from `/admin/settings`: the per-file limit (KB, default 2048) now drives both the editor check and the server-side cap, admins can re-encode PNG/JPEG attachments to lossy WebP (quality 82), and conversions downscale the longest edge to a configurable size (default 1920 px, `0` keeps the original). Images over 80 megapixels are rejected before decoding.
 - Serve new attachments under short 10-character names (`a-xxxxxxxxxx.webp`) with a matching `/i/{id}` route, so the Markdown the editor inserts stays readable (`![](/i/8EBYuaiDOr)`); longer `/static/uploads/...` paths from earlier posts keep working.
+- Extract the rich editor into the shared `partials/reply_composer.html` component and reuse it in the reply box, the new-thread form and the edit-post form, with drafts staying reply-only and attachment uploads falling back to the selected category on the compose screen.
 
 ## [1.0.1] - 2026-12-10
 

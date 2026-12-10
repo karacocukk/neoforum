@@ -130,6 +130,11 @@ pub(crate) struct ThreadTemplate {
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) attachment_max_kb: i64,
+    pub(crate) composer_preview_url: String,
+    pub(crate) composer_draft_url: String,
+    pub(crate) composer_thread_id: String,
+    pub(crate) composer_value: String,
+    pub(crate) composer_placeholder: String,
     pub(crate) render_us: u128,
 }
 
@@ -159,6 +164,12 @@ pub(crate) struct NewThreadTemplate {
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
     pub(crate) selected_category_id: i64,
+    pub(crate) attachment_max_kb: i64,
+    pub(crate) composer_preview_url: String,
+    pub(crate) composer_draft_url: String,
+    pub(crate) composer_thread_id: String,
+    pub(crate) composer_value: String,
+    pub(crate) composer_placeholder: String,
     pub(crate) render_us: u128,
 }
 
@@ -548,6 +559,12 @@ pub(crate) struct EditPostTemplate {
     pub(crate) account_name: String,
     pub(crate) account_avatar_url: String,
     pub(crate) csrf_token: String,
+    pub(crate) attachment_max_kb: i64,
+    pub(crate) composer_preview_url: String,
+    pub(crate) composer_draft_url: String,
+    pub(crate) composer_thread_id: String,
+    pub(crate) composer_value: String,
+    pub(crate) composer_placeholder: String,
     pub(crate) render_us: u128,
 }
 

@@ -1782,6 +1782,10 @@ pub(crate) async fn thread_page(
     });
     let thread_locked = thread.is_locked;
     let attachment_max_kb = state.db.forum_extended_settings().upload_max_kb;
+    let composer_preview_url = state.url(&format!("/threads/{}/preview-body", thread.id));
+    let composer_draft_url = state.url(&format!("/threads/{}/draft", thread.id));
+    let composer_thread_id = thread.id.to_string();
+    let composer_placeholder = chrome.ui.write_reply_placeholder.clone();
     let out_of_bounds_page = q.page.is_some_and(|p| p == 0 || p > pagination.total_pages);
     let robots_content = if sort_by_reactions || out_of_bounds_page {
         "noindex, follow"
@@ -1816,6 +1820,11 @@ pub(crate) async fn thread_page(
         account_avatar_url: chrome.session.account_avatar_url,
         csrf_token: chrome.session.csrf_token,
         attachment_max_kb,
+        composer_preview_url,
+        composer_draft_url,
+        composer_thread_id,
+        composer_value: String::new(),
+        composer_placeholder,
         render_us: start.elapsed().as_micros(),
     });
     if let Some(token) = visitor_cookie {

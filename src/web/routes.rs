@@ -106,6 +106,7 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/followed", get(forum::followed_threads_page))
         .route("/popular", get(forum::popular_threads_page))
         .route("/threads/{id}/preview", get(actions::preview_htmx))
+        .route("/preview-body", get(actions::preview_body_generic))
         .route(
             "/threads/{id}/preview-body",
             get(actions::preview_body_htmx),

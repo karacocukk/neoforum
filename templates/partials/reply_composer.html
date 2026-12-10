@@ -1,0 +1,113 @@
+{# Shared rich editor (reply / new thread / edit post).
+   Expects in scope: composer_value, composer_placeholder, composer_preview_url,
+   composer_draft_url (empty disables drafts), composer_thread_id (empty lets
+   the JS read the category select), attachment_max_kb. #}
+<div
+  class="reply-composer"
+  data-thread-id="{{ composer_thread_id }}"
+  data-attachments-url="{{ base_path }}/attachments"
+  data-preview-url="{{ composer_preview_url }}"
+  data-draft-url="{{ composer_draft_url }}"
+  data-attachment-max-kb="{{ attachment_max_kb }}"
+  data-draft-saving="{{ ui.draft_saving }}"
+  data-draft-saved="{{ ui.draft_saved }}"
+  data-draft-save-failed="{{ ui.draft_save_failed }}"
+  data-attachment-unsupported="{{ ui.attachment_unsupported_type }}"
+  data-attachment-too-large="{{ ui.attachment_too_large }}"
+  data-attachment-uploading="{{ ui.attachment_uploading }}"
+  data-attachment-upload-failed="{{ ui.attachment_upload_failed }}"
+  data-attachment-uploaded="{{ ui.attachment_uploaded }}"
+  data-attachments-uploaded="{{ ui.attachments_uploaded }}"
+  data-placeholder-text="{{ ui.format_placeholder_text }}"
+  data-table-column="{{ ui.format_table_column }}"
+  data-table-cell="{{ ui.format_table_cell }}"
+>
+  <div class="reply-composer-frame">
+    <div class="reply-format-toolbar" role="toolbar" aria-label="{{ ui.reply_formatting }}">
+      <div class="reply-format-group reply-format-group-primary">
+        <button type="button" data-format-wrap="**" title="{{ ui.format_bold }}" aria-label="{{ ui.format_bold }}">{% let reply_icon = "bold" %}{% include "partials/reply_tool_icon.html" %}</button>
+        <button type="button" data-format-wrap="_" title="{{ ui.format_italic }}" aria-label="{{ ui.format_italic }}">{% let reply_icon = "italic" %}{% include "partials/reply_tool_icon.html" %}</button>
+        <button type="button" data-format-wrap="~~" title="{{ ui.format_strikethrough }}" aria-label="{{ ui.format_strikethrough }}">{% let reply_icon = "strikethrough" %}{% include "partials/reply_tool_icon.html" %}</button>
+      </div>
+      <div class="reply-format-group reply-format-group-secondary">
+        <button type="button" data-format-line="## " data-format-placeholder="{{ ui.format_placeholder_heading }}" title="{{ ui.format_heading }}" aria-label="{{ ui.format_heading }}">{% let reply_icon = "heading" %}{% include "partials/reply_tool_icon.html" %}</button>
+        <button type="button" data-format-line="- " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_bulleted_list }}" aria-label="{{ ui.format_bulleted_list }}">{% let reply_icon = "bullet" %}{% include "partials/reply_tool_icon.html" %}</button>
+        <button type="button" data-format-line="1. " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_numbered_list }}" aria-label="{{ ui.format_numbered_list }}">{% let reply_icon = "numbered" %}{% include "partials/reply_tool_icon.html" %}</button>
+        <button type="button" data-format-line="&gt; " data-format-placeholder="{{ ui.format_placeholder_quote }}" title="{{ ui.format_quote }}" aria-label="{{ ui.format_quote }}">{% let reply_icon = "quote" %}{% include "partials/reply_tool_icon.html" %}</button>
+      </div>
+      <div class="reply-format-group reply-format-group-media">
+        <button type="button" data-format-wrap="[" data-format-suffix="](https://)" data-format-placeholder="{{ ui.format_placeholder_link }}" title="{{ ui.format_link }}" aria-label="{{ ui.format_link }}">{% let reply_icon = "link" %}{% include "partials/reply_tool_icon.html" %}</button>
+        <label class="reply-toolbar-attach" for="reply-image-input" title="{{ ui.attach_images }}" aria-label="{{ ui.attach_images }}">{% let reply_icon = "image" %}{% include "partials/reply_tool_icon.html" %}</label>
+        <button type="button" id="reply-emoji-toggle" class="reply-emoji-toggle" aria-controls="reply-emoji-picker" aria-expanded="false" title="{{ ui.format_emoji }}" aria-label="{{ ui.format_emoji }}"><span class="reply-tool-emoji" aria-hidden="true">😀</span></button>
+      </div>
+      <details class="reply-more-tools">
+        <summary class="reply-tool-more" aria-label="{{ ui.format_more }}" title="{{ ui.format_more }}">{% let reply_icon = "more" %}{% include "partials/reply_tool_icon.html" %}</summary>
+        <div class="reply-more-tools-panel">
+          <div class="reply-more-tools-desktop">
+            <button type="button" data-format-line="- [ ] " data-format-placeholder="{{ ui.format_placeholder_task }}" title="{{ ui.format_task_list }}">{{ ui.format_task_list }}</button>
+            <button type="button" data-format-wrap="`" title="{{ ui.format_inline_code }}">{{ ui.format_inline_code }}</button>
+            <button type="button" data-format-code-block title="{{ ui.format_code_block }}">{{ ui.format_code_block }}</button>
+            <button type="button" data-format-insert="table" title="{{ ui.format_table }}">{{ ui.format_table }}</button>
+          </div>
+          <div class="reply-more-tools-mobile">
+            <button type="button" data-format-wrap="~~" title="{{ ui.format_strikethrough }}" aria-label="{{ ui.format_strikethrough }}"><span class="reply-tool-mobile">{% let reply_icon = "strikethrough" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_strikethrough }}</span></button>
+            <button type="button" data-format-line="## " data-format-placeholder="{{ ui.format_placeholder_heading }}" title="{{ ui.format_heading }}" aria-label="{{ ui.format_heading }}"><span class="reply-tool-mobile">{% let reply_icon = "heading" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_heading }}</span></button>
+            <button type="button" data-format-line="- " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_bulleted_list }}" aria-label="{{ ui.format_bulleted_list }}"><span class="reply-tool-mobile">{% let reply_icon = "bullet" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_bulleted_list }}</span></button>
+            <button type="button" data-format-line="1. " data-format-placeholder="{{ ui.format_placeholder_list_item }}" title="{{ ui.format_numbered_list }}" aria-label="{{ ui.format_numbered_list }}"><span class="reply-tool-mobile">{% let reply_icon = "numbered" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_numbered_list }}</span></button>
+            <button type="button" data-format-line="&gt; " data-format-placeholder="{{ ui.format_placeholder_quote }}" title="{{ ui.format_quote }}" aria-label="{{ ui.format_quote }}"><span class="reply-tool-mobile">{% let reply_icon = "quote" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_quote }}</span></button>
+            <button type="button" data-format-line="- [ ] " data-format-placeholder="{{ ui.format_placeholder_task }}" title="{{ ui.format_task_list }}" aria-label="{{ ui.format_task_list }}"><span class="reply-tool-mobile">{% let reply_icon = "task" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_task_list }}</span></button>
+            <button type="button" data-format-wrap="`" title="{{ ui.format_inline_code }}" aria-label="{{ ui.format_inline_code }}"><span class="reply-tool-mobile">{% let reply_icon = "code" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_inline_code }}</span></button>
+            <button type="button" data-format-code-block title="{{ ui.format_code_block }}" aria-label="{{ ui.format_code_block }}"><span class="reply-tool-mobile">{% let reply_icon = "codeblock" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_code_block }}</span></button>
+            <button type="button" data-format-insert="table" title="{{ ui.format_table }}" aria-label="{{ ui.format_table }}"><span class="reply-tool-mobile">{% let reply_icon = "table" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.format_table }}</span></button>
+          </div>
+        </div>
+      </details>
+      <button type="button" id="reply-preview-toggle" class="reply-preview-toggle" aria-expanded="false" aria-label="{{ ui.reply_preview }}" title="{{ ui.reply_preview }}">
+        {% let reply_icon = "preview" %}{% include "partials/reply_tool_icon.html" %}
+        <span class="reply-preview-label">{{ ui.reply_preview }}</span>
+      </button>
+
+      <div id="reply-emoji-picker" class="reply-emoji-picker" role="dialog" aria-label="{{ ui.format_emoji }}" hidden>
+        <div class="emoji-picker-top">
+          <input id="reply-emoji-search" type="search" placeholder="{{ ui.emoji_search }}" aria-label="{{ ui.emoji_search }}" autocomplete="off" />
+          <button type="button" id="reply-emoji-close" class="emoji-picker-close" aria-label="{{ ui.close }}" title="{{ ui.close }}">×</button>
+        </div>
+        <div class="emoji-picker-categories-wrap">
+          <button type="button" class="emoji-cat-arrow emoji-cat-arrow-left" id="emoji-cat-left" aria-label="{{ ui.pagination_prev }}" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 5 8 12 15 19"></polyline></svg></button>
+          <div class="emoji-picker-categories" id="emoji-categories" role="group" aria-label="{{ ui.format_emoji }}">
+            <button type="button" data-emoji-category="all" aria-pressed="true">{{ ui.emoji_all }}</button>
+            <button type="button" data-emoji-category="faces" aria-pressed="false">{{ ui.emoji_faces }}</button>
+            <button type="button" data-emoji-category="people" aria-pressed="false">{{ ui.emoji_people }}</button>
+            <button type="button" data-emoji-category="animals" aria-pressed="false">{{ ui.emoji_animals }}</button>
+            <button type="button" data-emoji-category="food" aria-pressed="false">{{ ui.emoji_food }}</button>
+            <button type="button" data-emoji-category="activities" aria-pressed="false">{{ ui.emoji_activities }}</button>
+            <button type="button" data-emoji-category="travel" aria-pressed="false">{{ ui.emoji_travel }}</button>
+            <button type="button" data-emoji-category="objects" aria-pressed="false">{{ ui.emoji_objects }}</button>
+            <button type="button" data-emoji-category="symbols" aria-pressed="false">{{ ui.emoji_symbols }}</button>
+          </div>
+          <button type="button" class="emoji-cat-arrow emoji-cat-arrow-right" id="emoji-cat-right" aria-label="{{ ui.pagination_next }}" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 5 16 12 9 19"></polyline></svg></button>
+        </div>
+        <div id="reply-emoji-grid" class="reply-emoji-grid" role="list"></div>
+        <p id="reply-emoji-empty" class="reply-emoji-empty" hidden>{{ ui.emoji_no_results }}</p>
+      </div>
+    </div>
+    <div id="quote-queue-controls" class="quote-queue-controls" hidden>
+      <span id="quote-queue-status" data-count-label="{{ ui.selected_quotes }}"></span>
+      <div>
+        <button type="button" class="quote-queue-insert" data-action="insert-selected-quotes">{{ ui.insert_quotes }}</button>
+        <button type="button" class="quote-queue-clear" data-action="clear-selected-quotes">{{ ui.clear_quotes }}</button>
+      </div>
+    </div>
+    <div class="reply-editor-shell">
+      <textarea id="reply-body" name="body" class="reply-body-field" tabindex="-1" aria-hidden="true">{{ composer_value }}</textarea>
+      <div id="reply-editor" class="reply-editor-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="{{ composer_placeholder }}" data-placeholder="{{ composer_placeholder }}"></div>
+    </div>
+  </div>
+  {% if !composer_draft_url.is_empty() %}<small id="draft-status" class="reply-hint" aria-live="polite"></small>{% endif %}
+  <div class="reply-composer-footer">
+    <input id="reply-image-input" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+    <span id="attachment-status" class="reply-attachment-status" aria-live="polite"></span>
+    <div id="reply-preview" class="markdown-preview" hidden></div>
+  </div>
+</div>
+

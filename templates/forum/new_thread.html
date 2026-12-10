@@ -46,8 +46,8 @@
     </div>
 
     <div class="form-field">
-      <label for="body">{{ ui.thread_body_label }}</label>
-      <textarea id="body" name="body" rows="10" placeholder="{{ ui.thread_body_placeholder }}" required minlength="4"></textarea>
+      <label>{{ ui.thread_body_label }}</label>
+      {% include "partials/reply_composer.html" %}
     </div>
 
     <label class="checkbox-row">
@@ -62,4 +62,5 @@
   </form>
   {% endif %}
 </div>
+<script src="{{ base_path }}/static/js/thread_editor.js?v=5" defer></script>
 {% endblock %}

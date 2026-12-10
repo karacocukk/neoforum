@@ -42,6 +42,9 @@ pub(crate) async fn new_thread_form(
         Err(err) => return db_error_response(&state, err, "new_thread_categories"),
     };
     let stats = default_stats(&state.db);
+    let attachment_max_kb = state.db.forum_extended_settings().upload_max_kb;
+    let composer_preview_url = state.url("/preview-body");
+    let composer_placeholder = chrome.ui.thread_body_placeholder.clone();
     let selected = q
         .cat
         .unwrap_or_else(|| categories.first().map(|c| c.id).unwrap_or(1));
@@ -52,6 +55,12 @@ pub(crate) async fn new_thread_form(
         categories,
         stats,
         selected_category_id: selected,
+        attachment_max_kb,
+        composer_preview_url,
+        composer_draft_url: String::new(),
+        composer_thread_id: String::new(),
+        composer_value: String::new(),
+        composer_placeholder,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
@@ -867,6 +876,14 @@ pub(crate) async fn preview_body_htmx(
     axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response()
 }
 
+pub(crate) async fn preview_body_generic(
+    Query(query): Query<PreviewBodyQuery>,
+) -> Response {
+    let body = query.body.unwrap_or_default();
+    let body: String = body.chars().take(MAX_REPLY_BODY_CHARS).collect();
+    axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response()
+}
+
 pub(crate) async fn search_htmx(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -1072,12 +1089,23 @@ pub(crate) async fn edit_post_form(
         return StatusCode::FORBIDDEN.into_response();
     }
     let stats = default_stats(&state.db);
+    let attachment_max_kb = state.db.forum_extended_settings().upload_max_kb;
+    let composer_preview_url = state.url(&format!("/threads/{}/preview-body", editable.thread_id));
+    let composer_thread_id = editable.thread_id.to_string();
+    let composer_value = editable.body_md.clone();
+    let composer_placeholder = chrome.ui.thread_body_placeholder.clone();
     render_html(EditPostTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "trending".into(),
         editable,
         stats,
+        attachment_max_kb,
+        composer_preview_url,
+        composer_draft_url: String::new(),
+        composer_thread_id,
+        composer_value,
+        composer_placeholder,
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,

@@ -42,12 +42,13 @@
     update();
   })();
 
-  // Quick Reply rich editor, drafts, emoji picker, attachments, formatting & preview
-  const form = document.querySelector('.quick-reply-form');
-  if (!form) return;
+  // Rich editor shared by the reply box, the new-thread form and the edit form.
+  const composer = document.querySelector('.reply-composer');
+  if (!composer) return;
+  const form = composer.closest('form') || composer;
 
-  const cfg = form.dataset;
-  const editor = form.querySelector('textarea');
+  const cfg = composer.dataset;
+  const editor = composer.querySelector('textarea[name="body"]') || composer.querySelector('textarea');
   const richEditor = document.getElementById('reply-editor');
   let savedRange = null;
 
@@ -236,7 +237,7 @@
   const draftUrl = cfg.draftUrl || '';
   const attachmentsUrl = cfg.attachmentsUrl || '';
   const previewUrl = cfg.previewUrl || '';
-  const csrfValue = form.querySelector('[name=csrf_token]').value;
+  const csrfValue = form.querySelector('[name=csrf_token]')?.value || '';
   let replySubmitted = false;
   let draftTimer;
 
@@ -316,6 +317,7 @@
   richEditor.addEventListener('input', () => {
     syncEditorField();
     if (editor.value.trim()) replySubmitted = false;
+    if (!draftUrl || !draftStatus) return;
     clearTimeout(draftTimer);
     draftStatus.textContent = cfg.draftSaving || '';
     draftTimer = setTimeout(async () => {
@@ -324,15 +326,18 @@
       draftStatus.textContent = response.ok ? (cfg.draftSaved || '') : (cfg.draftSaveFailed || '');
     }, 700);
   });
-  fetch(draftUrl).then((r) => r.ok ? r.json() : null).then((draft) => {
-    if (draft && draft.body && !editor.value && !replySubmitted) {
-      renderEditorValue(draft.body);
-    }
-  }).catch(() => {});
+  if (editor.value.trim()) renderEditorValue(editor.value);
+  if (draftUrl) {
+    fetch(draftUrl).then((r) => r.ok ? r.json() : null).then((draft) => {
+      if (draft && draft.body && !editor.value && !replySubmitted) {
+        renderEditorValue(draft.body);
+      }
+    }).catch(() => {});
+  }
 
   const attachmentInput = document.getElementById('reply-image-input');
   const attachmentStatus = document.getElementById('attachment-status');
-  const attachmentMaxBytes = Math.max(64, Number(form.dataset.attachmentMaxKb) || 2048) * 1024;
+  const attachmentMaxBytes = Math.max(64, Number(cfg.attachmentMaxKb) || 2048) * 1024;
   let attachmentStatusTimer;
   const clearAttachmentStatus = () => {
     attachmentStatus.textContent = '';
@@ -493,9 +498,17 @@
           image.onerror = () => reject(new Error('invalid image'));
           image.src = dataUrl;
         });
-        const uploadScope = form.dataset.threadId
-          ? { thread_id: form.dataset.threadId }
-          : (form.dataset.categoryId ? { category_id: form.dataset.categoryId } : {});
+        const threadScope = (cfg.threadId || '').trim();
+        const categorySelect = form.querySelector('select[name="category_id"]');
+        const categoryScope = threadScope ? '' : (categorySelect?.value || '');
+        if (!threadScope && !categoryScope) {
+          hasErrors = true;
+          setAttachmentStatus(cfg.attachmentUploadFailed || '', 'error');
+          continue;
+        }
+        const uploadScope = threadScope
+          ? { thread_id: threadScope }
+          : { category_id: categoryScope };
         const payload = new URLSearchParams(Object.assign({ data_url: dataUrl, csrf_token: csrfValue }, uploadScope));
         const response = await fetch(attachmentsUrl, {
           method: 'POST',
