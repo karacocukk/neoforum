@@ -662,7 +662,7 @@ html[data-theme="dark"] .adm-pill.is-danger {
 .adm-btn-sm {
   padding: 6px 11px;
   font-size: 0.81rem;
-  border-radius: 7px;
+  border-radius: 8px;
 }
 .adm-btn-primary {
   background: var(--adm-ink);
