@@ -1918,7 +1918,21 @@ html[data-theme="dark"] .quick-reply-head {
   gap: 10px;
 }
 
-.reply-composer-frame,
+/* Unified composer surface: toolbar + editor read as one card. */
+.reply-composer-frame {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.reply-composer-frame:focus-within {
+  border-color: var(--steel);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--steel) 12%, transparent);
+}
+
 .reply-composer-footer {
   display: contents;
 }
@@ -2000,25 +2014,25 @@ html[data-theme="dark"] .quick-reply-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
-  min-height: 48px;
-  padding: 7px 9px;
-  border: 1px solid var(--border);
-  border-bottom: 0;
+  gap: 2px;
+  padding: 5px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
   border-radius: 7px 7px 0 0;
-  background: var(--bg-ice);
+  background: var(--bg-zebra);
 }
 
 .reply-format-group {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding-right: 7px;
+  padding-right: 6px;
+  margin-right: 2px;
   border-right: 1px solid var(--border);
 }
 
 .reply-tool-mobile { display: none; }
-.reply-tool-icon { display: block; width: 20px; height: 20px; flex: 0 0 20px; fill: currentColor; stroke: none; }
+.reply-tool-icon { display: block; width: 18px; height: 18px; flex: 0 0 18px; fill: currentColor; stroke: none; }
 .reply-more-tools-desktop { display: contents; }
 .reply-more-tools-mobile { display: none; }
 
@@ -2027,13 +2041,14 @@ html[data-theme="dark"] .quick-reply-head {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  height: 34px;
-  padding: 0 9px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-secondary);
   font: inherit;
   font-size: .9rem;
   font-weight: 600;
@@ -2044,20 +2059,15 @@ html[data-theme="dark"] .quick-reply-head {
 
 .reply-format-toolbar button:hover,
 .reply-tool-more:hover {
-  border-color: var(--border-btn);
-  background: var(--bg-surface);
-  color: var(--text);
+  border-color: transparent;
+  background: var(--bg-hover);
+  color: var(--link);
 }
-.reply-format-toolbar button strong { font-weight: 850; }
-.reply-format-toolbar button em { font-weight: 700; }
-.reply-format-toolbar button s { text-decoration-thickness: 2px; }
-.reply-format-toolbar button[data-format-line="## "] { font-weight: 800; }
-.reply-format-toolbar button[data-format-line="- "] span { font-size: 1.35rem; font-weight: 800; line-height: 1; }
-.reply-format-toolbar button[data-format-line="1. "] span { font-size: .9rem; font-weight: 800; }
-.reply-format-toolbar button[data-format-line="&gt; "] { font-size: 1.22rem; font-weight: 800; }
-.reply-format-toolbar button svg,
-.reply-tool-more svg { width: 20px; height: 20px; stroke-width: 2.5; }
-.reply-tool-more svg { fill: currentColor; stroke: none; }
+
+.reply-format-toolbar button:active,
+.reply-tool-more:active {
+  background: var(--bg-ice);
+}
 
 .reply-more-tools { position: relative; }
 .reply-tool-more::-webkit-details-marker { display: none; }
@@ -2065,17 +2075,16 @@ html[data-theme="dark"] .quick-reply-head {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 34px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text-secondary);
   cursor: pointer;
 }
-.reply-toolbar-attach:hover { border-color: var(--border-btn); background: var(--bg-surface); color: var(--link); }
-.reply-toolbar-attach svg { width: 20px; height: 20px; stroke-width: 2.5; }
-.reply-emoji-toggle { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif !important; font-size: 1.2rem !important; }
-.reply-tool-emoji { display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 1.25rem; }
+.reply-toolbar-attach:hover { border-color: transparent; background: var(--bg-hover); color: var(--link); }
+.reply-toolbar-attach svg { width: 18px; height: 18px; }
 
 .reply-more-tools-panel {
   position: absolute;
@@ -2222,7 +2231,23 @@ html[data-theme="dark"] .quick-reply-head {
 .reply-emoji-grid .emoji-picker-item:hover { background: var(--bg-ice); }
 .reply-emoji-empty { margin: 12px 4px 4px; color: var(--text-muted); font-size: .84rem; }
 
-.reply-preview-toggle { margin-left: auto; }
+.reply-preview-toggle {
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  gap: 6px;
+  margin-left: auto;
+  padding: 0 10px;
+  font-size: .82rem;
+  font-weight: 500;
+}
+
+.reply-preview-toggle:hover { color: var(--link); }
+
+.reply-preview-toggle[aria-expanded="true"] {
+  background: var(--bg-ice);
+  color: var(--link);
+}
 .quick-reply-form textarea { border-radius: 0 0 7px 7px; }
 .quote-queue-controls[hidden] { display: none; }
 .quote-queue-controls {
@@ -2231,9 +2256,9 @@ html[data-theme="dark"] .quick-reply-head {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-top: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
   background: var(--bg-zebra);
   color: var(--text-secondary);
   font-size: .82rem;
@@ -2271,11 +2296,11 @@ html[data-theme="dark"] .quick-reply-head {
   min-height: 8em;
   overflow-wrap: break-word;
   overflow-y: hidden;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
+  padding: 12px 14px;
+  border: 0;
   border-radius: 0 0 7px 7px;
   outline: none;
-  background: var(--bg-surface);
+  background: transparent;
   color: var(--text);
   font-family: inherit;
   font-size: .92rem;
@@ -2283,10 +2308,10 @@ html[data-theme="dark"] .quick-reply-head {
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;
-  resize: vertical;
+  resize: none;
   cursor: text;
 }
-.reply-editor-content:focus { border-color: var(--steel); }
+.reply-editor-content:focus { border-color: transparent; }
 .reply-editor-content:empty::before {
   content: attr(data-placeholder);
   color: var(--text-muted);
@@ -4703,7 +4728,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     justify-content: center;
   }
 
-  .reply-format-toolbar .reply-tool-icon { color: currentColor; }
+  .reply-format-toolbar .reply-tool-icon { width: 20px; height: 20px; flex-basis: 20px; color: currentColor; }
 
   .reply-more-tools {
     flex: 0 0 44px;
