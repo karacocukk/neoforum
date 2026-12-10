@@ -159,6 +159,7 @@ fn turnstile_settings_roundtrip_through_forum_settings() {
     settings.turnstile.secret_key = "private-secret-key".into();
     settings.upload_max_kb = 4096;
     settings.upload_webp_enabled = true;
+    settings.upload_max_dimension = 1600;
 
     db.save_extended_settings(1, &settings).unwrap();
 
@@ -168,6 +169,7 @@ fn turnstile_settings_roundtrip_through_forum_settings() {
     assert!(saved.turnstile.is_enabled());
     assert_eq!(saved.upload_max_kb, 4096);
     assert!(saved.upload_webp_enabled);
+    assert_eq!(saved.upload_max_dimension, 1600);
 }
 
 #[test]

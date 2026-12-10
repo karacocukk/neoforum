@@ -301,6 +301,10 @@ impl Db {
             .unwrap_or(2048)
             .clamp(64, 20480);
         let upload_webp_enabled = get_str("upload_webp_enabled", "0") == "1";
+        let upload_max_dimension = get_str("upload_max_dimension", "1920")
+            .parse::<i64>()
+            .unwrap_or(1920)
+            .clamp(0, 8192);
         let legacy_navigation =
             serde_json::from_str::<PrimaryNavigationSettings>(&get_str("primary_navigation", ""))
                 .unwrap_or_default();
@@ -358,6 +362,7 @@ impl Db {
             turnstile,
             upload_max_kb,
             upload_webp_enabled,
+            upload_max_dimension,
         }
     }
 
@@ -421,6 +426,10 @@ impl Db {
         upsert(
             "upload_webp_enabled",
             if settings.upload_webp_enabled { "1" } else { "0" },
+        )?;
+        upsert(
+            "upload_max_dimension",
+            &settings.upload_max_dimension.clamp(0, 8192).to_string(),
         )?;
         upsert(
             "site_navigation_custom_links_configured",

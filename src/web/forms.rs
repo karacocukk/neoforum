@@ -196,6 +196,7 @@ pub(crate) struct AdminSettingsForm {
     pub(crate) upload_max_kb: Option<i64>,
     pub(crate) upload_webp_enabled: Option<String>,
     pub(crate) upload_webp_enabled_present: Option<String>,
+    pub(crate) upload_max_dimension: Option<i64>,
     pub(crate) social_website_url: Option<String>,
     pub(crate) social_x_url: Option<String>,
     pub(crate) social_facebook_url: Option<String>,

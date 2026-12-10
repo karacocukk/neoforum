@@ -566,9 +566,15 @@ pub(crate) async fn upload_attachment(
     let options = crate::security::AttachmentSaveOptions {
         max_bytes,
         convert_webp: settings.upload_webp_enabled,
+        max_dimension: settings.upload_max_dimension.max(0) as u32,
     };
     match crate::security::save_post_attachment(&state.uploads_dir, &form.data_url, &options) {
         Ok(url) => axum::Json(serde_json::json!({"url":state.url(&url),"user_id":ctx.user_id}))
+            .into_response(),
+        Err("image resolution too large") => (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            ui_text(&state).attachment_resolution_too_large,
+        )
             .into_response(),
         Err("image exceeds max size") => (
             StatusCode::PAYLOAD_TOO_LARGE,

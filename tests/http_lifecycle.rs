@@ -301,6 +301,7 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         send_http(addr, "GET", "/admin/settings", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_settings_page.status, 200);
     assert!(admin_settings_page.body.contains("name=\"upload_max_kb\""));
+    assert!(admin_settings_page.body.contains("name=\"upload_max_dimension\""));
     assert!(admin_settings_page.body.contains("name=\"upload_webp_enabled\""));
     let csrf = extract_hidden_csrf(&admin_page.body);
     let cat_body = format!("node_type=forum&name=Rust&description=Rust+discussions&subnav_enabled_present=1&subnav_enabled=1&subnav_label=Rust+Talk&subnav_order=5&csrf_token={csrf}");

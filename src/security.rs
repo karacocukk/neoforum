@@ -387,17 +387,40 @@ pub fn save_uploaded_avatar(
 pub struct AttachmentSaveOptions {
     pub max_bytes: usize,
     pub convert_webp: bool,
+    pub max_dimension: u32,
 }
 
-/// Re-encode a PNG/JPEG to lossy WebP (quality ~82). Returns None when the
-/// image cannot be decoded so the caller can keep the original bytes.
-fn convert_to_webp(bytes: &[u8]) -> Option<Vec<u8>> {
-    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+fn image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+}
+
+/// Re-encode a PNG/JPEG to lossy WebP (quality ~82), optionally downscaling so
+/// the longest edge stays within `max_dimension` (0 disables resizing).
+/// Returns None when the image cannot be decoded so the caller can keep the
+/// original bytes.
+fn convert_to_webp(bytes: &[u8], max_dimension: u32) -> Option<Vec<u8>> {
+    let mut image = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (width, height) = image.dimensions();
     if width == 0 || height == 0 {
         return None;
     }
-    let encoder = webp::Encoder::from_rgba(image.as_raw(), width, height);
+    let longest = width.max(height);
+    if max_dimension > 0 && longest > max_dimension {
+        let scale = max_dimension as f64 / longest as f64;
+        let target_w = ((width as f64) * scale).round().max(1.0) as u32;
+        let target_h = ((height as f64) * scale).round().max(1.0) as u32;
+        image = image::imageops::resize(
+            &image,
+            target_w,
+            target_h,
+            image::imageops::FilterType::Triangle,
+        );
+    }
+    let encoder = webp::Encoder::from_rgba(image.as_raw(), image.width(), image.height());
     let encoded = encoder.encode(82.0);
     Some(encoded.to_vec())
 }
@@ -420,7 +443,14 @@ pub fn save_post_attachment(
     let mut bytes = decode_base64_standard(b64, options.max_bytes)?;
     let mut ext = detect_safe_image_ext(&bytes).ok_or("invalid image signature")?;
     if options.convert_webp && ext != "webp" {
-        match convert_to_webp(&bytes) {
+        if let Some((width, height)) = image_dimensions(&bytes) {
+            // Guard against absurd canvases (55 MP+ photos) before allocating
+            // the full decode buffer.
+            if u64::from(width) * u64::from(height) > 80_000_000 {
+                return Err("image resolution too large");
+            }
+        }
+        match convert_to_webp(&bytes, options.max_dimension) {
             Some(converted) if !converted.is_empty() => {
                 bytes = converted;
                 ext = "webp";
@@ -479,6 +509,7 @@ mod tests {
             &AttachmentSaveOptions {
                 max_bytes: 1024 * 1024,
                 convert_webp: true,
+                max_dimension: 1920,
             },
         )
         .expect("attachment saved");
@@ -505,10 +536,69 @@ mod tests {
             &AttachmentSaveOptions {
                 max_bytes: 8,
                 convert_webp: false,
+                max_dimension: 1920,
             },
         )
         .expect_err("oversized attachment must be rejected");
         assert_eq!(error, "image exceeds max size");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn downscales_post_attachments_to_the_configured_dimension() {
+        fn base64_encode(data: &[u8]) -> String {
+            const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let mut out = String::new();
+            for chunk in data.chunks(3) {
+                let b1 = chunk[0] as u32;
+                let b2 = *chunk.get(1).unwrap_or(&0) as u32;
+                let b3 = *chunk.get(2).unwrap_or(&0) as u32;
+                let n = (b1 << 16) | (b2 << 8) | b3;
+                out.push(TABLE[(n >> 18) as usize & 63] as char);
+                out.push(TABLE[(n >> 12) as usize & 63] as char);
+                out.push(if chunk.len() > 1 {
+                    TABLE[(n >> 6) as usize & 63] as char
+                } else {
+                    '='
+                });
+                out.push(if chunk.len() > 2 {
+                    TABLE[n as usize & 63] as char
+                } else {
+                    '='
+                });
+            }
+            out
+        }
+
+        let mut image = image::RgbaImage::new(40, 20);
+        for (x, y, px) in image.enumerate_pixels_mut() {
+            *px = image::Rgba([(x * 5) as u8, (y * 10) as u8, 128, 255]);
+        }
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("png encode");
+        let data_url = format!("data:image/png;base64,{}", base64_encode(&png));
+        let dir = std::env::temp_dir().join(format!("neo-attach-{}", generate_token()));
+        let url = save_post_attachment(
+            &dir,
+            &data_url,
+            &AttachmentSaveOptions {
+                max_bytes: 1024 * 1024,
+                convert_webp: true,
+                max_dimension: 8,
+            },
+        )
+        .expect("attachment saved");
+        let filename = url
+            .rsplit('/')
+            .next()
+            .and_then(|name| name.split('?').next())
+            .expect("filename");
+        let bytes = std::fs::read(dir.join(filename)).expect("saved file");
+        let decoded = image::load_from_memory(&bytes).expect("webp decode");
+        assert_eq!(decoded.width(), 8);
+        assert_eq!(decoded.height(), 4);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -713,6 +713,10 @@ pub(crate) async fn admin_settings_action(
         form.upload_webp_enabled_present.as_deref(),
         existing.upload_webp_enabled,
     );
+    let upload_max_dimension = form
+        .upload_max_dimension
+        .unwrap_or(existing.upload_max_dimension)
+        .clamp(0, 8192);
 
     let mut navigation = existing.navigation.clone();
     navigation.trending = parse_checkbox(
@@ -831,6 +835,7 @@ pub(crate) async fn admin_settings_action(
         turnstile: existing.turnstile,
         upload_max_kb,
         upload_webp_enabled,
+        upload_max_dimension,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
         Ok(()) => Redirect::to(&state.url("/admin/settings?notice=settings_saved")).into_response(),

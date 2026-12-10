@@ -237,6 +237,7 @@ pub struct ForumExtendedSettings {
     pub turnstile: TurnstileSettings,
     pub upload_max_kb: i64,
     pub upload_webp_enabled: bool,
+    pub upload_max_dimension: i64,
 }
 
 #[cfg(test)]
