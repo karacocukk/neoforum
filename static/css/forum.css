@@ -2371,6 +2371,12 @@ html[data-theme="dark"] .quick-reply-head {
   background: var(--bg-ice);
 }
 
+/* Images are dropped anywhere on the reporter: highlight the whole composer. */
+.is-dragging-files .reply-composer-frame {
+  border-color: var(--steel);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--steel) 14%, transparent);
+}
+
 .reply-attach-btn {
   display: inline-flex;
   align-items: center;
@@ -2390,6 +2396,7 @@ html[data-theme="dark"] .quick-reply-head {
 .reply-attachment-dropzone .reply-hint { margin: 0; }
 .reply-attachment-hint-mobile { display: none; }
 .reply-attachment-status { color: var(--text-muted); font-size: .8rem; }
+.reply-attachment-status:empty { display: none; }
 .reply-attachment-status[data-state="success"] { color: #16834a; }
 .reply-attachment-status[data-state="error"] { color: #b42318; }
 .reply-attachment-status[data-state="uploading"] { color: var(--link); }

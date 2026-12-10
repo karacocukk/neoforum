@@ -256,19 +256,8 @@
     </div>
     <small id="draft-status" class="reply-hint" aria-live="polite"></small>
     <div class="reply-composer-footer">
-      <div class="reply-attachment-dropzone" id="reply-attachment-dropzone">
-        <label class="reply-attach-btn" for="reply-image-input">
-          <svg class="reply-tool-desktop-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.83l8.48-8.48"></path>
-          </svg>
-          <span class="reply-tool-mobile">{% let reply_icon = "paperclip" %}{% include "partials/reply_tool_icon.html" %}</span>
-          <span>{{ ui.attach_images }}</span>
-        </label>
-        <input id="reply-image-input" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="reply-attachment-hint" />
-        <span id="attachment-status" class="reply-attachment-status" aria-live="polite"></span>
-        <span id="reply-attachment-hint" class="reply-hint reply-attachment-hint-desktop">{{ ui.attachment_drop_hint }}</span>
-        <span class="reply-hint reply-attachment-hint-mobile">{{ ui.attachment_mobile_hint }}</span>
-      </div>
+      <input id="reply-image-input" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+      <span id="attachment-status" class="reply-attachment-status" aria-live="polite"></span>
       <div id="reply-preview" class="markdown-preview" hidden></div>
       <div class="reply-actions">
         <button type="submit" class="btn-nf-primary"><span class="reply-tool-mobile reply-submit-icon">{% let reply_icon = "reply" %}{% include "partials/reply_tool_icon.html" %}</span><span>{{ ui.post_reply }}</span></button>
