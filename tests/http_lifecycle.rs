@@ -297,18 +297,29 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     // 6. GET /admin -> extract session CSRF token -> create category
     let admin_page = send_http(addr, "GET", "/admin", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_page.status, 200);
-    let admin_settings_page =
+    let settings_redirect =
         send_http(addr, "GET", "/admin/settings", Some(&sess_cookie), &[], None).await;
+    assert_eq!(settings_redirect.status, 303);
+    assert_eq!(
+        settings_redirect.header("location"),
+        Some("/admin/settings/identity")
+    );
+    let admin_settings_page =
+        send_http(addr, "GET", "/admin/settings/identity", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_settings_page.status, 200);
-    assert!(admin_settings_page.body.contains("name=\"upload_max_kb\""));
-    assert!(admin_settings_page.body.contains("name=\"upload_max_dimension\""));
-    assert!(admin_settings_page.body.contains("name=\"upload_webp_enabled\""));
-    assert!(admin_settings_page.body.contains("class=\"adm-card adm-acc\""));
-    assert!(admin_settings_page.body.contains("adm-acc-summary"));
+    assert!(admin_settings_page.body.contains("name=\"forum_name\""));
     assert!(admin_settings_page.body.contains("adm-nav-group"));
-    assert!(admin_settings_page.body.contains("admin/settings#identity"));
+    assert!(admin_settings_page.body.contains("/admin/settings/identity"));
     assert!(admin_settings_page.body.contains("id=\"identity\""));
-    assert!(admin_settings_page.body.contains("id=\"marketing\""));
+    assert!(!admin_settings_page.body.contains("id=\"marketing\""));
+    let admin_policies_page =
+        send_http(addr, "GET", "/admin/settings/policies", Some(&sess_cookie), &[], None).await;
+    assert_eq!(admin_policies_page.status, 200);
+    assert!(admin_policies_page.body.contains("name=\"upload_max_kb\""));
+    assert!(admin_policies_page.body.contains("name=\"upload_max_dimension\""));
+    assert!(admin_policies_page.body.contains("name=\"upload_webp_enabled\""));
+    assert!(admin_policies_page.body.contains("class=\"adm-card adm-acc\""));
+    assert!(admin_policies_page.body.contains("adm-acc-summary"));
     let csrf = extract_hidden_csrf(&admin_page.body);
     let cat_body = format!("node_type=forum&name=Rust&description=Rust+discussions&subnav_enabled_present=1&subnav_enabled=1&subnav_label=Rust+Talk&subnav_order=5&csrf_token={csrf}");
     let cat_res = send_http(
@@ -1367,10 +1378,24 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
         .expect("guest category shortcut bar is rendered");
     assert!(!guest_secondary_nav.contains("/social/forums/read"));
 
-    let settings_page = send_http(
+    let settings_redirect = send_http(
         addr,
         "GET",
         "/social/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(settings_redirect.status, 303);
+    assert_eq!(
+        settings_redirect.header("location"),
+        Some("/social/admin/settings/identity")
+    );
+    let settings_page = send_http(
+        addr,
+        "GET",
+        "/social/admin/settings/navigation",
         Some(&sess_cookie),
         &[],
         None,
@@ -1468,12 +1493,12 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert_eq!(invalid_social.status, 303);
     assert_eq!(
         invalid_social.header("location"),
-        Some("/social/admin/settings?err=invalid_social_links")
+        Some("/social/admin/settings/identity?err=invalid_social_links")
     );
     let invalid_social_notice = send_http(
         addr,
         "GET",
-        "/social/admin/settings?err=invalid_social_links",
+        "/social/admin/settings/identity?err=invalid_social_links",
         Some(&sess_cookie),
         &[],
         None,
@@ -1545,12 +1570,12 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert_eq!(invalid_nav.status, 303);
     assert_eq!(
         invalid_nav.header("location"),
-        Some("/social/admin/settings?err=invalid_navigation")
+        Some("/social/admin/settings/identity?err=invalid_navigation")
     );
     let invalid_notice = send_http(
         addr,
         "GET",
-        "/social/admin/settings?err=invalid_navigation",
+        "/social/admin/settings/identity?err=invalid_navigation",
         Some(&sess_cookie),
         &[],
         None,

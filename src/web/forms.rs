@@ -192,6 +192,7 @@ pub(crate) struct AdminSettingsForm {
     pub(crate) announcement_text: Option<String>,
     pub(crate) announcement_style: Option<String>,
     pub(crate) new_account_cooldown_mins: Option<i64>,
+    pub(crate) group: Option<String>,
     pub(crate) analytics_ga_id: Option<String>,
     pub(crate) upload_max_kb: Option<i64>,
     pub(crate) upload_webp_enabled: Option<String>,

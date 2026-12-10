@@ -6,7 +6,14 @@
 {% block content %}
 <form method="post" action="{{ base_path }}/admin/settings" class="adm-stack">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  <input type="hidden" name="group" value="{{ settings_group }}" />
+  {% if settings_group != "identity" %}
+  <input type="hidden" name="forum_name" value="{{ settings.forum_name }}" />
+  <input type="hidden" name="forum_logo_url" value="{{ settings.logo_url }}" />
+  <input type="hidden" name="language" value="{{ settings.language }}" />
+  {% endif %}
 
+{% if settings_group == "identity" %}
   <details class="adm-card adm-acc" id="identity" open>
     <summary class="adm-card-head adm-acc-summary">
       <div>
@@ -81,7 +88,9 @@
     </div>
   
   </details>
+  {% endif %}
 
+{% if settings_group == "navigation" %}
   <details class="adm-card adm-acc" id="navigation">
     <summary class="adm-card-head adm-acc-summary">
       <div>
@@ -196,7 +205,9 @@
     </div>
   
   </details>
+  {% endif %}
 
+{% if settings_group == "policies" %}
   <details class="adm-card adm-acc" id="policies">
     <summary class="adm-card-head adm-acc-summary">
       <div>
@@ -242,7 +253,9 @@
     </div>
   
   </details>
+  {% endif %}
 
+{% if settings_group == "marketing" %}
   <details class="adm-card adm-acc" id="marketing">
     <summary class="adm-card-head adm-acc-summary">
       <div>
@@ -273,6 +286,7 @@
     </div>
   
   </details>
+  {% endif %}
 
 
   <div class="adm-save-bar">

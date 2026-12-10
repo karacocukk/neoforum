@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" href="{% if logo_url != "" %}{{ logo_url }}{% else %}{{ base_path }}/static/img/neoforum-icon.png{% endif %}" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=27" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css?v=2" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/admin.css?v=7" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/admin.css?v=8" />
   <script src="{{ base_path }}/static/js/theme_init.js?v=1"></script>
 </head>
 <body class="admin-shell-body">
@@ -37,10 +37,10 @@
           <span>{{ ui.admin_nav_settings }}</span>
         <span class="adm-nav-caret" aria-hidden="true"></span></summary>
           <div class="adm-nav-sub">
-            <a href="{{ base_path }}/admin/settings#identity" class="adm-nav-subitem">{{ ui.admin_group_identity }}</a>
-            <a href="{{ base_path }}/admin/settings#navigation" class="adm-nav-subitem">{{ ui.admin_group_navigation }}</a>
-            <a href="{{ base_path }}/admin/settings#policies" class="adm-nav-subitem">{{ ui.admin_group_policies }}</a>
-            <a href="{{ base_path }}/admin/settings#marketing" class="adm-nav-subitem">{{ ui.admin_group_marketing }}</a>
+            <a href="{{ base_path }}/admin/settings/identity" class="adm-nav-subitem">{{ ui.admin_group_identity }}</a>
+            <a href="{{ base_path }}/admin/settings/navigation" class="adm-nav-subitem">{{ ui.admin_group_navigation }}</a>
+            <a href="{{ base_path }}/admin/settings/policies" class="adm-nav-subitem">{{ ui.admin_group_policies }}</a>
+            <a href="{{ base_path }}/admin/settings/marketing" class="adm-nav-subitem">{{ ui.admin_group_marketing }}</a>
           </div>
         </details>
         <details class="adm-nav-group"{% if section == "security" %} open{% endif %}>
@@ -154,5 +154,16 @@
   </div>
   <script src="{{ base_path }}/static/js/admin.js?v=3" defer></script>
   {% block scripts %}{% endblock %}
+  <script>
+    (function () {
+      var current = location.pathname.replace(/\/+$/, '');
+      document.querySelectorAll('.adm-nav-subitem').forEach(function (link) {
+        try {
+          var target = new URL(link.href, location.origin).pathname.replace(/\/+$/, '');
+          if (target === current) link.classList.add('is-active');
+        } catch (_) {}
+      });
+    })();
+  </script>
 </body>
 </html>

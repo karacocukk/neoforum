@@ -544,6 +544,11 @@ details.adm-acc > summary.adm-acc-summary:hover h2 {
   color: var(--adm-text);
   text-decoration: none;
 }
+.adm-nav-subitem.is-active {
+  background: var(--adm-sidebar-active);
+  color: var(--adm-ink);
+  font-weight: 650;
+}
 
 /* Sub-headings inside grouped settings cards */
 .adm-subhead {

@@ -247,7 +247,11 @@ fn admin_routes() -> Router<AppState> {
         )
         .route("/admin", get(admin::admin_dashboard))
         .route("/admin/", get(admin::admin_dashboard))
-        .route("/admin/settings", get(admin::admin_settings_page))
+        .route("/admin/settings", get(admin::admin_settings_index))
+        .route(
+            "/admin/settings/{group}",
+            get(admin::admin_settings_page),
+        )
         .route(
             "/admin/settings",
             post(admin::admin_settings_action).layer(DefaultBodyLimit::max(512 * 1024)),

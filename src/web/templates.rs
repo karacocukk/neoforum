@@ -326,6 +326,7 @@ pub(crate) struct AdminSettingsTemplate {
     pub(crate) notice_text: String,
     pub(crate) error_text: String,
     pub(crate) settings: ForumExtendedSettings,
+    pub(crate) settings_group: String,
     pub(crate) custom_nav_slots: Vec<CustomNavigationLink>,
 }
 
