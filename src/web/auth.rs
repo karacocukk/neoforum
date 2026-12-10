@@ -26,6 +26,11 @@ pub(crate) async fn admin_login_page(
         return Redirect::to(&state.url("/install")).into_response();
     }
     let chrome = load_page_chrome(&state, &headers);
+    // Already signed in: the login form is pointless (and confusing after the
+    // session was created in another tab), so bounce back to the forum.
+    if chrome.session.user_id.is_some() {
+        return Redirect::to(&state.url("/")).into_response();
+    }
     let mut ui = chrome.ui.clone();
     set_session_email_verification_banner(&state, &headers, &mut ui);
     let notice_text = match query.notice.as_deref() {
@@ -134,6 +139,10 @@ pub(crate) async fn register_page(
             .into_response();
     }
     let chrome = load_page_chrome(&state, &headers);
+    // Already signed in: skip the registration form.
+    if chrome.session.user_id.is_some() {
+        return Redirect::to(&state.url("/")).into_response();
+    }
     let mut ui = chrome.ui.clone();
     set_session_email_verification_banner(&state, &headers, &mut ui);
     let turnstile = state

@@ -274,6 +274,19 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
         .expect("session cookie");
     let sess_cookie = format!("neoforum_session={session}");
 
+    // Authenticated visitors must not see the login/registration forms again
+    // (e.g. a stale /login tab after signing in from another tab).
+    let login_with_session = send_http(addr, "GET", "/login", Some(&sess_cookie), &[], None).await;
+    assert_eq!(login_with_session.status, 303);
+    assert_eq!(login_with_session.header("location"), Some("/"));
+    let register_with_session =
+        send_http(addr, "GET", "/register", Some(&sess_cookie), &[], None).await;
+    assert_eq!(register_with_session.status, 303);
+    assert_eq!(register_with_session.header("location"), Some("/"));
+    let login_guest = send_http(addr, "GET", "/login", None, &[], None).await;
+    assert_eq!(login_guest.status, 200);
+    assert!(login_guest.body.contains("name=\"login\""));
+
     let legacy_guides = send_http(addr, "GET", "/wikipost?page=2", None, &[], None).await;
     assert_eq!(legacy_guides.status, 301);
     assert_eq!(legacy_guides.header("location"), Some("/guides?page=2"));
