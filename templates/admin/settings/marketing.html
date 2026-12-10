@@ -1,0 +1,30 @@
+  <details class="adm-card adm-acc" id="marketing">
+    <summary class="adm-card-head adm-acc-summary">
+      <div>
+        <h2>{{ ui.admin_group_marketing }}</h2>
+      </div>
+    </summary>
+    <div class="adm-form-grid">
+      <div class="adm-field adm-field-full">
+        <label for="announcement_text">{{ ui.admin_announcement_text_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="announcement_text" name="announcement_text" value="{{ settings.announcement_text }}" placeholder="{{ ui.admin_announcement_placeholder }}" maxlength="280" />
+      </div>
+      <div class="adm-field">
+        <label for="announcement_style">{{ ui.admin_announcement_style_label }}</label>
+        <select id="announcement_style" name="announcement_style">
+          <option value="info" {% if settings.announcement_style != "warning" %}selected{% endif %}>{{ ui.admin_announcement_style_info }}</option>
+          <option value="warning" {% if settings.announcement_style == "warning" %}selected{% endif %}>{{ ui.admin_announcement_style_warning }}</option>
+        </select>
+      </div>
+    </div>
+  
+    <h3 class="adm-subhead">{{ ui.admin_analytics_title }}</h3>
+    <div class="adm-form-grid">
+      <div class="adm-field adm-field-full">
+        <label for="analytics_ga_id">{{ ui.admin_analytics_ga_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="analytics_ga_id" name="analytics_ga_id" value="{{ settings.analytics_ga_id }}" placeholder="G-XXXXXXXXXX" maxlength="24" />
+        <p class="field-help">{{ ui.admin_analytics_ga_help }}</p>
+      </div>
+    </div>
+  
+  </details>

@@ -1,0 +1,114 @@
+  <details class="adm-card adm-acc" id="navigation">
+    <summary class="adm-card-head adm-acc-summary">
+      <div>
+        <h2>{{ ui.admin_group_navigation }}</h2>
+      </div>
+    </summary>
+    <h3 class="adm-subhead">{{ ui.admin_navigation_title }}</h3>
+    <div class="adm-form-grid">
+      <div class="adm-field">
+        <input type="hidden" name="site_nav_show_home_present" value="1" />
+        <label><input type="checkbox" name="site_nav_show_home" value="1" {% if settings.site_navigation.home %}checked{% endif %} /> {{ ui.admin_site_navigation_home }}</label>
+      </div>
+      <div class="adm-field">
+        <input type="hidden" name="site_nav_show_top_present" value="1" />
+        <label><input type="checkbox" name="site_nav_show_top" value="1" {% if settings.site_navigation.top %}checked{% endif %} /> {{ ui.admin_navigation_top }}</label>
+      </div>
+      <div class="adm-field">
+        <input type="hidden" name="site_nav_show_guides_present" value="1" />
+        <label><input type="checkbox" name="site_nav_show_guides" value="1" {% if settings.site_navigation.guides %}checked{% endif %} /> {{ ui.admin_navigation_guides }}</label>
+      </div>
+    </div>
+
+    <div class="adm-custom-nav" data-custom-nav-list>
+      <div class="adm-card-head">
+        <div>
+          <h3>{{ ui.admin_custom_links_title }}</h3>
+          <p>{{ ui.admin_custom_links_hint }}</p>
+        </div>
+        <button type="button" class="adm-btn" data-nav-add>{{ ui.admin_custom_link_add }}</button>
+      </div>
+      <input type="hidden" name="custom_nav_links_present" value="1" />
+      {% for link in custom_nav_slots %}
+      <div class="adm-custom-nav-row" data-custom-nav-row>
+        <div class="adm-field">
+          <label for="custom_nav_label_{{ loop.index0 }}">{{ ui.admin_custom_link_label }}</label>
+          <input id="custom_nav_label_{{ loop.index0 }}" name="custom_nav_label_{{ loop.index0 }}" data-nav-field="label" value="{{ link.label }}" maxlength="60" />
+        </div>
+        <div class="adm-field">
+          <label for="custom_nav_url_{{ loop.index0 }}">{{ ui.admin_custom_link_url }}</label>
+          <input id="custom_nav_url_{{ loop.index0 }}" name="custom_nav_url_{{ loop.index0 }}" data-nav-field="url" value="{{ link.url }}" maxlength="500" placeholder="https://example.com or /about" />
+        </div>
+        <div class="adm-custom-nav-options">
+          <label><input name="custom_nav_new_tab_{{ loop.index0 }}" data-nav-field="new_tab" type="checkbox" value="1" {% if link.new_tab %}checked{% endif %} /> {{ ui.admin_custom_link_new_tab }}</label>
+          <div class="adm-custom-nav-actions">
+            <button type="button" class="adm-btn" data-nav-move="up" aria-label="{{ ui.admin_custom_link_move_up }}">↑</button>
+            <button type="button" class="adm-btn" data-nav-move="down" aria-label="{{ ui.admin_custom_link_move_down }}">↓</button>
+            <button type="button" class="adm-btn" data-nav-remove>{{ ui.admin_custom_link_remove }}</button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  
+    <h3 class="adm-subhead">{{ ui.admin_feed_navigation_title }}</h3>
+    <div class="adm-form-grid">
+      <div class="adm-field">
+        <input type="hidden" name="nav_show_trending_present" value="1" />
+        <label><input type="checkbox" name="nav_show_trending" value="1" {% if settings.navigation.trending %}checked{% endif %} /> {{ ui.admin_navigation_trending }}</label>
+      </div>
+      <div class="adm-field">
+        <input type="hidden" name="nav_show_forums_present" value="1" />
+        <label><input type="checkbox" name="nav_show_forums" value="1" {% if settings.navigation.forums %}checked{% endif %} /> {{ ui.admin_navigation_forums }}</label>
+      </div>
+      <div class="adm-field">
+        <input type="hidden" name="nav_show_latest_present" value="1" />
+        <label><input type="checkbox" name="nav_show_latest" value="1" {% if settings.navigation.latest %}checked{% endif %} /> {{ ui.admin_navigation_latest }}</label>
+      </div>
+      <div class="adm-field">
+        <input type="hidden" name="nav_show_unanswered_present" value="1" />
+        <label><input type="checkbox" name="nav_show_unanswered" value="1" {% if settings.navigation.unanswered %}checked{% endif %} /> {{ ui.admin_navigation_unanswered }}</label>
+      </div>
+      <div class="adm-field">
+        <input type="hidden" name="nav_show_top_present" value="1" />
+        <label><input type="checkbox" name="nav_show_top" value="1" {% if settings.navigation.top %}checked{% endif %} /> {{ ui.admin_navigation_top }}</label>
+      </div>
+      <div class="adm-field">
+        <input type="hidden" name="nav_show_guides_present" value="1" />
+        <label><input type="checkbox" name="nav_show_guides" value="1" {% if settings.navigation.guides %}checked{% endif %} /> {{ ui.admin_navigation_guides }}</label>
+      </div>
+    </div>
+  
+    <h3 class="adm-subhead">{{ ui.admin_social_links_title }}</h3>
+    <div class="adm-form-grid">
+      <div class="adm-field">
+        <label for="social_website_url">{{ ui.drawer_social_website }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_website_url" name="social_website_url" type="url" value="{{ settings.social_links.website }}" maxlength="500" placeholder="https://example.com" />
+      </div>
+      <div class="adm-field">
+        <label for="social_x_url">{{ ui.drawer_social_x }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_x_url" name="social_x_url" type="url" value="{{ settings.social_links.x }}" maxlength="500" placeholder="https://example.com/profile" />
+      </div>
+      <div class="adm-field">
+        <label for="social_facebook_url">{{ ui.drawer_social_facebook }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_facebook_url" name="social_facebook_url" type="url" value="{{ settings.social_links.facebook }}" maxlength="500" placeholder="https://facebook.com/page" />
+      </div>
+      <div class="adm-field">
+        <label for="social_linkedin_url">{{ ui.drawer_social_linkedin }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_linkedin_url" name="social_linkedin_url" type="url" value="{{ settings.social_links.linkedin }}" maxlength="500" placeholder="https://linkedin.com/company/page" />
+      </div>
+      <div class="adm-field">
+        <label for="social_youtube_url">{{ ui.drawer_social_youtube }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_youtube_url" name="social_youtube_url" type="url" value="{{ settings.social_links.youtube }}" maxlength="500" placeholder="https://example.com/channel" />
+      </div>
+      <div class="adm-field">
+        <label for="social_github_url">{{ ui.drawer_social_github }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_github_url" name="social_github_url" type="url" value="{{ settings.social_links.github }}" maxlength="500" placeholder="https://example.com/project" />
+      </div>
+      <div class="adm-field">
+        <label for="social_discord_url">{{ ui.drawer_social_discord }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="social_discord_url" name="social_discord_url" type="url" value="{{ settings.social_links.discord }}" maxlength="500" placeholder="https://example.com/community" />
+      </div>
+    </div>
+  
+  </details>
