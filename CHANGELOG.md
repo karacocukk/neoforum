@@ -4,6 +4,12 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ## Unreleased
 
+## [1.0.1] - 2026-12-10
+
+### Security
+
+- Update `lettre` to 0.11.26 to address five RustSec advisories affecting SMTP message construction, header validation, and file transport handling.
+
 ## [1.0.0] - 2026-12-10
 
 First stable release of NeoForum's self-hosted core forum.
