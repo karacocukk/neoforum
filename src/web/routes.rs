@@ -92,7 +92,9 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/threads/{id}/reply", post(actions::add_reply_htmx))
         .route(
             "/attachments",
-            post(actions::upload_attachment).layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
+            // The decoded image cap is admin-configurable (up to 20 MB); leave
+            // room for the ~4/3 base64 inflation plus form overhead.
+            post(actions::upload_attachment).layer(DefaultBodyLimit::max(32 * 1024 * 1024)),
         )
         .route("/threads/{id}/follow", post(actions::toggle_follow_thread))
         .route("/threads/{id}/read", post(actions::mark_thread_read_action))

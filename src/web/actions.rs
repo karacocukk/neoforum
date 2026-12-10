@@ -555,12 +555,16 @@ pub(crate) async fn upload_attachment(
         )
             .into_response();
     }
-    if form.data_url.len() > 5 * 1024 * 1024 {
+    let settings = state.db.forum_extended_settings();
+    let max_bytes = settings.upload_max_kb.max(1) as usize * 1024;
+    // Base64 inflates payloads ~4/3; keep the request cap in line with the
+    // configured decoded limit instead of a fixed 5 MB.
+    let data_url_cap = max_bytes / 3 * 4 + 8192;
+    if form.data_url.len() > data_url_cap {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    let settings = state.db.forum_extended_settings();
     let options = crate::security::AttachmentSaveOptions {
-        max_bytes: settings.upload_max_kb.max(1) as usize * 1024,
+        max_bytes,
         convert_webp: settings.upload_webp_enabled,
     };
     match crate::security::save_post_attachment(&state.uploads_dir, &form.data_url, &options) {
