@@ -323,7 +323,6 @@
           </span>
           <span class="meta-dot meta-dot-category">&middot;</span>
           <a href="{{ t.category_href(base_path) }}" class="meta-cat">{{ t.category_name }}</a>
-          {% if t.is_unread %}<button type="button" class="meta-pill-btn" hx-post="{{ base_path }}/threads/{{ t.id }}/read" data-action="mark-row-read">{{ ui.mark_read }}</button>{% endif %}
           {% if t.is_locked %}
           <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
           {% endif %}
@@ -333,6 +332,7 @@
           {% if t.needs_reply_slot %}
           <span class="meta-pill-unanswered">{{ ui.nav_unanswered }}</span>
           {% endif %}
+          {% if t.is_unread %}<button type="button" class="meta-pill-btn" hx-post="{{ base_path }}/threads/{{ t.id }}/read" data-action="mark-row-read">{{ ui.mark_read }}</button>{% endif %}
         </div>
         <div class="thread-mobile-meta" aria-label="{{ ui.replies }} {{ t.reply_count }}, {{ t.last_post_ago }}, {{ t.last_poster_name }}">
           <span>{{ ui.replies }} {{ t.reply_count }}</span>
