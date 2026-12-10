@@ -184,7 +184,7 @@
         <div class="reply-format-group reply-format-group-media">
           <button type="button" data-format-wrap="[" data-format-suffix="](https://)" data-format-placeholder="{{ ui.format_placeholder_link }}" title="{{ ui.format_link }}" aria-label="{{ ui.format_link }}">{% let reply_icon = "link" %}{% include "partials/reply_tool_icon.html" %}</button>
           <label class="reply-toolbar-attach" for="reply-image-input" title="{{ ui.attach_images }}" aria-label="{{ ui.attach_images }}">{% let reply_icon = "image" %}{% include "partials/reply_tool_icon.html" %}</label>
-          <button type="button" id="reply-emoji-toggle" class="reply-emoji-toggle" aria-controls="reply-emoji-picker" aria-expanded="false" title="{{ ui.format_emoji }}" aria-label="{{ ui.format_emoji }}">{% let reply_icon = "emoji" %}{% include "partials/reply_tool_icon.html" %}</button>
+          <button type="button" id="reply-emoji-toggle" class="reply-emoji-toggle" aria-controls="reply-emoji-picker" aria-expanded="false" title="{{ ui.format_emoji }}" aria-label="{{ ui.format_emoji }}"><span class="reply-tool-emoji" aria-hidden="true">😀</span></button>
         </div>
         <details class="reply-more-tools">
           <summary class="reply-tool-more" aria-label="{{ ui.format_more }}" title="{{ ui.format_more }}">{% let reply_icon = "more" %}{% include "partials/reply_tool_icon.html" %}</summary>
