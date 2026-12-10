@@ -22,10 +22,10 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
   - `src/mail/templates.rs` (default EN/TR HTML email templates, variable escaping, plaintext fallback)
 - `src/models/` contains domain data structures shared across persistence and rendering (`mod.rs`, `forum.rs`, `user.rs`, `admin.rs`).
 - `src/web/` owns HTTP routing, handlers, forms, and Askama view models:
-  - `src/web/routes.rs` (modular Axum sub-routers: forum, account, auth, admin)
+  - `src/web/routes.rs` (modular Axum sub-routers: forum, account, auth, admin, plus the short `/i/{id}` attachment route)
   - `src/web/context.rs` (shared `AppState`, session/CSRF/locale helpers, middlewares)
   - `src/web/forum.rs` (public feeds, categories, threads, profiles, bookmarks, `/sitemap.xml`)
-  - `src/web/actions.rs` (posting, replies, editing, reactions, reports, search, HTMX endpoints)
+  - `src/web/actions.rs` (posting, replies, editing, reactions, reports, search, attachment uploads and `/i/{id}` serving, HTMX endpoints)
   - `src/web/account.rs` (`/account/*` profile, JSON data export, account deletion, security, email verification resend, notifications, sessions, `/email/unsubscribe`)
   - `src/web/auth.rs` (`/login`, `/register`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`)
   - `src/web/install.rs` (`/install` first-run setup wizard)
@@ -34,7 +34,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
 - `src/permissions.rs` owns the centralized `Actor` role and authorization helpers.
 - `src/ops.rs` owns verified online SQLite backup (`VACUUM INTO`), coordinated `.tar.gz` full-archive (SQLite + `uploads/`) backup and restore with automatic rollback copies, and `doctor` diagnostics.
-- `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, upload validation, and rate limiting.
+- `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, rate limiting, and configurable image uploads: per-file limits, optional lossy WebP re-encoding with longest-edge downscaling, an 80-megapixel decode guard, and short attachment-id resolution.
 - `src/i18n.rs` loads the selected locale and formats language-dependent dates and counts.
 - `tests/` contains full end-to-end HTTP integration tests (`tests/http_lifecycle.rs`).
 
@@ -49,9 +49,9 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
   - `settings/system/` → `overview.html`, `diagnostics.html`, `ops.html`
 - `templates/auth/` holds installation, authentication, and email preference screens (`access.html`, `install.html`, `forgot_password.html`, `reset_password.html`, `verify_email.html`, `unsubscribe.html`).
 - `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`, `notifications.html`).
-- `templates/partials/` holds reusable HTMX fragments and shared SVG icons (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`, `reply_tool_icon.html`, `social_icon.html`).
+- `templates/partials/` holds reusable HTMX fragments and shared SVG icons (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`, `reply_composer.html`, `reply_tool_icon.html`, `social_icon.html`).
 - `static/css/` separates design tokens (`tokens.css`), shared UI widgets (`components.css`), public forum styles (`forum.css`), administration console styles (`admin.css`), and auth/installer styles (`auth.css`).
-- `static/js/` holds browser scripts (`htmx.min.js`, `admin.js`, `admin_navigation.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).
+- `static/js/` holds browser scripts (`htmx.min.js`, `forum.js`, `thread_editor.js`, `admin.js`, `admin_navigation.js`, `password_ui.js`, `logo_upload.js`, `theme_init.js`, `analytics.js`, `auth_token.js`, `installer.js`).
 - `static/img/` holds bundled UI images. User-uploaded logos, avatars, and post images live in the persistent uploads directory beside the database by default; `static/uploads/` remains a read-only fallback for legacy files.
 - `locales/en.json` and `locales/tr.json` contain user-facing interface copy.
 
