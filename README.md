@@ -4,7 +4,7 @@
 
 <h1 align="center">NeoForum</h1>
 
-<p align="center">A free, self-hosted forum engine written in Rust — dense, classic forum pages on a single SQLite-backed binary.</p>
+<p align="center">A free, self-hosted forum engine written in Rust: dense, classic forum pages on a single SQLite-backed binary.</p>
 
 <p align="center">
   <a href="https://getneotiler.com/social"><img src="https://img.shields.io/badge/LIVE%20DEMO-getneotiler.com%2Fsocial-4D6B99?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live demo"></a>
