@@ -265,7 +265,19 @@ pub(crate) async fn admin_settings_index(
     if let Err(resp) = require_admin_session(&state, &headers) {
         return *resp;
     }
-    Redirect::to(&state.url("/admin/settings/identity")).into_response()
+    Redirect::to(&state.url("/admin/settings/general/identity")).into_response()
+}
+
+pub(crate) async fn admin_settings_legacy_group(
+    State(state): State<AppState>,
+    Path(group): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = require_admin_session(&state, &headers) {
+        return *resp;
+    }
+    let group = settings_group_slug(Some(group.as_str()));
+    Redirect::to(&state.url(&format!("/admin/settings/general/{group}"))).into_response()
 }
 
 pub(crate) async fn admin_settings_page(
@@ -631,47 +643,47 @@ pub(crate) async fn admin_settings_action(
         form.social_website_url.as_deref(),
         &existing.social_links.website,
     ) else {
-        return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_social_links")))
+        return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_social_links")))
             .into_response();
     };
     let Some(social_x) = update_social_url(form.social_x_url.as_deref(), &existing.social_links.x)
     else {
-        return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_social_links")))
+        return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_social_links")))
             .into_response();
     };
     let Some(social_facebook) = update_social_url(
         form.social_facebook_url.as_deref(),
         &existing.social_links.facebook,
     ) else {
-        return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_social_links")))
+        return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_social_links")))
             .into_response();
     };
     let Some(social_linkedin) = update_social_url(
         form.social_linkedin_url.as_deref(),
         &existing.social_links.linkedin,
     ) else {
-        return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_social_links")))
+        return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_social_links")))
             .into_response();
     };
     let Some(social_youtube) = update_social_url(
         form.social_youtube_url.as_deref(),
         &existing.social_links.youtube,
     ) else {
-        return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_social_links")))
+        return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_social_links")))
             .into_response();
     };
     let Some(social_github) = update_social_url(
         form.social_github_url.as_deref(),
         &existing.social_links.github,
     ) else {
-        return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_social_links")))
+        return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_social_links")))
             .into_response();
     };
     let Some(social_discord) = update_social_url(
         form.social_discord_url.as_deref(),
         &existing.social_links.discord,
     ) else {
-        return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_social_links")))
+        return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_social_links")))
             .into_response();
     };
     let social_links = SocialLinks {
@@ -828,7 +840,7 @@ pub(crate) async fn admin_settings_action(
                 url,
                 matches!(new_tab, Some("1") | Some("on") | Some("true")),
             ) else {
-                return Redirect::to(&state.url(&format!("/admin/settings/{group}?err=invalid_navigation")))
+                return Redirect::to(&state.url(&format!("/admin/settings/general/{group}?err=invalid_navigation")))
                     .into_response();
             };
             custom_links.push(link);
@@ -861,7 +873,7 @@ pub(crate) async fn admin_settings_action(
         upload_max_dimension,
     };
     match state.db.save_extended_settings(ctx.user_id, &updated) {
-        Ok(()) => Redirect::to(&state.url(&format!("/admin/settings/{group}?notice=settings_saved"))).into_response(),
+        Ok(()) => Redirect::to(&state.url(&format!("/admin/settings/general/{group}?notice=settings_saved"))).into_response(),
         Err(err) => {
             tracing::error!(?err, "failed to save forum settings");
             (

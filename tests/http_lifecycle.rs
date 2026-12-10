@@ -302,18 +302,25 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert_eq!(settings_redirect.status, 303);
     assert_eq!(
         settings_redirect.header("location"),
-        Some("/admin/settings/identity")
+        Some("/admin/settings/general/identity")
+    );
+    let settings_legacy =
+        send_http(addr, "GET", "/admin/settings/identity", Some(&sess_cookie), &[], None).await;
+    assert_eq!(settings_legacy.status, 303);
+    assert_eq!(
+        settings_legacy.header("location"),
+        Some("/admin/settings/general/identity")
     );
     let admin_settings_page =
-        send_http(addr, "GET", "/admin/settings/identity", Some(&sess_cookie), &[], None).await;
+        send_http(addr, "GET", "/admin/settings/general/identity", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_settings_page.status, 200);
     assert!(admin_settings_page.body.contains("name=\"forum_name\""));
     assert!(admin_settings_page.body.contains("adm-nav-group"));
-    assert!(admin_settings_page.body.contains("/admin/settings/identity"));
+    assert!(admin_settings_page.body.contains("/admin/settings/general/identity"));
     assert!(admin_settings_page.body.contains("id=\"identity\""));
     assert!(!admin_settings_page.body.contains("id=\"marketing\""));
     let admin_policies_page =
-        send_http(addr, "GET", "/admin/settings/policies", Some(&sess_cookie), &[], None).await;
+        send_http(addr, "GET", "/admin/settings/general/policies", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_policies_page.status, 200);
     assert!(admin_policies_page.body.contains("name=\"upload_max_kb\""));
     assert!(admin_policies_page.body.contains("name=\"upload_max_dimension\""));
@@ -1391,12 +1398,12 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert_eq!(settings_redirect.status, 303);
     assert_eq!(
         settings_redirect.header("location"),
-        Some("/social/admin/settings/identity")
+        Some("/social/admin/settings/general/identity")
     );
     let settings_page = send_http(
         addr,
         "GET",
-        "/social/admin/settings/navigation",
+        "/social/admin/settings/general/navigation",
         Some(&sess_cookie),
         &[],
         None,
@@ -1494,12 +1501,12 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert_eq!(invalid_social.status, 303);
     assert_eq!(
         invalid_social.header("location"),
-        Some("/social/admin/settings/identity?err=invalid_social_links")
+        Some("/social/admin/settings/general/identity?err=invalid_social_links")
     );
     let invalid_social_notice = send_http(
         addr,
         "GET",
-        "/social/admin/settings/identity?err=invalid_social_links",
+        "/social/admin/settings/general/identity?err=invalid_social_links",
         Some(&sess_cookie),
         &[],
         None,
@@ -1571,12 +1578,12 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert_eq!(invalid_nav.status, 303);
     assert_eq!(
         invalid_nav.header("location"),
-        Some("/social/admin/settings/identity?err=invalid_navigation")
+        Some("/social/admin/settings/general/identity?err=invalid_navigation")
     );
     let invalid_notice = send_http(
         addr,
         "GET",
-        "/social/admin/settings/identity?err=invalid_navigation",
+        "/social/admin/settings/general/identity?err=invalid_navigation",
         Some(&sess_cookie),
         &[],
         None,

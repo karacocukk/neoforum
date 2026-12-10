@@ -249,8 +249,12 @@ fn admin_routes() -> Router<AppState> {
         .route("/admin/", get(admin::admin_dashboard))
         .route("/admin/settings", get(admin::admin_settings_index))
         .route(
-            "/admin/settings/{group}",
+            "/admin/settings/general/{group}",
             get(admin::admin_settings_page),
+        )
+        .route(
+            "/admin/settings/{group}",
+            get(admin::admin_settings_legacy_group),
         )
         .route(
             "/admin/settings",
