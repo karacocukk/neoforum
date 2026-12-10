@@ -133,7 +133,7 @@ No importer is included in 1.0. Each adapter needs a named source platform, fiel
 - [x] Define compatibility guarantees and supported upgrade paths in `docs/DEPLOYMENT.md`.
 - [x] Configure tagged Linux and Docker release artifacts with checksums, version metadata, and checks against reusing existing version tags.
 - [x] Add the project changelog.
-- [ ] Publish the `v1.0.0` release notes in `CHANGELOG.md` and GitHub Releases.
+- [x] Publish the `v1.0.0` release notes in `CHANGELOG.md` and GitHub Releases.
 - [x] Add contribution guidance and issue templates.
 - [x] Document the current supported-version and security-update policies in `docs/SECURITY.md`.
 
