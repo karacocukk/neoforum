@@ -7,13 +7,13 @@
 <form method="post" action="{{ base_path }}/admin/settings" class="adm-stack">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc" open>
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.forum_identity }}</h2>
         <p>{{ ui.identity_hint }}</p>
       </div>
-    </div>
+    </summary>
 
     <div class="adm-form-grid">
       <div class="adm-field">
@@ -81,15 +81,15 @@
         </div>
       </div>
     </div>
-  </section>
+  </details>
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc">
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.admin_social_links_title }}</h2>
         <p>{{ ui.admin_social_links_hint }}</p>
       </div>
-    </div>
+    </summary>
     <div class="adm-form-grid">
       <div class="adm-field">
         <label for="social_website_url">{{ ui.drawer_social_website }} <span class="field-optional">{{ ui.optional }}</span></label>
@@ -120,15 +120,15 @@
         <input id="social_discord_url" name="social_discord_url" type="url" value="{{ settings.social_links.discord }}" maxlength="500" placeholder="https://example.com/community" />
       </div>
     </div>
-  </section>
+  </details>
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc">
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.admin_navigation_title }}</h2>
         <p>{{ ui.admin_navigation_hint }}</p>
       </div>
-    </div>
+    </summary>
 
     <div class="adm-form-grid">
       <div class="adm-field">
@@ -175,15 +175,15 @@
       </div>
       {% endfor %}
     </div>
-  </section>
+  </details>
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc">
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.admin_feed_navigation_title }}</h2>
         <p>{{ ui.admin_feed_navigation_hint }}</p>
       </div>
-    </div>
+    </summary>
     <div class="adm-form-grid">
       <div class="adm-field">
         <input type="hidden" name="nav_show_trending_present" value="1" />
@@ -210,15 +210,15 @@
         <label><input type="checkbox" name="nav_show_guides" value="1" {% if settings.navigation.guides %}checked{% endif %} /> {{ ui.admin_navigation_guides }}</label>
       </div>
     </div>
-  </section>
+  </details>
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc">
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.admin_policies_title }}</h2>
         <p>{{ ui.admin_policies_hint }}</p>
       </div>
-    </div>
+    </summary>
 
     <div class="adm-form-grid">
       <div class="adm-field">
@@ -236,15 +236,15 @@
         <p class="field-help">{{ ui.admin_cooldown_help }}</p>
       </div>
     </div>
-  </section>
+  </details>
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc">
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.admin_uploads_title }}</h2>
         <p>{{ ui.admin_uploads_hint }}</p>
       </div>
-    </div>
+    </summary>
 
     <div class="adm-form-grid">
       <div class="adm-field">
@@ -265,15 +265,15 @@
         <p class="field-help">{{ ui.admin_upload_webp_help }}</p>
       </div>
     </div>
-  </section>
+  </details>
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc">
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.admin_announcement_title }}</h2>
         <p>{{ ui.admin_announcement_hint }}</p>
       </div>
-    </div>
+    </summary>
 
     <div class="adm-form-grid">
       <div class="adm-field adm-field-full">
@@ -288,15 +288,15 @@
         </select>
       </div>
     </div>
-  </section>
+  </details>
 
-  <section class="adm-card">
-    <div class="adm-card-head">
+  <details class="adm-card adm-acc">
+    <summary class="adm-card-head adm-acc-summary">
       <div>
         <h2>{{ ui.admin_analytics_title }}</h2>
         <p>{{ ui.admin_analytics_hint }}</p>
       </div>
-    </div>
+    </summary>
 
     <div class="adm-form-grid">
       <div class="adm-field adm-field-full">
@@ -305,7 +305,7 @@
         <p class="field-help">{{ ui.admin_analytics_ga_help }}</p>
       </div>
     </div>
-  </section>
+  </details>
 
   <div class="adm-save-bar">
     <button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button>

@@ -468,6 +468,43 @@ html[data-theme="dark"] .adm-kpi-pill.is-danger {
   color: var(--adm-text-sec);
 }
 
+/* Collapsible settings sections */
+details.adm-acc { padding: 22px 24px; }
+details.adm-acc:not([open]) { padding-bottom: 0; }
+details.adm-acc > summary.adm-acc-summary {
+  list-style: none;
+  cursor: pointer;
+  margin: -22px -24px 18px;
+  padding: 16px 24px;
+  align-items: center;
+}
+details.adm-acc > summary.adm-acc-summary::-webkit-details-marker { display: none; }
+details.adm-acc:not([open]) > summary.adm-acc-summary {
+  margin-bottom: 0;
+  padding-bottom: 22px;
+}
+details.adm-acc[open] > summary.adm-acc-summary {
+  border-bottom: 1px solid var(--adm-border);
+}
+details.adm-acc > summary.adm-acc-summary::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
+  flex: 0 0 auto;
+  border-right: 2px solid var(--adm-text-sec);
+  border-bottom: 2px solid var(--adm-text-sec);
+  transform: rotate(45deg);
+  transition: transform 0.16s ease;
+}
+details.adm-acc[open] > summary.adm-acc-summary::after {
+  transform: rotate(225deg);
+}
+details.adm-acc > summary.adm-acc-summary:hover h2 {
+  color: var(--adm-ink);
+}
+
+
 .adm-checklist {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

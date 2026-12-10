@@ -303,6 +303,8 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert!(admin_settings_page.body.contains("name=\"upload_max_kb\""));
     assert!(admin_settings_page.body.contains("name=\"upload_max_dimension\""));
     assert!(admin_settings_page.body.contains("name=\"upload_webp_enabled\""));
+    assert!(admin_settings_page.body.contains("class=\"adm-card adm-acc\""));
+    assert!(admin_settings_page.body.contains("adm-acc-summary"));
     let csrf = extract_hidden_csrf(&admin_page.body);
     let cat_body = format!("node_type=forum&name=Rust&description=Rust+discussions&subnav_enabled_present=1&subnav_enabled=1&subnav_label=Rust+Talk&subnav_order=5&csrf_token={csrf}");
     let cat_res = send_http(
