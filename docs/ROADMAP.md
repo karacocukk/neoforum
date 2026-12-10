@@ -73,6 +73,13 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
 - [x] Basic anti-spam controls: admin-configurable open/closed registration and new-account posting cooldown (`new_account_cooldown_mins`).
 
+### Administration console
+
+- [x] Expandable sidebar groups: Dashboard plus collapsible General settings, Security, Email & templates, Moderation, and System & backup groups whose sub-items deep-link to a concrete screen and highlight the active page.
+- [x] Split every settings area into dedicated screens under `/admin/settings/{area}/{section}` (`general`, `security`, `email`, `moderation`, `system`) with one template partial per screen, a thin area shell, and always-open content cards instead of collapsed accordions.
+- [x] Keep legacy console URLs compatible: `/admin/settings` and `/admin/settings/{group}` redirect to the nested general screens, while `/admin/security`, `/admin/email`, `/admin/moderation`, and `/admin/system` still render their first section.
+- [x] Point post-save redirects, dashboard shortcuts, and moderator navigation at the matching settings screen so operators land on the screen they acted on.
+
 ### Daily forum use
 
 - [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
@@ -81,11 +88,11 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Persistent post bookmarks (`/bookmarks`, HTMX toggle on posts), thread following (`/followed`), per-thread reply drafts, and per-user unread tracking with per-thread and mark-all-read actions. Mark all read uses an authenticated CSRF-protected `POST`; read-only notification links do not mutate state.
 - [x] Reject reply drafts on locked threads; check thread lock/reply permissions before existing-thread attachment uploads while preserving category permission checks for new-thread uploads.
 - [x] Rate-limit image uploads and apply mute and verified-email requirements at the upload endpoint.
-- [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/email`.
+- [x] Configurable outgoing email delivery (SMTP with provider presets + Resend, Postmark, Mailgun, SendGrid, Brevo, and MailerSend APIs), customizable HTML/plaintext email templates with live preview, and delivery logs in `/admin/settings/email` (provider, test, templates, and logs screens).
 - [x] Subpath deployment (`NEOFORUM_BASE_PATH`), canonical URLs for homepage/latest feeds, forum directories, categories, and pagination, legacy `/d/{id}` permanent redirects, and public `/sitemap.xml` discovery.
 - [x] Add a `WebSite` JSON-LD block to the homepage with the configured forum name, canonical URL, and search action.
 - [x] Personal notification center wired to the header bell icon (`@username` mentions, post quotes, replies, reactions, and an unread badge counter).
-- [x] Optional email notifications for followed-thread replies (admin-toggleable in `/admin/email` with customizable template, per-member opt-in/out in Account settings, one-email-until-visit throttling, async delivery, and RFC 8058 one-click unsubscribe).
+- [x] Optional email notifications for followed-thread replies (admin-toggleable in `/admin/settings/email/provider` with customizable template, per-member opt-in/out in Account settings, one-email-until-visit throttling, async delivery, and RFC 8058 one-click unsubscribe).
 - [x] Quick Reply formatting toolbar (bold, italic, code blocks, links, and live Markdown preview).
 - [x] Quick Reply drag-and-drop image attachments (validated PNG/JPEG/WebP uploads inserted as Markdown).
 - [x] Schema.org `DiscussionForumPosting` JSON-LD structured data on thread pages (author, timestamps, reply count, and interaction stats) for rich search snippets.

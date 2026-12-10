@@ -29,7 +29,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
   - `src/web/account.rs` (`/account/*` profile, JSON data export, account deletion, security, email verification resend, notifications, sessions, `/email/unsubscribe`)
   - `src/web/auth.rs` (`/login`, `/register`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`)
   - `src/web/install.rs` (`/install` first-run setup wizard)
-  - `src/web/admin/` (`mod.rs` dashboard/settings/system, `forums.rs`, `members.rs`, `moderation.rs`, `email.rs`)
+  - `src/web/admin/` (`mod.rs` dashboard, settings groups, security, system, and shared admin helpers; `forums.rs`, `members.rs`, `moderation.rs`, `email.rs`)
   - `src/web/forms.rs` and `src/web/templates.rs` (request payloads and Askama template structs)
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
 - `src/permissions.rs` owns the centralized `Actor` role and authorization helpers.
@@ -41,7 +41,12 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 ## Templates, locales, and static assets
 
 - `templates/forum/` holds public forum layouts and pages (`layout.html`, `trending.html`, `forums.html`, `thread.html`, `new_thread.html`, `edit_post.html`, `profile.html`).
-- `templates/admin/` holds the 8-section administration console (`layout.html`, `dashboard.html`, `settings.html`, `security.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`).
+- `templates/admin/` holds the 8-section administration console: `layout.html` (expandable sidebar groups with deep links), `dashboard.html`, one shell per area (`settings.html`, `security.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`), and `templates/admin/settings/` where every screen lives in its own partial:
+  - `settings/general/` → `identity.html`, `navigation.html`, `policies.html`, `marketing.html`
+  - `settings/security/` → `overview.html`, `turnstile.html`
+  - `settings/email/` → `provider.html`, `test.html`, `templates.html`, `logs.html`
+  - `settings/moderation/` → `reports.html`, `trash.html`, `audit.html`
+  - `settings/system/` → `overview.html`, `diagnostics.html`, `ops.html`
 - `templates/auth/` holds installation, authentication, and email preference screens (`access.html`, `install.html`, `forgot_password.html`, `reset_password.html`, `verify_email.html`, `unsubscribe.html`).
 - `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`, `notifications.html`).
 - `templates/partials/` holds reusable HTMX fragments and shared SVG icons (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`, `reply_tool_icon.html`, `social_icon.html`).
@@ -49,6 +54,38 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `static/js/` holds browser scripts (`htmx.min.js`, `admin.js`, `admin_navigation.js`, `password_ui.js`, `logo_upload.js`, `installer.js`).
 - `static/img/` holds bundled UI images. User-uploaded logos, avatars, and post images live in the persistent uploads directory beside the database by default; `static/uploads/` remains a read-only fallback for legacy files.
 - `locales/en.json` and `locales/tr.json` contain user-facing interface copy.
+
+## Admin settings screens
+
+Every settings area is a thin shell that renders exactly one section partial, selected by a route segment. The sidebar is the primary navigation: each area is an expandable `<details>` group whose sub-items link to a concrete screen, and the open group matches the current page.
+
+| Screen | Route | Shell | Partial |
+| --- | --- | --- | --- |
+| Forum identity | `/admin/settings/general/identity` | `settings.html` | `settings/general/identity.html` |
+| Navigation & links | `/admin/settings/general/navigation` | `settings.html` | `settings/general/navigation.html` |
+| Membership & uploads | `/admin/settings/general/policies` | `settings.html` | `settings/general/policies.html` |
+| Announcement & analytics | `/admin/settings/general/marketing` | `settings.html` | `settings/general/marketing.html` |
+| Security overview | `/admin/settings/security/overview` | `security.html` | `settings/security/overview.html` |
+| Cloudflare Turnstile | `/admin/settings/security/turnstile` | `security.html` | `settings/security/turnstile.html` |
+| Mail provider | `/admin/settings/email/provider` | `email.html` | `settings/email/provider.html` |
+| Test delivery | `/admin/settings/email/test` | `email.html` | `settings/email/test.html` |
+| Email templates | `/admin/settings/email/templates` | `email.html` | `settings/email/templates.html` |
+| Delivery logs | `/admin/settings/email/logs` | `email.html` | `settings/email/logs.html` |
+| Report queue | `/admin/settings/moderation/reports` | `moderation.html` | `settings/moderation/reports.html` |
+| Staff Trash | `/admin/settings/moderation/trash` | `moderation.html` | `settings/moderation/trash.html` |
+| Audit log | `/admin/settings/moderation/audit` | `moderation.html` | `settings/moderation/audit.html` |
+| System overview | `/admin/settings/system/overview` | `system.html` | `settings/system/overview.html` |
+| Diagnostics | `/admin/settings/system/diagnostics` | `system.html` | `settings/system/diagnostics.html` |
+| Backup & operations | `/admin/settings/system/ops` | `system.html` | `settings/system/ops.html` |
+
+Behavior to keep in mind when extending the console:
+
+- `GET /admin/settings` redirects to `/admin/settings/general/identity`; legacy `/admin/settings/{group}` links redirect to `/admin/settings/general/{group}`.
+- The older single-page URLs (`/admin/security`, `/admin/email`, `/admin/moderation`, `/admin/system`) still answer `200` and render the first screen of their area, so existing bookmarks keep working.
+- Settings screens render their card always open; collapsible `<details>` behavior exists only in the sidebar groups.
+- General settings share one `POST /admin/settings` form with a hidden `group` field that round-trips the active screen; the other areas keep their existing endpoints (`/admin/security/settings`, `/admin/email/*`, moderation actions, `/admin/system/*`).
+- Adding a setting inside an existing area means editing only that partial; adding a new area means adding its shell branch, template struct field (`settings_section`), handler wrapper, and route.
+- A moderator without admin rights cannot open the audit screen; `/admin/settings/moderation/audit` redirects them to the report queue.
 
 ## Adding interface text
 

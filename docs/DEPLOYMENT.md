@@ -91,7 +91,7 @@ server {
 
 Always set `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` when serving behind Caddy or Nginx so cookies carry the `Secure` flag, HSTS is enabled, and per-IP rate limiting tracks real client IPs rather than `127.0.0.1`.
 
-Registration Turnstile protection is optional. Configure both keys under **Admin → Security → Cloudflare Turnstile**, or provide both environment variables above. Database values take precedence over environment values. The registration widget and server-side Cloudflare Siteverify check are enabled only when both effective keys are present; leaving both unset keeps registration usable without an external challenge. To disable environment-provided keys, remove them from the service environment and restart NeoForum.
+Registration Turnstile protection is optional. Configure both keys under **Admin → Security → Cloudflare Turnstile** (`/admin/settings/security/turnstile`), or provide both environment variables above. Database values take precedence over environment values. The registration widget and server-side Cloudflare Siteverify check are enabled only when both effective keys are present; leaving both unset keeps registration usable without an external challenge. To disable environment-provided keys, remove them from the service environment and restart NeoForum.
 
 ## 4. Docker Compose
 
