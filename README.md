@@ -8,22 +8,9 @@
 
 <p align="center">
   <a href="https://getneotiler.com/social"><img src="https://img.shields.io/badge/LIVE%20DEMO-getneotiler.com%2Fsocial-4D6B99?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live demo"></a>
-  <a href="docs/DEPLOYMENT.md"><img src="https://img.shields.io/badge/PLATFORM-SELF--HOSTED-142942?style=for-the-badge&logo=linux&logoColor=white" alt="Self-hosted"></a>
-  <img src="https://img.shields.io/badge/STACK-RUST%20%C2%B7%20AXUM%20%C2%B7%20SQLITE-2B425E?style=for-the-badge&logo=rust&logoColor=white" alt="Rust, Axum, SQLite">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-2F9E44?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT license"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/karacocukk/neoforum/releases"><img src="https://img.shields.io/badge/DOWNLOAD-GITHUB%20RELEASES-212529?style=for-the-badge&logo=github&logoColor=white" alt="Download releases"></a>
-  <a href="https://github.com/karacocukk/neoforum/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/VERSION-1.0.1-4D6B99?style=for-the-badge" alt="Version 1.0.1"></a>
+  <a href="https://github.com/karacocukk/neoforum/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/VERSION-1.0.1-142942?style=for-the-badge" alt="Version 1.0.1"></a>
   <a href="https://github.com/karacocukk/neoforum/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/karacocukk/neoforum/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/DOCKER-AVAILABLE-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker">
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/DATABASE-SQLITE%20%C2%B7%20WAL%20%C2%B7%20FTS5-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite with WAL and FTS5">
-  <img src="https://img.shields.io/badge/DEPLOY-SINGLE%20BINARY-3F587D?style=for-the-badge" alt="Single binary">
-  <img src="https://img.shields.io/badge/PRIVACY-YOUR%20DATA%2C%20YOUR%20SERVER-C92A2A?style=for-the-badge" alt="Self-hosted privacy">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-2F9E44?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT license"></a>
 </p>
 
 **Live demo:** NeoForum runs in production at [getneotiler.com/social](https://getneotiler.com/social), mounted under a `/social` subpath. [Create an account](https://getneotiler.com/social/register) to try it, report bugs, or share ideas.
