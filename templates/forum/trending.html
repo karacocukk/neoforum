@@ -88,7 +88,8 @@
   {% endmatch %}
 </div>
 
-<!-- Page navigation tabs -->
+<!-- Page navigation tabs (hidden on /followed: it is a personal list, not a public feed) -->
+{% if active_tab != "followed" %}
 <div class="nf-tabs-wrap">
 <div class="nf-tabs" role="tablist">
   {% if ui.nav_show_trending || (is_homepage && active_tab == "trending") %}<a href="{{ base_path }}/trending" class="nf-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>{% endif %}
@@ -100,6 +101,7 @@
 </div>
 <span class="nf-tabs-scroll-hint" aria-hidden="true">›</span>
 </div>
+{% endif %}
 
 {% if !child_nodes.is_empty() %}
 <section class="nf-board nf-cat-block nf-subforums-block">
@@ -163,7 +165,7 @@
 
 {% if self.show_thread_board() %}
 <!-- Thread list filters -->
-<div class="nf-board nf-feed-board">
+<div class="nf-board nf-feed-board{% if active_tab == "followed" %} nf-feed-board-standalone{% endif %}">
   <div class="nf-filter-bar">
     <div class="nf-filter-left">
       {% if forum_filter.has_active %}
@@ -191,6 +193,7 @@
       {% endif %}
     </div>
 
+    {% if active_tab != "followed" %}
     <div class="filter-menu-wrap">
       <button type="button" class="nf-filter-trigger{% if forum_filter.has_active %} is-filtered{% endif %}" data-action="toggle-filter-menu">
         <span>{{ ui.filters }}</span>
@@ -265,6 +268,7 @@
         {% endif %}
       </div>
     </div>
+    {% endif %}
   </div>
 
   {% if threads.is_empty() %}

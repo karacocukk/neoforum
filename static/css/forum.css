@@ -494,6 +494,16 @@ html[data-theme="dark"] .page-head h1 {
   border-radius: 0 5px 0 0;
 }
 
+/* Followed list renders without feed tabs, so its board keeps a rounded
+   top-left corner to match the rest of the layout. */
+.nf-feed-board-standalone {
+  border-top-left-radius: var(--radius);
+}
+
+.nf-feed-board-standalone > .nf-filter-bar {
+  border-top-left-radius: 5px;
+}
+
 .nf-filter-note {
   font-size: 13px;
   color: var(--text-secondary);
