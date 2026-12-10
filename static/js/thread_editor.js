@@ -333,9 +333,19 @@
   const attachmentInput = document.getElementById('reply-image-input');
   const attachmentStatus = document.getElementById('attachment-status');
   const attachmentMaxBytes = Math.max(64, Number(form.dataset.attachmentMaxKb) || 2048) * 1024;
+  let attachmentStatusTimer;
+  const clearAttachmentStatus = () => {
+    attachmentStatus.textContent = '';
+    attachmentStatus.dataset.state = '';
+  };
   const setAttachmentStatus = (message, state = '') => {
+    clearTimeout(attachmentStatusTimer);
     attachmentStatus.textContent = message;
     attachmentStatus.dataset.state = state;
+    if (message && (state === 'success' || state === 'error')) {
+      // Success fades quickly; errors linger a little longer so they stay readable.
+      attachmentStatusTimer = setTimeout(clearAttachmentStatus, state === 'success' ? 3000 : 6000);
+    }
   };
 
   const emojiPicker = document.getElementById('reply-emoji-picker');
