@@ -5,7 +5,7 @@ use crate::{
 };
 use axum::{
     extract::{ConnectInfo, Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form,
 };
@@ -569,8 +569,12 @@ pub(crate) async fn upload_attachment(
         max_dimension: settings.upload_max_dimension.max(0) as u32,
     };
     match crate::security::save_post_attachment(&state.uploads_dir, &form.data_url, &options) {
-        Ok(url) => axum::Json(serde_json::json!({"url":state.url(&url),"user_id":ctx.user_id}))
-            .into_response(),
+        Ok(saved) => axum::Json(serde_json::json!({
+            "url": state.url(&saved.short_url),
+            "file_url": state.url(&saved.file_url),
+            "user_id": ctx.user_id
+        }))
+        .into_response(),
         Err("image resolution too large") => (
             StatusCode::PAYLOAD_TOO_LARGE,
             ui_text(&state).attachment_resolution_too_large,
@@ -582,6 +586,28 @@ pub(crate) async fn upload_attachment(
         )
             .into_response(),
         Err(_) => (StatusCode::BAD_REQUEST, "Unsupported or invalid image").into_response(),
+    }
+}
+
+pub(crate) async fn short_attachment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Response {
+    let Some((name, mime)) = crate::security::resolve_short_attachment(&state.uploads_dir, &id)
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match tokio::fs::read(state.uploads_dir.join(name)).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
     }
 }
 

@@ -425,11 +425,39 @@ fn convert_to_webp(bytes: &[u8], max_dimension: u32) -> Option<Vec<u8>> {
     Some(encoded.to_vec())
 }
 
+#[derive(Debug)]
+pub struct SavedAttachment {
+    pub short_url: String,
+    pub file_url: String,
+}
+
+/// Resolve a short attachment id (the 10-char token used in `/i/{id}`) to the
+/// stored file name and mime type. Rejects anything outside `[A-Za-z0-9]`.
+pub fn resolve_short_attachment(
+    uploads_dir: &std::path::Path,
+    id: &str,
+) -> Option<(String, &'static str)> {
+    if !(6..=32).contains(&id.len()) || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    for (ext, mime) in [
+        ("webp", "image/webp"),
+        ("png", "image/png"),
+        ("jpg", "image/jpeg"),
+    ] {
+        let name = format!("a-{id}.{ext}");
+        if uploads_dir.join(&name).is_file() {
+            return Some((name, mime));
+        }
+    }
+    None
+}
+
 pub fn save_post_attachment(
     uploads_dir: &std::path::Path,
     data_url: &str,
     options: &AttachmentSaveOptions,
-) -> Result<String, &'static str> {
+) -> Result<SavedAttachment, &'static str> {
     let trimmed = data_url.trim();
     let (prefix, b64) = trimmed
         .split_once(";base64,")
@@ -459,7 +487,24 @@ pub fn save_post_attachment(
         }
     }
     std::fs::create_dir_all(uploads_dir).map_err(|_| "failed to create uploads directory")?;
-    let filename = format!("attachment-{}.{ext}", generate_token());
+    let mut short_id = String::new();
+    let mut filename = String::new();
+    for _ in 0..8 {
+        let candidate: String = rand::rng()
+            .sample_iter(Alphanumeric)
+            .take(10)
+            .map(char::from)
+            .collect();
+        let candidate_name = format!("a-{candidate}.{ext}");
+        if !uploads_dir.join(&candidate_name).exists() {
+            short_id = candidate;
+            filename = candidate_name;
+            break;
+        }
+    }
+    if short_id.is_empty() {
+        return Err("failed to allocate attachment name");
+    }
     let dest = uploads_dir.join(&filename);
     let temporary = uploads_dir.join(format!(".{filename}.{}.tmp", generate_token()));
     std::fs::write(&temporary, &bytes).map_err(|_| "failed to write uploaded image")?;
@@ -467,8 +512,10 @@ pub fn save_post_attachment(
         let _ = std::fs::remove_file(temporary);
         return Err("failed to finalize uploaded image");
     }
-    let ts = chrono::Utc::now().timestamp_micros();
-    Ok(format!("/static/uploads/{filename}?v={ts}"))
+    Ok(SavedAttachment {
+        short_url: format!("/i/{short_id}"),
+        file_url: format!("/static/uploads/{filename}"),
+    })
 }
 
 pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
@@ -481,8 +528,8 @@ pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
 mod tests {
     use super::{
         constant_time_eq, cookie_name, cookie_secure_flag, decode_base64_standard,
-        detect_safe_image_ext, generate_token, password_meets_policy, save_post_attachment,
-        AttachmentSaveOptions, RateLimiter,
+        detect_safe_image_ext, generate_token, password_meets_policy, resolve_short_attachment,
+        save_post_attachment, AttachmentSaveOptions, RateLimiter,
     };
     use std::time::{Duration, Instant};
 
@@ -503,7 +550,7 @@ mod tests {
         let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
         let dir = std::env::temp_dir().join(format!("neo-attach-{}", generate_token()));
         let data_url = format!("data:image/png;base64,{png_b64}");
-        let url = save_post_attachment(
+        let saved = save_post_attachment(
             &dir,
             &data_url,
             &AttachmentSaveOptions {
@@ -513,15 +560,24 @@ mod tests {
             },
         )
         .expect("attachment saved");
-        assert!(url.contains(".webp?v="), "expected a webp url, got {url}");
-        let filename = url
-            .rsplit('/')
-            .next()
-            .and_then(|name| name.split('?').next())
-            .expect("filename");
+        assert!(
+            saved.short_url.starts_with("/i/"),
+            "expected a short url, got {}",
+            saved.short_url
+        );
+        assert!(
+            saved.file_url.contains(".webp"),
+            "expected a webp file, got {}",
+            saved.file_url
+        );
+        let filename = saved.file_url.rsplit('/').next().expect("filename");
         let bytes = std::fs::read(dir.join(filename)).expect("saved file");
         assert_eq!(&bytes[0..4], b"RIFF");
         assert_eq!(&bytes[8..12], b"WEBP");
+        let short_id = saved.short_url.trim_start_matches("/i/");
+        let resolved = resolve_short_attachment(&dir, short_id).expect("short id resolves");
+        assert_eq!(resolved.0, filename);
+        assert_eq!(resolved.1, "image/webp");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -580,7 +636,7 @@ mod tests {
             .expect("png encode");
         let data_url = format!("data:image/png;base64,{}", base64_encode(&png));
         let dir = std::env::temp_dir().join(format!("neo-attach-{}", generate_token()));
-        let url = save_post_attachment(
+        let saved = save_post_attachment(
             &dir,
             &data_url,
             &AttachmentSaveOptions {
@@ -590,15 +646,29 @@ mod tests {
             },
         )
         .expect("attachment saved");
-        let filename = url
-            .rsplit('/')
-            .next()
-            .and_then(|name| name.split('?').next())
-            .expect("filename");
+        let filename = saved.file_url.rsplit('/').next().expect("filename");
         let bytes = std::fs::read(dir.join(filename)).expect("saved file");
         let decoded = image::load_from_memory(&bytes).expect("webp decode");
         assert_eq!(decoded.width(), 8);
         assert_eq!(decoded.height(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn short_attachment_ids_reject_path_traversal() {
+        let dir = std::env::temp_dir().join(format!("neo-attach-{}", generate_token()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let png = decode_base64_standard(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            1024 * 1024,
+        )
+        .expect("png bytes");
+        std::fs::write(dir.join("a-abc123XY89.png"), png).expect("seed file");
+
+        assert!(resolve_short_attachment(&dir, "abc123XY89").is_some());
+        assert!(resolve_short_attachment(&dir, "../etc").is_none());
+        assert!(resolve_short_attachment(&dir, "abc/def").is_none());
+        assert!(resolve_short_attachment(&dir, "a").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
