@@ -1926,25 +1926,6 @@ html[data-theme="dark"] .quick-reply-head {
   width: 100%;
 }
 
-/* ==========================================================================
-   DEBUG (TEMP): toolbar alignment investigation.
-   red = button box, lime = attach <label> box, blue = svg icon box.
-   Remove this block once the offset is understood.
-   ========================================================================== */
-.reply-format-toolbar button,
-.reply-format-toolbar .reply-toolbar-attach,
-.reply-format-toolbar .reply-tool-more {
-  outline: 1px solid red !important;
-  outline-offset: 0 !important;
-}
-.reply-format-toolbar .reply-toolbar-attach {
-  outline-color: lime !important;
-}
-.reply-format-toolbar .reply-tool-icon {
-  outline: 1px solid blue !important;
-  outline-offset: 0 !important;
-}
-
 /* Unified composer surface: toolbar + editor read as one card. */
 .reply-composer-frame {
   display: block;
@@ -2571,7 +2552,7 @@ html[data-theme="dark"] .quick-reply-head {
   gap: 14px;
 }
 
-.form-field label {
+.form-field > label {
   display: block;
   font-size: 0.82rem;
   font-weight: 600;
