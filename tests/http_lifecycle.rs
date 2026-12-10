@@ -297,34 +297,68 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     // 6. GET /admin -> extract session CSRF token -> create category
     let admin_page = send_http(addr, "GET", "/admin", Some(&sess_cookie), &[], None).await;
     assert_eq!(admin_page.status, 200);
-    let settings_redirect =
-        send_http(addr, "GET", "/admin/settings", Some(&sess_cookie), &[], None).await;
+    let settings_redirect = send_http(
+        addr,
+        "GET",
+        "/admin/settings",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
     assert_eq!(settings_redirect.status, 303);
     assert_eq!(
         settings_redirect.header("location"),
         Some("/admin/settings/general/identity")
     );
-    let settings_legacy =
-        send_http(addr, "GET", "/admin/settings/identity", Some(&sess_cookie), &[], None).await;
+    let settings_legacy = send_http(
+        addr,
+        "GET",
+        "/admin/settings/identity",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
     assert_eq!(settings_legacy.status, 303);
     assert_eq!(
         settings_legacy.header("location"),
         Some("/admin/settings/general/identity")
     );
-    let admin_settings_page =
-        send_http(addr, "GET", "/admin/settings/general/identity", Some(&sess_cookie), &[], None).await;
+    let admin_settings_page = send_http(
+        addr,
+        "GET",
+        "/admin/settings/general/identity",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
     assert_eq!(admin_settings_page.status, 200);
     assert!(admin_settings_page.body.contains("name=\"forum_name\""));
     assert!(admin_settings_page.body.contains("adm-nav-group"));
-    assert!(admin_settings_page.body.contains("/admin/settings/general/identity"));
+    assert!(admin_settings_page
+        .body
+        .contains("/admin/settings/general/identity"));
     assert!(admin_settings_page.body.contains("id=\"identity\""));
     assert!(!admin_settings_page.body.contains("id=\"marketing\""));
-    let admin_policies_page =
-        send_http(addr, "GET", "/admin/settings/general/policies", Some(&sess_cookie), &[], None).await;
+    let admin_policies_page = send_http(
+        addr,
+        "GET",
+        "/admin/settings/general/policies",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
     assert_eq!(admin_policies_page.status, 200);
     assert!(admin_policies_page.body.contains("name=\"upload_max_kb\""));
-    assert!(admin_policies_page.body.contains("name=\"upload_max_dimension\""));
-    assert!(admin_policies_page.body.contains("name=\"upload_webp_enabled\""));
+    assert!(admin_policies_page
+        .body
+        .contains("name=\"upload_max_dimension\""));
+    assert!(admin_policies_page
+        .body
+        .contains("name=\"upload_webp_enabled\""));
     assert!(admin_policies_page.body.contains("class=\"adm-card\""));
     assert!(!admin_policies_page.body.contains("adm-acc"));
     assert!(admin_policies_page.body.contains("class=\"adm-card-head\""));

@@ -425,7 +425,11 @@ impl Db {
         )?;
         upsert(
             "upload_webp_enabled",
-            if settings.upload_webp_enabled { "1" } else { "0" },
+            if settings.upload_webp_enabled {
+                "1"
+            } else {
+                "0"
+            },
         )?;
         upsert(
             "upload_max_dimension",

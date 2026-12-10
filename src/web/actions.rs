@@ -876,9 +876,7 @@ pub(crate) async fn preview_body_htmx(
     axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response()
 }
 
-pub(crate) async fn preview_body_generic(
-    Query(query): Query<PreviewBodyQuery>,
-) -> Response {
+pub(crate) async fn preview_body_generic(Query(query): Query<PreviewBodyQuery>) -> Response {
     let body = query.body.unwrap_or_default();
     let body: String = body.chars().take(MAX_REPLY_BODY_CHARS).collect();
     axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response()

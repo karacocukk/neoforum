@@ -603,7 +603,8 @@ mod tests {
     #[test]
     fn downscales_post_attachments_to_the_configured_dimension() {
         fn base64_encode(data: &[u8]) -> String {
-            const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            const TABLE: &[u8; 64] =
+                b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
             let mut out = String::new();
             for chunk in data.chunks(3) {
                 let b1 = chunk[0] as u32;

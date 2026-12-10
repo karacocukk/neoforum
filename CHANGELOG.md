@@ -4,11 +4,32 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ## Unreleased
 
+## [1.0.2] - 2026-12-11
+
 ### Forum and accounts
 
-- Make post image uploads configurable from `/admin/settings`: the per-file limit (KB, default 2048) now drives both the editor check and the server-side cap, admins can re-encode PNG/JPEG attachments to lossy WebP (quality 82), and conversions downscale the longest edge to a configurable size (default 1920 px, `0` keeps the original). Images over 80 megapixels are rejected before decoding.
+- Make post image uploads configurable from the admin settings: the per-file limit (KB, default 2048) drives both the editor check and the server-side cap, admins can re-encode PNG/JPEG attachments to lossy WebP (quality 82), and conversions downscale the longest edge to a configurable size (default 1920 px, `0` keeps the original). Images over 80 megapixels are rejected before decoding.
 - Serve new attachments under short 10-character names (`a-xxxxxxxxxx.webp`) with a matching `/i/{id}` route, so the Markdown the editor inserts stays readable (`![](/i/8EBYuaiDOr)`); longer `/static/uploads/...` paths from earlier posts keep working.
 - Extract the rich editor into the shared `partials/reply_composer.html` component and reuse it in the reply box, the new-thread form and the edit-post form, with drafts staying reply-only and attachment uploads falling back to the selected category on the compose screen.
+- Rebuild the editor toolbar on the self-hosted Font Awesome solid set, keep the caret on formatted text, and clear the upload status after a successful insert.
+- Hide redundant feed tabs and filter menus on the Followed page, and redirect signed-in members away from the login and registration forms.
+
+### Administration
+
+- Split the admin settings into dedicated screens under `/admin/settings/{area}/{section}` (`general`, `security`, `email`, `moderation`, `system`) with one template partial per screen and thin area shells.
+- Add expandable sidebar groups that deep-link to each settings screen and highlight the active page, and render settings cards always open.
+- Keep legacy console URLs compatible: `/admin/settings` and `/admin/settings/{group}` redirect to the nested general screens, while `/admin/security`, `/admin/email`, `/admin/moderation`, and `/admin/system` render their first section.
+- Point post-save redirects, dashboard shortcuts, and moderator navigation at the matching settings screen, and hide the audit screen from moderators without admin rights.
+
+### Interface and responsive layout
+
+- Normalise button and form-action geometry across the forum and admin console, give mobile form actions equal halves, and run mobile compose forms full-bleed.
+- Self-host Roboto, polish the mobile composer toolbar and overflow behaviour, and keep thread status pills ahead of the mark-read action in feed rows.
+
+### Documentation
+
+- Restructure the README around the reader path with a centered header, focused badges, screenshots, and a shorter project overview.
+- Document the per-screen admin settings map, configurable uploads, WebP conversion, short attachment links, and the shared composer in `docs/`.
 
 ## [1.0.1] - 2026-12-10
 

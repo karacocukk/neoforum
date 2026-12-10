@@ -117,13 +117,7 @@ async fn render_moderation_page(
     } else {
         (
             Vec::new(),
-            Pagination::build(
-                Some(1),
-                0,
-                ADMIN_LOGS_PER_PAGE,
-                state.url(audit_base),
-                "",
-            ),
+            Pagination::build(Some(1), 0, ADMIN_LOGS_PER_PAGE, state.url(audit_base), ""),
         )
     };
     let open_reports_count = state
@@ -197,7 +191,8 @@ pub(crate) async fn resolve_report_action(
     };
     match result {
         Ok(_) => {
-            Redirect::to(&state.url("/admin/settings/moderation/reports?notice=report_updated")).into_response()
+            Redirect::to(&state.url("/admin/settings/moderation/reports?notice=report_updated"))
+                .into_response()
         }
         Err(err) => db_error_response(&state, err, "resolve_report"),
     }
@@ -215,8 +210,10 @@ pub(crate) async fn restore_trashed_thread_action(
             Err(resp) => return *resp,
         };
     match state.db.restore_thread(thread_id, actor_id) {
-        Ok(Some(_)) => Redirect::to(&state.url("/admin/settings/moderation/trash?notice=thread_restored"))
-            .into_response(),
+        Ok(Some(_)) => {
+            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=thread_restored"))
+                .into_response()
+        }
         Ok(None) => Redirect::to(&state.url("/admin/settings/moderation/trash")).into_response(),
         Err(err) => db_error_response(&state, err, "restore_thread"),
     }
@@ -234,7 +231,8 @@ pub(crate) async fn purge_trashed_thread_action(
     };
     match state.db.purge_thread(thread_id, ctx.user_id) {
         Ok(true) => {
-            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=thread_purged")).into_response()
+            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=thread_purged"))
+                .into_response()
         }
         Ok(false) => Redirect::to(&state.url("/admin/settings/moderation/trash")).into_response(),
         Err(err) => db_error_response(&state, err, "purge_thread"),
@@ -254,10 +252,13 @@ pub(crate) async fn restore_trashed_post_action(
         };
     match state.db.restore_post(post_id, actor_id) {
         Ok(Some(_)) => {
-            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=post_restored")).into_response()
+            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=post_restored"))
+                .into_response()
         }
-        Ok(None) => Redirect::to(&state.url("/admin/settings/moderation/trash?err=restore_thread_first"))
-            .into_response(),
+        Ok(None) => {
+            Redirect::to(&state.url("/admin/settings/moderation/trash?err=restore_thread_first"))
+                .into_response()
+        }
         Err(err) => db_error_response(&state, err, "restore_post"),
     }
 }
@@ -273,9 +274,8 @@ pub(crate) async fn purge_trashed_post_action(
         Err(resp) => return *resp,
     };
     match state.db.purge_post(post_id, ctx.user_id) {
-        Ok(true) => {
-            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=post_purged")).into_response()
-        }
+        Ok(true) => Redirect::to(&state.url("/admin/settings/moderation/trash?notice=post_purged"))
+            .into_response(),
         Ok(false) => Redirect::to(&state.url("/admin/settings/moderation/trash")).into_response(),
         Err(err) => db_error_response(&state, err, "purge_post"),
     }
