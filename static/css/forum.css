@@ -2036,7 +2036,7 @@ html[data-theme="dark"] .quick-reply-head {
 .reply-more-tools-desktop { display: contents; }
 .reply-more-tools-mobile { display: none; }
 
-.reply-format-toolbar button:not(.reply-preview-toggle),
+.reply-format-toolbar button,
 .reply-tool-more {
   display: inline-flex;
   align-items: center;
@@ -2239,7 +2239,7 @@ html[data-theme="dark"] .quick-reply-head {
 .reply-emoji-grid .emoji-picker-item:hover { background: var(--bg-ice); }
 .reply-emoji-empty { margin: 12px 4px 4px; color: var(--text-muted); font-size: .84rem; }
 
-.reply-preview-toggle {
+.reply-format-toolbar button.reply-preview-toggle {
   width: auto;
   min-width: 0;
   height: 30px;
@@ -4749,7 +4749,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 
   .reply-tool-more::-webkit-details-marker { display: none; }
 
-  .reply-format-toolbar button:not(.reply-preview-toggle),
+  .reply-format-toolbar button,
   .reply-tool-more,
   .reply-toolbar-attach {
     display: inline-flex;
@@ -4825,7 +4825,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     cursor: pointer;
   }
 
-  .reply-preview-toggle {
+  .reply-format-toolbar button.reply-preview-toggle {
     display: inline-flex;
     width: 44px;
     min-width: 44px;
