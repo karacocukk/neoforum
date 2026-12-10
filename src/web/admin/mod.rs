@@ -329,6 +329,29 @@ pub(crate) async fn admin_security_page(
     headers: HeaderMap,
     Query(query): Query<AdminNoticeQuery>,
 ) -> Response {
+    render_security_page(state, headers, query, "overview").await
+}
+
+pub(crate) async fn admin_security_section_page(
+    Path(section): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AdminNoticeQuery>,
+) -> Response {
+    let section = if section == "turnstile" {
+        "turnstile"
+    } else {
+        "overview"
+    };
+    render_security_page(state, headers, query, section).await
+}
+
+async fn render_security_page(
+    state: AppState,
+    headers: HeaderMap,
+    query: AdminNoticeQuery,
+    settings_section: &str,
+) -> Response {
     let (_token, ctx) = match require_admin_session(&state, &headers) {
         Ok(value) => value,
         Err(response) => return *response,
@@ -346,6 +369,7 @@ pub(crate) async fn admin_security_page(
         ui: ui.clone(),
         base_path: state.base_path.clone(),
         section: "security".into(),
+        settings_section: settings_section.to_string(),
         site_name,
         logo_url,
         admin_name: ctx.username,
@@ -392,14 +416,14 @@ pub(crate) async fn admin_security_settings_action(
             .to_string()
     };
     if !TurnstileSettings::valid_key(site_key) || !TurnstileSettings::valid_key(&secret_key) {
-        return Redirect::to(&state.url("/admin/security?err=invalid_turnstile")).into_response();
+        return Redirect::to(&state.url("/admin/settings/security/turnstile?err=invalid_turnstile")).into_response();
     }
     settings.turnstile = TurnstileSettings {
         site_key: site_key.to_string(),
         secret_key,
     };
     match state.db.save_extended_settings(ctx.user_id, &settings) {
-        Ok(()) => Redirect::to(&state.url("/admin/security?notice=settings_saved")).into_response(),
+        Ok(()) => Redirect::to(&state.url("/admin/settings/security/turnstile?notice=settings_saved")).into_response(),
         Err(err) => {
             tracing::error!(?err, "failed to save security settings");
             (
@@ -415,6 +439,29 @@ pub(crate) async fn admin_system_page(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(query): Query<AdminNoticeQuery>,
+) -> Response {
+    render_system_page(state, headers, query, "overview").await
+}
+
+pub(crate) async fn admin_system_section_page(
+    Path(section): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AdminNoticeQuery>,
+) -> Response {
+    let section = match section.as_str() {
+        "diagnostics" => "diagnostics",
+        "ops" => "ops",
+        _ => "overview",
+    };
+    render_system_page(state, headers, query, section).await
+}
+
+async fn render_system_page(
+    state: AppState,
+    headers: HeaderMap,
+    query: AdminNoticeQuery,
+    settings_section: &str,
 ) -> Response {
     let (_token, ctx) = match require_admin_session(&state, &headers) {
         Ok(v) => v,
@@ -457,6 +504,7 @@ pub(crate) async fn admin_system_page(
         ui,
         base_path: state.base_path.clone(),
         section: "system".into(),
+        settings_section: settings_section.to_string(),
         site_name,
         logo_url,
         admin_name: ctx.username,
@@ -479,7 +527,7 @@ pub(crate) async fn admin_download_backup(
         Err(resp) => return *resp,
     };
     if state.db_path == ":memory:" {
-        return Redirect::to(&state.url("/admin/system?err=backup_memory")).into_response();
+        return Redirect::to(&state.url("/admin/settings/system/ops?err=backup_memory")).into_response();
     }
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let tmp_path = std::env::temp_dir().join(format!(
@@ -531,7 +579,7 @@ pub(crate) async fn admin_download_backup_bundle(
         Err(resp) => return *resp,
     };
     if state.db_path == ":memory:" {
-        return Redirect::to(&state.url("/admin/system?err=backup_memory")).into_response();
+        return Redirect::to(&state.url("/admin/settings/system/ops?err=backup_memory")).into_response();
     }
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let tmp_path = std::env::temp_dir().join(format!(

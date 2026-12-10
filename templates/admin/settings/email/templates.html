@@ -1,0 +1,96 @@
+  <section class="adm-card" id="templates">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_mail_templates_title }}</h2>
+        <p>{{ ui.admin_mail_templates_hint }}</p>
+      </div>
+    </div>
+
+    <div class="adm-tpl-tabs" role="tablist">
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "password_reset" %} is-active{% endif %}" data-mail-tpl-tab="password_reset">{{ ui.admin_mail_tpl_reset }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "email_verification" %} is-active{% endif %}" data-mail-tpl-tab="email_verification">{{ ui.admin_mail_tpl_verify }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "welcome" %} is-active{% endif %}" data-mail-tpl-tab="welcome">{{ ui.admin_mail_tpl_welcome }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "followed_reply" %} is-active{% endif %}" data-mail-tpl-tab="followed_reply">{{ ui.admin_mail_tpl_followed_reply }}</button>
+      <button type="button" class="adm-tpl-tab{% if active_template_key == "test_email" %} is-active{% endif %}" data-mail-tpl-tab="test_email">{{ ui.admin_mail_tpl_test }}</button>
+    </div>
+
+    <div class="adm-var-bar">
+      <span class="adm-var-label">{{ ui.admin_mail_vars_label }}:</span>
+      <div class="adm-var-chips">
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{forum_name}}" }}">&#123;&#123;forum_name&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{username}}" }}">&#123;&#123;username&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{email}}" }}">&#123;&#123;email&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{action_url}}" }}">&#123;&#123;action_url&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{expires_minutes}}" }}">&#123;&#123;expires_minutes&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{site_url}}" }}">&#123;&#123;site_url&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{year}}" }}">&#123;&#123;year&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{thread_title}}" }}">&#123;&#123;thread_title&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{reply_author}}" }}">&#123;&#123;reply_author&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{reply_snippet}}" }}">&#123;&#123;reply_snippet&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{unsubscribe_url}}" }}">&#123;&#123;unsubscribe_url&#125;&#125;</button>
+        <button type="button" class="adm-var-chip" data-insert-var="{{ "{{thread_unfollow_url}}" }}">&#123;&#123;thread_unfollow_url&#125;&#125;</button>
+      </div>
+    </div>
+
+    {% for tpl in templates %}
+    <div
+      class="adm-tpl-panel"
+      data-mail-tpl-panel="{{ tpl.key }}"
+      data-sample-forum="{{ site_name }}"
+      data-sample-site="{{ detected_base_url }}"
+      data-sample-user="{{ admin_name }}"
+      data-sample-email="{{ admin_email }}"
+      {% if active_template_key != tpl.key %}hidden{% endif %}
+    >
+      <div class="adm-tpl-workbench">
+        <form method="post" action="{{ base_path }}/admin/email/templates/{{ tpl.key }}" class="adm-tpl-editor-col">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+          <div class="adm-field">
+            <label for="tpl-subj-{{ tpl.key }}">{{ ui.admin_mail_subject_label }}</label>
+            <input id="tpl-subj-{{ tpl.key }}" name="subject" value="{{ tpl.subject }}" maxlength="200" required data-mail-subject-input />
+          </div>
+
+          <div class="adm-field">
+            <label for="tpl-html-{{ tpl.key }}">{{ ui.admin_mail_html_label }}</label>
+            <textarea id="tpl-html-{{ tpl.key }}" name="html_body" rows="16" class="adm-code-textarea" required data-mail-html-input>{{ tpl.html_body }}</textarea>
+            <p class="field-help">{{ ui.admin_mail_html_help }}</p>
+          </div>
+
+          <details class="adm-text-fallback-details">
+            <summary>{{ ui.admin_mail_text_label }} <span class="field-optional">{{ ui.optional }}</span></summary>
+            <div class="adm-field" style="margin-top: 10px;">
+              <textarea id="tpl-text-{{ tpl.key }}" name="text_body" rows="5" class="adm-code-textarea" placeholder="{{ ui.admin_mail_text_placeholder }}">{{ tpl.text_body }}</textarea>
+            </div>
+          </details>
+
+          <div class="adm-tpl-actions">
+            <button type="submit" class="adm-btn adm-btn-primary">{{ ui.admin_mail_save_tpl }}</button>
+            <button type="submit" form="reset-tpl-{{ tpl.key }}" class="adm-btn adm-btn-ghost">{{ ui.admin_mail_reset_tpl }}</button>
+          </div>
+        </form>
+
+        <div class="adm-tpl-preview-col">
+          <div class="adm-preview-toolbar">
+            <span class="adm-preview-heading">{{ ui.admin_mail_live_preview }}</span>
+            <div class="adm-preview-modes">
+              <button type="button" class="adm-preview-mode-btn is-active" data-preview-mode="desktop">{{ ui.admin_mail_preview_desktop }}</button>
+              <button type="button" class="adm-preview-mode-btn" data-preview-mode="mobile">{{ ui.admin_mail_preview_mobile }}</button>
+            </div>
+          </div>
+          <div class="adm-preview-subject-bar">
+            <span>{{ ui.admin_mail_subject_label }}:</span>
+            <strong data-mail-preview-subject></strong>
+          </div>
+          <div class="adm-preview-frame-wrap" data-mail-preview-wrap>
+            <iframe class="adm-mail-preview-frame" sandbox="" title="{{ ui.admin_mail_live_preview }}" data-mail-preview-frame></iframe>
+          </div>
+        </div>
+      </div>
+
+      <form id="reset-tpl-{{ tpl.key }}" method="post" action="{{ base_path }}/admin/email/templates/{{ tpl.key }}/reset" data-adm-confirm="{{ ui.admin_mail_reset_confirm }}" hidden>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      </form>
+    </div>
+    {% endfor %}
+  </section>

@@ -1,0 +1,28 @@
+  <section class="adm-card" id="test">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_mail_test_title }}</h2>
+        <p>{{ ui.admin_mail_test_hint }}</p>
+      </div>
+    </div>
+    <form method="post" action="{{ base_path }}/admin/email/test" class="adm-mail-test-row">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <div class="adm-field">
+        <label for="test_recipient">{{ ui.admin_mail_test_recipient }}</label>
+        <input id="test_recipient" name="recipient" type="email" value="{{ admin_email }}" placeholder="admin@example.com" required />
+      </div>
+      <div class="adm-field">
+        <label for="test_template_key">{{ ui.admin_mail_test_template }}</label>
+        <select id="test_template_key" name="template_key">
+          <option value="test_email">{{ ui.admin_mail_tpl_test }}</option>
+          <option value="password_reset">{{ ui.admin_mail_tpl_reset }}</option>
+          <option value="email_verification">{{ ui.admin_mail_tpl_verify }}</option>
+          <option value="welcome">{{ ui.admin_mail_tpl_welcome }}</option>
+          <option value="followed_reply">{{ ui.admin_mail_tpl_followed_reply }}</option>
+        </select>
+      </div>
+      <div class="adm-field adm-mail-test-btn-wrap">
+        <button type="submit" class="adm-btn adm-btn-primary">{{ ui.admin_mail_test_btn }}</button>
+      </div>
+    </form>
+  </section>

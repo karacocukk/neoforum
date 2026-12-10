@@ -1,0 +1,43 @@
+    <div class="adm-card" id="ops">
+      <div class="adm-card-head">
+        <div>
+          <h2>{{ ui.admin_ops_title }}</h2>
+          <p>{{ ui.admin_ops_hint }}</p>
+        </div>
+      </div>
+
+      <div class="adm-ops-stack">
+        <div class="adm-ops-box">
+          <div>
+            <strong>{{ ui.admin_backup_bundle_title }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_backup_bundle_desc }}</p>
+          </div>
+          <form method="post" action="{{ base_path }}/admin/system/backup-bundle">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">{{ ui.admin_backup_bundle_btn }}</button>
+          </form>
+        </div>
+
+        <div class="adm-ops-box">
+          <div>
+            <strong>{{ ui.admin_backup_title }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_backup_desc }}</p>
+          </div>
+          <form method="post" action="{{ base_path }}/admin/system/backup">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_backup_btn }}</button>
+          </form>
+        </div>
+
+        <div class="adm-ops-box">
+          <div>
+            <strong>{{ ui.admin_purge_title }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_purge_desc }} ({{ sys.expired_sessions }})</p>
+          </div>
+          <form method="post" action="{{ base_path }}/admin/system/purge-sessions">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_purge_btn }}</button>
+          </form>
+        </div>
+      </div>
+    </div>

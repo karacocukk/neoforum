@@ -41,7 +41,7 @@
       {% endif %}
     </div>
     <strong class="adm-kpi-value">{{ metrics.open_reports }}</strong>
-    <a href="{{ base_path }}/admin/moderation" class="adm-kpi-link">{{ ui.admin_open_queue_link }} &rarr;</a>
+    <a href="{{ base_path }}/admin/settings/moderation/reports" class="adm-kpi-link">{{ ui.admin_open_queue_link }} &rarr;</a>
   </article>
 </section>
 
@@ -68,7 +68,7 @@
         <p>{{ ui.admin_check_brand_desc }}</p>
       </div>
     </a>
-    <a href="{{ base_path }}/admin/system" class="adm-check-item{% if cookie_secure %} is-done{% endif %}">
+    <a href="{{ base_path }}/admin/settings/system/diagnostics" class="adm-check-item{% if cookie_secure %} is-done{% endif %}">
       <span class="adm-check-mark">{% if cookie_secure %}✓{% else %}3{% endif %}</span>
       <div>
         <strong>{{ ui.admin_check_https_title }}</strong>
@@ -87,7 +87,7 @@
         <p>{% if !open_reports.is_empty() %}{{ ui.report_queue_hint }}{% else %}{{ ui.admin_recent_threads_hint }}{% endif %}</p>
       </div>
       {% if !open_reports.is_empty() %}
-      <a href="{{ base_path }}/admin/moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_view_all }}</a>
+      <a href="{{ base_path }}/admin/settings/moderation/reports" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_view_all }}</a>
       {% else %}
       <a href="{{ base_path }}/" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.view_forum }}</a>
       {% endif %}
@@ -102,7 +102,7 @@
           <p class="adm-row-snippet">{{ rep.snippet }}</p>
           <small class="adm-row-meta">{{ rep.post_author }} &middot; {{ ui.reported_by }} {{ rep.reporter_name }} &middot; {{ rep.created_ago }}</small>
         </div>
-        <a href="{{ base_path }}/admin/moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_review_btn }}</a>
+        <a href="{{ base_path }}/admin/settings/moderation/reports" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_review_btn }}</a>
       </div>
       {% endfor %}
     </div>
@@ -131,7 +131,7 @@
         <h2>{{ ui.audit_log_title }}</h2>
         <p>{{ ui.audit_log_hint }}</p>
       </div>
-      <a href="{{ base_path }}/admin/moderation#audit-log" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_view_all }}</a>
+      <a href="{{ base_path }}/admin/settings/moderation/audit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_view_all }}</a>
     </div>
 
     {% if !audit_logs.is_empty() %}

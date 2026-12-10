@@ -1,0 +1,18 @@
+  <form method="post" action="{{ base_path }}/admin/security/settings" class="adm-card" id="turnstile">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <div class="adm-card-head"><div><h2>{{ ui.admin_turnstile_title }}</h2><p>{{ ui.admin_turnstile_hint }}</p></div><span class="adm-status-pill{% if turnstile_active %} is-enabled{% else %} is-disabled{% endif %}">{% if turnstile_active %}{{ ui.admin_turnstile_active }}{% else %}{{ ui.admin_turnstile_not_configured }}{% endif %}</span></div>
+    <div class="adm-form-grid">
+      <div class="adm-field adm-field-full">
+        <label for="turnstile_site_key">{{ ui.admin_turnstile_site_key }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="turnstile_site_key" name="turnstile_site_key" value="{{ turnstile_site_key }}" maxlength="512" autocomplete="off" />
+      </div>
+      <div class="adm-field adm-field-full">
+        <label for="turnstile_secret_key">{{ ui.admin_turnstile_secret_key }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <div class="adm-secret-control"><input id="turnstile_secret_key" name="turnstile_secret_key" type="password" value="" maxlength="512" autocomplete="new-password" data-adm-secret-input="turnstile_secret_key" /><button class="adm-secret-toggle" type="button" data-adm-secret-toggle="turnstile_secret_key" data-show-label="{{ ui.admin_turnstile_show_secret }}" data-hide-label="{{ ui.admin_turnstile_hide_secret }}" aria-label="{{ ui.admin_turnstile_show_secret }}" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/><path class="adm-secret-slash" d="m3 3 18 18"/></svg></button></div>
+        {% if turnstile_secret_configured %}<p class="field-help">{{ ui.admin_turnstile_secret_saved }}</p>{% endif %}
+      </div>
+      {% if turnstile_secret_saved %}<div class="adm-field adm-field-full"><label><input type="checkbox" name="clear_turnstile_secret" value="1" /> {{ ui.admin_turnstile_clear_secret }}</label></div>{% endif %}
+      <div class="adm-field adm-field-full"><p class="field-help">{{ ui.admin_turnstile_env_hint }} <code class="adm-code-pill">NEOFORUM_TURNSTILE_SITE_KEY</code> <span aria-hidden="true">·</span> <code class="adm-code-pill">NEOFORUM_TURNSTILE_SECRET_KEY</code></p></div>
+    </div>
+    <div class="adm-save-bar"><button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button></div>
+  </form>

@@ -328,6 +328,45 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert!(admin_policies_page.body.contains("class=\"adm-card\""));
     assert!(!admin_policies_page.body.contains("adm-acc"));
     assert!(admin_policies_page.body.contains("class=\"adm-card-head\""));
+
+    let sec_turnstile = send_http(
+        addr,
+        "GET",
+        "/admin/settings/security/turnstile",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(sec_turnstile.status, 200);
+    assert!(sec_turnstile.body.contains("id=\"turnstile\""));
+    assert!(!sec_turnstile.body.contains("id=\"overview\""));
+
+    let mail_logs = send_http(
+        addr,
+        "GET",
+        "/admin/settings/email/logs",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(mail_logs.status, 200);
+    assert!(mail_logs.body.contains("id=\"logs\""));
+    assert!(!mail_logs.body.contains("id=\"provider\""));
+
+    let sys_diag = send_http(
+        addr,
+        "GET",
+        "/admin/settings/system/diagnostics",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(sys_diag.status, 200);
+    assert!(sys_diag.body.contains("id=\"diagnostics\""));
+    assert!(!sys_diag.body.contains("id=\"ops\""));
     let csrf = extract_hidden_csrf(&admin_page.body);
     let cat_body = format!("node_type=forum&name=Rust&description=Rust+discussions&subnav_enabled_present=1&subnav_enabled=1&subnav_label=Rust+Talk&subnav_order=5&csrf_token={csrf}");
     let cat_res = send_http(
@@ -832,14 +871,28 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     let admin_mod = send_http(
         addr,
         "GET",
-        "/admin/moderation",
+        "/admin/settings/moderation/trash",
         Some(&sess_cookie),
         &[],
         None,
     )
     .await;
     assert_eq!(admin_mod.status, 200);
-    assert!(admin_mod.body.contains("Locked thread"));
+    assert!(admin_mod.body.contains("id=\"trash\""));
+    assert!(!admin_mod.body.contains("id=\"audit-log\""));
+
+    let admin_audit = send_http(
+        addr,
+        "GET",
+        "/admin/settings/moderation/audit",
+        Some(&sess_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(admin_audit.status, 200);
+    assert!(admin_audit.body.contains("id=\"audit-log\""));
+    assert!(!admin_audit.body.contains("id=\"trash\""));
 
     let acct = send_http(addr, "GET", "/account", Some(&sess_cookie), &[], None).await;
     assert_eq!(acct.status, 200);

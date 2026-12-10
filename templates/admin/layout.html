@@ -49,8 +49,8 @@
           <span>{{ ui.admin_nav_security }}</span>
         <span class="adm-nav-caret" aria-hidden="true"></span></summary>
           <div class="adm-nav-sub">
-            <a href="{{ base_path }}/admin/security#overview" class="adm-nav-subitem">{{ ui.admin_security_overview }}</a>
-            <a href="{{ base_path }}/admin/security#turnstile" class="adm-nav-subitem">{{ ui.admin_turnstile_title }}</a>
+            <a href="{{ base_path }}/admin/settings/security/overview" class="adm-nav-subitem">{{ ui.admin_security_overview }}</a>
+            <a href="{{ base_path }}/admin/settings/security/turnstile" class="adm-nav-subitem">{{ ui.admin_turnstile_title }}</a>
           </div>
         </details>
         <details class="adm-nav-group"{% if section == "email" %} open{% endif %}>
@@ -59,10 +59,10 @@
           <span>{{ ui.admin_nav_email }}</span>
         <span class="adm-nav-caret" aria-hidden="true"></span></summary>
           <div class="adm-nav-sub">
-            <a href="{{ base_path }}/admin/email#provider" class="adm-nav-subitem">{{ ui.admin_mail_delivery_title }}</a>
-            <a href="{{ base_path }}/admin/email#test" class="adm-nav-subitem">{{ ui.admin_mail_test_title }}</a>
-            <a href="{{ base_path }}/admin/email#templates" class="adm-nav-subitem">{{ ui.admin_mail_templates_title }}</a>
-            <a href="{{ base_path }}/admin/email#logs" class="adm-nav-subitem">{{ ui.admin_mail_logs_title }}</a>
+            <a href="{{ base_path }}/admin/settings/email/provider" class="adm-nav-subitem">{{ ui.admin_mail_delivery_title }}</a>
+            <a href="{{ base_path }}/admin/settings/email/test" class="adm-nav-subitem">{{ ui.admin_mail_test_title }}</a>
+            <a href="{{ base_path }}/admin/settings/email/templates" class="adm-nav-subitem">{{ ui.admin_mail_templates_title }}</a>
+            <a href="{{ base_path }}/admin/settings/email/logs" class="adm-nav-subitem">{{ ui.admin_mail_logs_title }}</a>
           </div>
         </details>
         <a href="{{ base_path }}/admin/forums" class="adm-nav-item{% if section == "forums" %} is-active{% endif %}">
@@ -81,9 +81,9 @@
           {% if open_reports_count > 0 %}<span class="adm-nav-badge">{{ open_reports_count }}</span>{% endif %}
         <span class="adm-nav-caret" aria-hidden="true"></span></summary>
           <div class="adm-nav-sub">
-            <a href="{{ base_path }}/admin/moderation#reports" class="adm-nav-subitem">{{ ui.report_queue_title }}</a>
-            <a href="{{ base_path }}/admin/moderation#trash" class="adm-nav-subitem">{{ ui.admin_trash_title }}</a>
-            <a href="{{ base_path }}/admin/moderation#audit-log" class="adm-nav-subitem">{{ ui.audit_log_title }}</a>
+            <a href="{{ base_path }}/admin/settings/moderation/reports" class="adm-nav-subitem">{{ ui.report_queue_title }}</a>
+            <a href="{{ base_path }}/admin/settings/moderation/trash" class="adm-nav-subitem">{{ ui.admin_trash_title }}</a>
+            {% if section != "moderation_mod" %}<a href="{{ base_path }}/admin/settings/moderation/audit" class="adm-nav-subitem">{{ ui.audit_log_title }}</a>{% endif %}
           </div>
         </details>
         {% if section != "moderation_mod" %}<details class="adm-nav-group"{% if section == "system" %} open{% endif %}>
@@ -92,8 +92,9 @@
           <span>{{ ui.admin_nav_system }}</span>
         <span class="adm-nav-caret" aria-hidden="true"></span></summary>
           <div class="adm-nav-sub">
-            <a href="{{ base_path }}/admin/system#diagnostics" class="adm-nav-subitem">{{ ui.admin_sec_title }}</a>
-            <a href="{{ base_path }}/admin/system#ops" class="adm-nav-subitem">{{ ui.admin_ops_title }}</a>
+            <a href="{{ base_path }}/admin/settings/system/overview" class="adm-nav-subitem">{{ ui.admin_nav_dashboard }}</a>
+            <a href="{{ base_path }}/admin/settings/system/diagnostics" class="adm-nav-subitem">{{ ui.admin_sec_title }}</a>
+            <a href="{{ base_path }}/admin/settings/system/ops" class="adm-nav-subitem">{{ ui.admin_ops_title }}</a>
           </div>
         </details>{% endif %}
       </nav>

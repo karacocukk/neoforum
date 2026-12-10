@@ -262,10 +262,18 @@ fn admin_routes() -> Router<AppState> {
         )
         .route("/admin/security", get(admin::admin_security_page))
         .route(
+            "/admin/settings/security/{section}",
+            get(admin::admin_security_section_page),
+        )
+        .route(
             "/admin/security/settings",
             post(admin::admin_security_settings_action),
         )
         .route("/admin/email", get(admin::email::admin_email_page))
+        .route(
+            "/admin/settings/email/{section}",
+            get(admin::email::admin_email_section_page),
+        )
         .route(
             "/admin/email/settings",
             post(admin::email::admin_email_settings_action),
@@ -306,6 +314,10 @@ fn admin_routes() -> Router<AppState> {
             get(admin::moderation::admin_moderation_page),
         )
         .route(
+            "/admin/settings/moderation/{section}",
+            get(admin::moderation::admin_moderation_section_page),
+        )
+        .route(
             "/admin/reports/{id}/resolve",
             post(admin::moderation::resolve_report_action),
         )
@@ -326,6 +338,10 @@ fn admin_routes() -> Router<AppState> {
             post(admin::moderation::purge_trashed_post_action),
         )
         .route("/admin/system", get(admin::admin_system_page))
+        .route(
+            "/admin/settings/system/{section}",
+            get(admin::admin_system_section_page),
+        )
         .route("/admin/system/backup", post(admin::admin_download_backup))
         .route(
             "/admin/system/backup-bundle",

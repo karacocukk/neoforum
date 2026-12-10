@@ -1,0 +1,29 @@
+  <section class="adm-card" id="overview">
+    <div class="adm-card-head"><div><h2>{{ ui.admin_security_overview }}</h2><p>{{ ui.admin_security_overview_hint }}</p></div><span class="adm-security-readonly">{{ ui.admin_security_readonly }}</span></div>
+    <div class="adm-form-grid adm-security-grid">
+      <div class="adm-field adm-security-item">
+        <div class="adm-security-title"><strong>{{ ui.admin_security_https }}</strong><span class="adm-status-pill{% if cookie_secure %} is-enabled{% else %} is-disabled{% endif %}">{% if cookie_secure %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %}</span></div>
+        <p class="field-help">{% if cookie_secure %}{{ ui.admin_security_managed_env }}{% else %}{{ ui.admin_security_https_hint }}{% endif %}</p>
+      </div>
+      <div class="adm-field adm-security-item">
+        <div class="adm-security-title"><strong>{{ ui.admin_security_proxy }}</strong><span class="adm-status-pill{% if trust_proxy %} is-enabled{% else %} is-disabled{% endif %}">{% if trust_proxy %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %}</span></div>
+        <p class="field-help">{% if trust_proxy %}{{ ui.admin_security_managed_env }}{% else %}{{ ui.admin_security_proxy_hint }}{% endif %}</p>
+      </div>
+      <div class="adm-field adm-security-item">
+        <div class="adm-security-title"><strong>{{ ui.admin_security_email_verification }}</strong><span class="adm-status-pill{% if require_email_verification %} is-enabled{% else %} is-disabled{% endif %}">{% if require_email_verification %}{{ ui.admin_security_enabled }}{% else %}{{ ui.admin_security_disabled }}{% endif %}</span></div>
+        <p class="field-help">{{ ui.admin_security_email_verification_hint }} <a class="adm-security-link" href="{{ base_path }}/admin/settings/email/provider">{{ ui.admin_security_manage_email }} <span aria-hidden="true">→</span></a></p>
+      </div>
+      <div class="adm-field adm-security-item">
+        <div class="adm-security-title"><strong>{{ ui.admin_security_csrf_rate }}</strong><span class="adm-status-pill is-builtin">{{ ui.admin_security_builtin }}</span></div>
+        <p class="field-help">{{ ui.admin_security_csrf_rate_hint }}</p>
+      </div>
+      <div class="adm-field adm-security-item">
+        <div class="adm-security-title"><strong>{{ ui.admin_security_password_sessions }}</strong><span class="adm-status-pill is-builtin">{{ ui.admin_security_builtin }}</span></div>
+        <p class="field-help">{{ ui.admin_security_password_sessions_hint }}</p>
+      </div>
+      <div class="adm-field adm-security-item">
+        <div class="adm-security-title"><strong>{{ ui.admin_security_uploads }}</strong><span class="adm-status-pill is-builtin">{{ ui.admin_security_builtin }}</span></div>
+        <p class="field-help">{{ ui.admin_security_uploads_hint }}</p>
+      </div>
+    </div>
+  </section>

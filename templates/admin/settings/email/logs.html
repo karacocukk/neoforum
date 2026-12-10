@@ -1,0 +1,47 @@
+  <section class="adm-card" id="logs">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_mail_logs_title }}</h2>
+        <p>{{ ui.admin_mail_logs_hint }}</p>
+      </div>
+      <span class="adm-count-chip">{{ mail_logs.len() }}</span>
+    </div>
+
+    {% if mail_logs.is_empty() %}
+    <div class="adm-empty"><p>{{ ui.admin_mail_logs_empty }}</p></div>
+    {% else %}
+    <div class="adm-table-wrap">
+      <table class="adm-table">
+        <thead>
+          <tr>
+            <th>{{ ui.admin_mail_log_template }}</th>
+            <th>{{ ui.admin_mail_log_recipient }}</th>
+            <th>{{ ui.admin_mail_log_provider }}</th>
+            <th>{{ ui.admin_mail_log_status }}</th>
+            <th>{{ ui.admin_mail_log_time }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in mail_logs %}
+          <tr>
+            <td><code>{{ log.template_key }}</code></td>
+            <td>{{ log.recipient }}</td>
+            <td><span class="adm-pill is-neutral">{{ log.provider }}</span></td>
+            <td>
+              {% if log.status == "sent" %}
+              <span class="adm-pill is-ok">{{ ui.admin_mail_log_sent }}</span>
+              {% else %}
+              <span class="adm-pill is-danger">{{ ui.admin_mail_log_failed }}</span>
+              {% if log.error_message != "" %}
+              <div class="adm-log-err-msg">{{ log.error_message }}</div>
+              {% endif %}
+              {% endif %}
+            </td>
+            <td class="adm-muted-cell">{{ log.created_ago }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>

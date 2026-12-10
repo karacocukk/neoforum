@@ -14,13 +14,13 @@
   {% endif %}
 
 {% if settings_group == "identity" %}
-  {% include "admin/settings/identity.html" %}
+  {% include "admin/settings/general/identity.html" %}
 {% else if settings_group == "navigation" %}
-  {% include "admin/settings/navigation.html" %}
+  {% include "admin/settings/general/navigation.html" %}
 {% else if settings_group == "policies" %}
-  {% include "admin/settings/policies.html" %}
+  {% include "admin/settings/general/policies.html" %}
 {% else %}
-  {% include "admin/settings/marketing.html" %}
+  {% include "admin/settings/general/marketing.html" %}
 {% endif %}
 
   <div class="adm-save-bar">

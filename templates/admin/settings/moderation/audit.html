@@ -1,0 +1,53 @@
+  {% if section != "moderation_mod" %}<section class="adm-card" id="audit-log">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.audit_log_title }}</h2>
+        <p>{{ ui.audit_log_hint }}</p>
+      </div>
+      <div class="adm-filter-tabs">
+        <a href="{{ base_path }}/admin/settings/moderation/audit?report_status={{ report_status }}&amp;log_filter=all" class="adm-tab{% if log_filter == "all" %} is-active{% endif %}">{{ ui.admin_filter_all }}</a>
+        <a href="{{ base_path }}/admin/settings/moderation/audit?report_status={{ report_status }}&amp;log_filter=moderation" class="adm-tab{% if log_filter == "moderation" %} is-active{% endif %}">{{ ui.admin_nav_moderation }}</a>
+        <a href="{{ base_path }}/admin/settings/moderation/audit?report_status={{ report_status }}&amp;log_filter=members" class="adm-tab{% if log_filter == "members" %} is-active{% endif %}">{{ ui.admin_nav_members }}</a>
+        <a href="{{ base_path }}/admin/settings/moderation/audit?report_status={{ report_status }}&amp;log_filter=settings" class="adm-tab{% if log_filter == "settings" %} is-active{% endif %}">{{ ui.admin_nav_settings }}</a>
+      </div>
+    </div>
+
+    {% if !audit_logs.is_empty() %}
+    <div class="adm-table-wrap">
+      <table class="adm-table">
+        <thead>
+          <tr>
+            <th>{{ ui.admin_col_action }}</th>
+            <th>{{ ui.admin_col_actor }}</th>
+            <th>{{ ui.admin_col_details }}</th>
+            <th class="adm-col-right">{{ ui.admin_col_when }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in audit_logs %}
+          <tr>
+            <td><span class="adm-pill is-{{ entry.action_tone }}">{{ entry.action_label }}</span></td>
+            <td><strong>{{ entry.actor_name }}</strong></td>
+            <td><span class="adm-row-meta">{{ entry.details }}</span></td>
+            <td class="adm-col-right"><span class="adm-time-cell">{{ entry.created_ago }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.has_pages() %}
+    <nav class="adm-pagination" aria-label="{{ ui.pagination_label }}">
+      {% if pagination.has_prev() %}<a class="adm-btn adm-btn-ghost adm-btn-sm" href="{{ pagination.prev_url() }}">&lsaquo; {{ ui.pagination_prev }}</a>{% endif %}
+      {% for link in pagination.page_links() %}
+      <a class="adm-page-num{% if link.is_current %} is-active{% endif %}" href="{{ link.url }}">{{ link.number }}</a>
+      {% endfor %}
+      {% if pagination.has_next() %}<a class="adm-btn adm-btn-ghost adm-btn-sm" href="{{ pagination.next_url() }}">{{ ui.pagination_next }} &rsaquo;</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="adm-empty">
+      <p>{{ ui.audit_log_empty }}</p>
+    </div>
+    {% endif %}
+  </section>{% endif %}

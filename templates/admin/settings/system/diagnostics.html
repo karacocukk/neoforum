@@ -1,0 +1,42 @@
+    <div class="adm-card" id="diagnostics">
+      <div class="adm-card-head">
+        <div>
+          <h2>{{ ui.admin_sec_title }}</h2>
+          <p>{{ ui.admin_sec_hint }}</p>
+        </div>
+      </div>
+
+      <div class="adm-sec-list">
+        <div class="adm-sec-row">
+          <div>
+            <strong>{{ ui.admin_sec_https_cookies }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_sec_https_hint }}</p>
+          </div>
+          <span class="adm-pill{% if sys.cookie_secure %} is-ok{% else %} is-warn{% endif %}">{% if sys.cookie_secure %}{{ ui.admin_status_enabled }}{% else %}{{ ui.admin_status_local_only }}{% endif %}</span>
+        </div>
+
+        <div class="adm-sec-row">
+          <div>
+            <strong>{{ ui.admin_sec_proxy }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_sec_proxy_hint }}</p>
+          </div>
+          <span class="adm-pill{% if sys.trust_proxy %} is-ok{% else %} is-neutral{% endif %}">{% if sys.trust_proxy %}{{ ui.admin_status_enabled }}{% else %}{{ ui.admin_status_disabled }}{% endif %}</span>
+        </div>
+
+        <div class="adm-sec-row">
+          <div>
+            <strong>{{ ui.admin_sec_csrf }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_sec_csrf_hint }}</p>
+          </div>
+          <span class="adm-pill is-ok">{{ ui.admin_status_enabled }}</span>
+        </div>
+
+        <div class="adm-sec-row">
+          <div>
+            <strong>{{ ui.admin_sec_argon2 }}</strong>
+            <p class="adm-row-meta">{{ ui.admin_sec_argon2_hint }}</p>
+          </div>
+          <span class="adm-pill is-ok">{{ ui.admin_status_enabled }}</span>
+        </div>
+      </div>
+    </div>

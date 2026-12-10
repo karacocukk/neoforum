@@ -17,6 +17,29 @@ pub(crate) async fn admin_moderation_page(
     headers: HeaderMap,
     Query(query): Query<AdminModerationQuery>,
 ) -> Response {
+    render_moderation_page(State(state), headers, Query(query), "reports").await
+}
+
+pub(crate) async fn admin_moderation_section_page(
+    Path(section): Path<String>,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AdminModerationQuery>,
+) -> Response {
+    let section = match section.as_str() {
+        "trash" => "trash",
+        "audit" => "audit",
+        _ => "reports",
+    };
+    render_moderation_page(State(state), headers, Query(query), section).await
+}
+
+async fn render_moderation_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<AdminModerationQuery>,
+    settings_section: &str,
+) -> Response {
     let Some(token) = session_token(&headers) else {
         let path = if state.db.has_admin().unwrap_or(false) {
             "/admin/login"
@@ -32,6 +55,9 @@ pub(crate) async fn admin_moderation_page(
         return Redirect::to(&state.url("/")).into_response();
     }
     let is_admin = ctx.actor().can_admin();
+    if settings_section == "audit" && !is_admin {
+        return Redirect::to(&state.url("/admin/settings/moderation/reports")).into_response();
+    }
     let ui = ui_text(&state);
     let (site_name, logo_url) = branded(&state);
     let report_status = match query.report_status.as_deref() {
@@ -55,6 +81,11 @@ pub(crate) async fn admin_moderation_page(
         .unwrap_or_default();
     let trashed_threads = state.db.list_trashed_threads(50).unwrap_or_default();
     let trashed_posts = state.db.list_trashed_posts(50).unwrap_or_default();
+    let audit_base = if settings_section == "audit" {
+        "/admin/settings/moderation/audit"
+    } else {
+        "/admin/moderation"
+    };
     let (audit_logs, pagination) = if is_admin {
         let (_, total_logs) = state
             .db
@@ -90,7 +121,7 @@ pub(crate) async fn admin_moderation_page(
                 Some(1),
                 0,
                 ADMIN_LOGS_PER_PAGE,
-                state.url("/admin/moderation"),
+                state.url(audit_base),
                 "",
             ),
         )
@@ -105,6 +136,7 @@ pub(crate) async fn admin_moderation_page(
     render_html(AdminModerationTemplate {
         ui,
         base_path: state.base_path.clone(),
+        settings_section: settings_section.to_string(),
         section: if is_admin {
             "moderation".into()
         } else {
@@ -165,7 +197,7 @@ pub(crate) async fn resolve_report_action(
     };
     match result {
         Ok(_) => {
-            Redirect::to(&state.url("/admin/moderation?notice=report_updated")).into_response()
+            Redirect::to(&state.url("/admin/settings/moderation/reports?notice=report_updated")).into_response()
         }
         Err(err) => db_error_response(&state, err, "resolve_report"),
     }
@@ -183,9 +215,9 @@ pub(crate) async fn restore_trashed_thread_action(
             Err(resp) => return *resp,
         };
     match state.db.restore_thread(thread_id, actor_id) {
-        Ok(Some(_)) => Redirect::to(&state.url("/admin/moderation?notice=thread_restored#trash"))
+        Ok(Some(_)) => Redirect::to(&state.url("/admin/settings/moderation/trash?notice=thread_restored"))
             .into_response(),
-        Ok(None) => Redirect::to(&state.url("/admin/moderation#trash")).into_response(),
+        Ok(None) => Redirect::to(&state.url("/admin/settings/moderation/trash")).into_response(),
         Err(err) => db_error_response(&state, err, "restore_thread"),
     }
 }
@@ -202,9 +234,9 @@ pub(crate) async fn purge_trashed_thread_action(
     };
     match state.db.purge_thread(thread_id, ctx.user_id) {
         Ok(true) => {
-            Redirect::to(&state.url("/admin/moderation?notice=thread_purged#trash")).into_response()
+            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=thread_purged")).into_response()
         }
-        Ok(false) => Redirect::to(&state.url("/admin/moderation#trash")).into_response(),
+        Ok(false) => Redirect::to(&state.url("/admin/settings/moderation/trash")).into_response(),
         Err(err) => db_error_response(&state, err, "purge_thread"),
     }
 }
@@ -222,9 +254,9 @@ pub(crate) async fn restore_trashed_post_action(
         };
     match state.db.restore_post(post_id, actor_id) {
         Ok(Some(_)) => {
-            Redirect::to(&state.url("/admin/moderation?notice=post_restored#trash")).into_response()
+            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=post_restored")).into_response()
         }
-        Ok(None) => Redirect::to(&state.url("/admin/moderation?err=restore_thread_first#trash"))
+        Ok(None) => Redirect::to(&state.url("/admin/settings/moderation/trash?err=restore_thread_first"))
             .into_response(),
         Err(err) => db_error_response(&state, err, "restore_post"),
     }
@@ -242,9 +274,9 @@ pub(crate) async fn purge_trashed_post_action(
     };
     match state.db.purge_post(post_id, ctx.user_id) {
         Ok(true) => {
-            Redirect::to(&state.url("/admin/moderation?notice=post_purged#trash")).into_response()
+            Redirect::to(&state.url("/admin/settings/moderation/trash?notice=post_purged")).into_response()
         }
-        Ok(false) => Redirect::to(&state.url("/admin/moderation#trash")).into_response(),
+        Ok(false) => Redirect::to(&state.url("/admin/settings/moderation/trash")).into_response(),
         Err(err) => db_error_response(&state, err, "purge_post"),
     }
 }
