@@ -4719,13 +4719,18 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     gap: 0;
     min-width: 0;
     min-height: 48px;
-    overflow: visible;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
     padding: 0 2px 0 4px;
     border: 0;
     border-bottom: 1px solid var(--border);
     border-radius: 9px 9px 0 0;
     background: var(--bg-surface);
   }
+
+  .reply-format-toolbar::-webkit-scrollbar { display: none; }
 
   .reply-format-group {
     display: inline-flex;
@@ -4842,6 +4847,8 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 
   .reply-format-toolbar button.reply-preview-toggle {
     display: inline-flex;
+    position: sticky;
+    right: 0;
     width: 44px;
     min-width: 44px;
     height: 48px;
@@ -4849,14 +4856,13 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     flex: 0 0 44px;
     align-items: center;
     justify-content: center;
-    margin: 0 0 -1px 0;
+    margin: 0 0 0 auto;
     padding: 0;
     border: 0;
-    border-left: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    border-radius: 0 9px 0 0;
+    border-radius: 7px;
     background: var(--bg-surface);
     color: var(--text-secondary);
+    box-shadow: -10px 0 10px -6px rgb(16 24 40 / 0.14);
   }
 
   .reply-preview-toggle:hover,
