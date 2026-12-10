@@ -3875,6 +3875,20 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
     margin-left: -18px;
   }
 
+  /* New-thread and edit-post forms go full-bleed on phones: drop the outer
+     card chrome so the shared composer lines up with the reply composer. */
+  .main-shell > .form-panel {
+    width: calc(100% + 36px);
+    max-width: none;
+    margin-right: -18px;
+    margin-left: -18px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
   .nf-feed-board,
   .nf-forum-blocks > .nf-board,
   .nf-subforums-block,
