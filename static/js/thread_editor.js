@@ -171,7 +171,7 @@
     if (contents.querySelector?.('.reply-editor-quote')) return '';
     return Array.from(contents.childNodes).map(serializeNode).join('\n');
   };
-  const insertAtCursor = (text, selectPlaceholder = false, placeholderLength = 0) => {
+  const insertAtCursor = (text, selectStart = null, selectEnd = null) => {
     restoreSelection();
     const selection = window.getSelection();
     const range = selection.getRangeAt(0);
@@ -187,11 +187,14 @@
     const textNode = document.createTextNode(text);
     range.insertNode(textNode);
     const cursor = document.createRange();
-    cursor.setStart(textNode, text.length);
-    cursor.collapse(true);
-    if (selectPlaceholder && placeholderLength > 0) {
-      cursor.setStart(textNode, Math.max(0, text.length - placeholderLength));
-      cursor.setEnd(textNode, text.length);
+    const wantsSelection =
+      typeof selectStart === 'number' && typeof selectEnd === 'number' && selectEnd > selectStart;
+    if (wantsSelection) {
+      cursor.setStart(textNode, Math.max(0, Math.min(selectStart, text.length)));
+      cursor.setEnd(textNode, Math.max(0, Math.min(selectEnd, text.length)));
+    } else {
+      cursor.setStart(textNode, text.length);
+      cursor.collapse(true);
     }
     selection.removeAllRanges();
     selection.addRange(cursor);
@@ -530,21 +533,21 @@
     const prefix = button.dataset.formatWrap;
     const suffix = button.dataset.formatSuffix ?? prefix;
     const placeholder = selected || button.dataset.formatPlaceholder || 'text';
-    insertAtCursor(prefix + placeholder + suffix, !selected, prefix.length + placeholder.length);
+    insertAtCursor(prefix + placeholder + suffix, prefix.length, prefix.length + placeholder.length);
     const menu = button.closest('.reply-more-tools');
     if (menu) menu.open = false;
   }));
   form.querySelectorAll('[data-format-line]').forEach((button) => button.addEventListener('click', () => {
     const selected = selectedText() || button.dataset.formatPlaceholder || 'text';
     const formatted = selected.split('\n').map((line) => button.dataset.formatLine + line).join('\n');
-    insertAtCursor(formatted, !selectedText(), button.dataset.formatLine.length + selected.length);
+    insertAtCursor(formatted, button.dataset.formatLine.length, formatted.length);
     const menu = button.closest('.reply-more-tools');
     if (menu) menu.open = false;
   }));
   form.querySelectorAll('[data-format-code-block]').forEach((button) => button.addEventListener('click', () => {
     const selected = selectedText() || cfg.placeholderText || 'text';
     const block = `\n\`\`\`\n${selected}\n\`\`\`\n`;
-    insertAtCursor(block, !selectedText(), 5 + selected.length);
+    insertAtCursor(block, 5, 5 + selected.length);
     button.closest('.reply-more-tools').open = false;
   }));
   form.querySelectorAll('[data-format-insert="table"]').forEach((button) => button.addEventListener('click', () => {
