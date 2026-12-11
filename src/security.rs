@@ -398,6 +398,59 @@ fn image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         .ok()
 }
 
+/// Read canvas dimensions straight from PNG, JPEG, and WebP headers.
+///
+/// Decoders may require more than a header to report dimensions, so this
+/// fallback keeps the 80-megapixel guard effective for header-only or
+/// truncated files before any pixel buffer is allocated.
+fn header_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() >= 24 && bytes.starts_with(b"\x89PNG\r\n\x1a\n") && &bytes[12..16] == b"IHDR" {
+        let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+        let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+        return Some((width, height));
+    }
+    if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
+        let mut i = 2;
+        while i + 9 <= bytes.len() {
+            if bytes[i] != 0xFF {
+                i += 1;
+                continue;
+            }
+            let marker = bytes[i + 1];
+            if marker == 0xD8 || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+                i += 2;
+                continue;
+            }
+            if marker == 0xDA || marker == 0xD9 {
+                break;
+            }
+            let length = usize::from(u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]));
+            if length < 2 {
+                break;
+            }
+            if (0xC0..=0xC3).contains(&marker) && i + 9 <= bytes.len() {
+                let height = u32::from(u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]));
+                let width = u32::from(u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]));
+                return Some((width, height));
+            }
+            i += 2 + length;
+        }
+        return None;
+    }
+    let is_webp = bytes.len() >= 30 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP";
+    if is_webp && &bytes[12..16] == b"VP8X" {
+        let width = 1 + u32::from_le_bytes([bytes[24], bytes[25], bytes[26], 0]);
+        let height = 1 + u32::from_le_bytes([bytes[27], bytes[28], bytes[29], 0]);
+        return Some((width, height));
+    }
+    if is_webp && &bytes[12..16] == b"VP8 " {
+        let width = u16::from_le_bytes([bytes[26], bytes[27]]) & 0x3FFF;
+        let height = u16::from_le_bytes([bytes[28], bytes[29]]) & 0x3FFF;
+        return Some((u32::from(width), u32::from(height)));
+    }
+    None
+}
+
 /// Re-encode a PNG/JPEG to lossy WebP (quality ~82), optionally downscaling so
 /// the longest edge stays within `max_dimension` (0 disables resizing).
 /// Returns None when the image cannot be decoded so the caller can keep the
@@ -470,14 +523,14 @@ pub fn save_post_attachment(
     }
     let mut bytes = decode_base64_standard(b64, options.max_bytes)?;
     let mut ext = detect_safe_image_ext(&bytes).ok_or("invalid image signature")?;
-    if options.convert_webp && ext != "webp" {
-        if let Some((width, height)) = image_dimensions(&bytes) {
-            // Guard against absurd canvases (55 MP+ photos) before allocating
-            // the full decode buffer.
-            if u64::from(width) * u64::from(height) > 80_000_000 {
-                return Err("image resolution too large");
-            }
+    if let Some((width, height)) = image_dimensions(&bytes).or_else(|| header_dimensions(&bytes)) {
+        // Read only the format header and reject absurd canvases before any
+        // full decode, whether or not WebP conversion is enabled.
+        if u64::from(width) * u64::from(height) > 80_000_000 {
+            return Err("image resolution too large");
         }
+    }
+    if options.convert_webp && ext != "webp" {
         match convert_to_webp(&bytes, options.max_dimension) {
             Some(converted) if !converted.is_empty() => {
                 bytes = converted;
@@ -532,6 +585,31 @@ mod tests {
         save_post_attachment, AttachmentSaveOptions, RateLimiter,
     };
     use std::time::{Duration, Instant};
+
+    fn base64_encode(data: &[u8]) -> String {
+        const TABLE: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for chunk in data.chunks(3) {
+            let b1 = chunk[0] as u32;
+            let b2 = *chunk.get(1).unwrap_or(&0) as u32;
+            let b3 = *chunk.get(2).unwrap_or(&0) as u32;
+            let n = (b1 << 16) | (b2 << 8) | b3;
+            out.push(TABLE[(n >> 18) as usize & 63] as char);
+            out.push(TABLE[(n >> 12) as usize & 63] as char);
+            out.push(if chunk.len() > 1 {
+                TABLE[(n >> 6) as usize & 63] as char
+            } else {
+                '='
+            });
+            out.push(if chunk.len() > 2 {
+                TABLE[n as usize & 63] as char
+            } else {
+                '='
+            });
+        }
+        out
+    }
 
     #[test]
     fn validates_uploaded_image_magic_bytes_and_rejects_svg() {
@@ -602,31 +680,6 @@ mod tests {
 
     #[test]
     fn downscales_post_attachments_to_the_configured_dimension() {
-        fn base64_encode(data: &[u8]) -> String {
-            const TABLE: &[u8; 64] =
-                b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            let mut out = String::new();
-            for chunk in data.chunks(3) {
-                let b1 = chunk[0] as u32;
-                let b2 = *chunk.get(1).unwrap_or(&0) as u32;
-                let b3 = *chunk.get(2).unwrap_or(&0) as u32;
-                let n = (b1 << 16) | (b2 << 8) | b3;
-                out.push(TABLE[(n >> 18) as usize & 63] as char);
-                out.push(TABLE[(n >> 12) as usize & 63] as char);
-                out.push(if chunk.len() > 1 {
-                    TABLE[(n >> 6) as usize & 63] as char
-                } else {
-                    '='
-                });
-                out.push(if chunk.len() > 2 {
-                    TABLE[n as usize & 63] as char
-                } else {
-                    '='
-                });
-            }
-            out
-        }
-
         let mut image = image::RgbaImage::new(40, 20);
         for (x, y, px) in image.enumerate_pixels_mut() {
             *px = image::Rgba([(x * 5) as u8, (y * 10) as u8, 128, 255]);
@@ -652,6 +705,31 @@ mod tests {
         let decoded = image::load_from_memory(&bytes).expect("webp decode");
         assert_eq!(decoded.width(), 8);
         assert_eq!(decoded.height(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oversized_images_are_rejected_even_without_webp_conversion() {
+        // A JPEG header declares a 90-megapixel canvas without scan data, so
+        // the guard must read it from the header and reject it before decoding.
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08];
+        jpeg.extend_from_slice(&9_000u16.to_be_bytes());
+        jpeg.extend_from_slice(&10_000u16.to_be_bytes());
+        jpeg.extend_from_slice(&[0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01]);
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        let data_url = format!("data:image/jpeg;base64,{}", base64_encode(&jpeg));
+        let dir = std::env::temp_dir().join(format!("neo-attach-{}", generate_token()));
+        let err = save_post_attachment(
+            &dir,
+            &data_url,
+            &AttachmentSaveOptions {
+                max_bytes: 4 * 1024 * 1024,
+                convert_webp: false,
+                max_dimension: 0,
+            },
+        )
+        .expect_err("oversized image must be rejected");
+        assert_eq!(err, "image resolution too large");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -2,6 +2,17 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [Unreleased]
+
+### Security
+
+- Enforce the 80-megapixel attachment guard even when WebP conversion is disabled, so oversized images are rejected on default installations instead of only when admins enable conversion.
+
+### Documentation
+
+- Add a "Deploy it" README section with minimum hardware guidance and ready-to-run deployment files: `docker-compose.yml`, `deploy/neoforum.service`, `deploy/Caddyfile.example`, and `deploy/nginx.conf.example`.
+- Add a `docs/README.md` documentation index, align the deployment guide with the shipped files, and record the 1.0.4 ASVS preflight in the review log.
+
 ## [1.0.4] - 2026-12-11
 
 ### Forum navigation and category pages

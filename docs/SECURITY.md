@@ -42,7 +42,7 @@ Security-sensitive validation is enforced on the server. Browser validation is f
 | Email | Must pass the application email validator; account recovery uses a uniform response to avoid account enumeration. |
 | Passwords | 12–128 UTF-8 bytes, unchanged before hashing, with zxcvbn score 3 or higher and username/email context at account creation (username context on password reset/change). No character-class composition rule is imposed. |
 | Website and social URLs | Website fields require HTTPS; configured links are restricted to HTTP or HTTPS. Logo URLs are local `/static/` paths or HTTPS. |
-| User images | PNG, JPEG, or WebP only; declared MIME and file signature must agree; generated filenames; decoded image bytes limited to 300 KiB. SVG is rejected. |
+| User images | PNG, JPEG, or WebP only; declared MIME and file signature must agree; generated filenames. Logos and avatars are limited to 300 KiB decoded; post attachments use the configured per-file limit (default 2048 KB, 64–20480 KB) and images over 80 megapixels are rejected before decoding. SVG is rejected. |
 | Request bodies | 64 KiB global default, with explicit larger caps on image and email-template forms; decoded image size is checked separately. |
 | Forum content | Title, post, reply, search, and URL lengths are bounded in server handlers; Markdown is sanitized before HTML rendering. |
 
