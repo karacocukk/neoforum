@@ -138,7 +138,7 @@ No importer is included in 1.0. Each adapter needs a named source platform, fiel
 
 ### Stable platform and release contract
 
-- [x] Stabilize the core data model at SQLite schema v17 for 1.0 and add the forward-only v18 `forum_moderators` migration for forum-scoped moderation.
+- [x] Stabilize the core data model at SQLite schema v17 for 1.0 and add the forward-only v18 `forum_moderators` and v19 `thread_tags` migrations.
 - [x] Define compatibility guarantees and supported upgrade paths in `docs/DEPLOYMENT.md`.
 - [x] Configure tagged Linux and Docker release artifacts with checksums, version metadata, and checks against reusing existing version tags.
 - [x] Add the project changelog.

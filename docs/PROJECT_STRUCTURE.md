@@ -34,14 +34,20 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
 - `src/permissions.rs` owns the centralized `Actor` role and authorization helpers.
 - `src/ops.rs` owns verified online SQLite backup (`VACUUM INTO`), coordinated `.tar.gz` full-archive (SQLite + `uploads/`) backup and restore with automatic rollback copies, and `doctor` diagnostics.
-- `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, rate limiting, and configurable image uploads: per-file limits, optional lossy WebP re-encoding with longest-edge downscaling, an 80-megapixel decode guard, and short attachment-id resolution.
+- `src/security.rs` owns HTTP security headers, constant-time token helpers, pre-authentication CSRF cookies, rate limiting, and configurable image uploads: per-file limits, optional lossy WebP re-encoding with longest-edge downscaling, an 80-megapixel header guard that runs before any decode, and short attachment-id resolution.
 - `src/i18n.rs` loads the selected locale and formats language-dependent dates and counts.
 - `tests/` contains full end-to-end HTTP integration tests (`tests/http_lifecycle.rs`).
 
+## Deployment files
+
+- `docker-compose.yml` (repository root) builds the container, binds `127.0.0.1:8080` for a local TLS proxy, keeps the database and uploads in the `neoforum_data` volume, and includes a health check.
+- `deploy/neoforum.service` is the systemd unit referenced from `docs/DEPLOYMENT.md`; it stores data under `/var/lib/neoforum` and enables secure cookies plus trusted-proxy IPs.
+- `deploy/Caddyfile.example` and `deploy/nginx.conf.example` are reverse-proxy examples, including the nginx upload body cap and a commented subpath mount for `NEOFORUM_BASE_PATH`.
+
 ## Templates, locales, and static assets
 
-- `templates/forum/` holds public forum layouts and pages (`layout.html`, `trending.html`, `forums.html`, `thread.html`, `new_thread.html`, `edit_post.html`, `profile.html`).
-- `templates/admin/` holds the 8-section administration console: `layout.html` (expandable sidebar groups with deep links), `dashboard.html`, one shell per area (`settings.html`, `security.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`), and `templates/admin/settings/` where every screen lives in its own partial:
+- `templates/forum/` holds public forum layouts and pages (`layout.html`, `trending.html`, `category.html`, `forums.html`, `thread.html`, `new_thread.html`, `edit_post.html`, `profile.html`, `not_found.html`).
+- `templates/admin/` holds the 8-section administration console: `layout.html` (expandable sidebar groups with deep links), `dashboard.html`, one shell per area (`settings.html`, `security.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`), `member_forum_moderation.html` for the per-member forum-scope editor, and `templates/admin/settings/` where every screen lives in its own partial:
   - `settings/general/` → `identity.html`, `navigation.html`, `policies.html`, `marketing.html`
   - `settings/security/` → `overview.html`, `turnstile.html`
   - `settings/email/` → `provider.html`, `test.html`, `templates.html`, `logs.html`
@@ -49,9 +55,9 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
   - `settings/system/` → `overview.html`, `diagnostics.html`, `ops.html`
 - `templates/auth/` holds installation, authentication, and email preference screens (`access.html`, `install.html`, `forgot_password.html`, `reset_password.html`, `verify_email.html`, `unsubscribe.html`).
 - `templates/account/` holds signed-in member settings (`profile.html`, `security.html`, `bookmarks.html`, `notifications.html`).
-- `templates/partials/` holds reusable HTMX fragments and shared SVG icons (`post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`, `reply_composer.html`, `reply_tool_icon.html`, `social_icon.html`).
+- `templates/partials/` holds reusable HTMX fragments and shared SVG icons (`account_nav.html`, `post.html`, `pagination.html`, `reactions.html`, `bookmark_btn.html`, `report_btn.html`, `preview.html`, `search_results.html`, `reply_composer.html`, `reply_tool_icon.html`, `social_icon.html`).
 - `static/css/` separates design tokens (`tokens.css`), shared UI widgets (`components.css`), public forum styles (`forum.css`), administration console styles (`admin.css`), and auth/installer styles (`auth.css`).
-- `static/js/` holds browser scripts (`htmx.min.js`, `forum.js`, `thread_editor.js`, `admin.js`, `admin_navigation.js`, `password_ui.js`, `logo_upload.js`, `theme_init.js`, `analytics.js`, `auth_token.js`, `installer.js`).
+- `static/js/` holds browser scripts (`htmx.min.js`, `forum.js`, `forum_picker.js`, `thread_editor.js`, `admin.js`, `admin_navigation.js`, `password_ui.js`, `logo_upload.js`, `theme_init.js`, `analytics.js`, `auth_token.js`, `installer.js`, `prefix_tags.js`).
 - `static/img/` holds bundled UI images. User-uploaded logos, avatars, and post images live in the persistent uploads directory beside the database by default; `static/uploads/` remains a read-only fallback for legacy files.
 - `locales/en.json` and `locales/tr.json` contain user-facing interface copy.
 
