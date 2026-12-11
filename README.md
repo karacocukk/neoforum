@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://getneotiler.com/social"><img src="https://img.shields.io/badge/LIVE%20DEMO-getneotiler.com%2Fsocial-4D6B99?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live demo"></a>
-  <a href="https://github.com/karacocukk/neoforum/releases/tag/v1.0.2"><img src="https://img.shields.io/badge/VERSION-1.0.2-142942?style=for-the-badge" alt="Version 1.0.2"></a>
+  <a href="https://github.com/karacocukk/neoforum/releases/tag/v1.0.3"><img src="https://img.shields.io/badge/VERSION-1.0.3-142942?style=for-the-badge" alt="Version 1.0.3"></a>
   <a href="https://github.com/karacocukk/neoforum/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/karacocukk/neoforum/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-2F9E44?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT license"></a>
 </p>

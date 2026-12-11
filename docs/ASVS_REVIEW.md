@@ -115,6 +115,7 @@ N/A decisions must be revisited if an API, SSO, importer, real-time feature, or 
 | 2026-12-10 | 1.0.1 security update | Updated `lettre` from 0.11.25 to 0.11.26 after RustSec added five advisories for 0.11.25. Format, Clippy, all 52 unit and 10 HTTP lifecycle tests passed; current `cargo audit` reports no vulnerabilities and six allowed maintenance/yanked warnings. |
 | 2026-12-11 | 1.0.2 release preflight | Format, Clippy, all 56 unit and 10 HTTP lifecycle tests passed; `cargo audit` reports no vulnerabilities and six allowed maintenance/yanked warnings. Release adds configurable image uploads with WebP conversion and downscaling, short attachment links, the shared reply composer, and per-screen admin settings. |
 | 2026-12-11 | Forum-scoped moderation | Format, Clippy, all 56 unit and 11 HTTP lifecycle tests passed. `forum_scoped_moderators_only_see_and_act_on_assigned_forums` verifies scope assignment through Members & Roles, report/trash filtering, thread controls, cross-forum action rejection, session revocation, and audit logging. |
+| 2026-12-11 | 1.0.3 release preflight | Format, Clippy, all 56 unit and 13 HTTP lifecycle tests passed; `cargo audit` reports no vulnerabilities and six allowed maintenance/yanked warnings. Release adds forum-scoped moderation plus the moderator-access editor, live admin member search and localized roles, the desktop forum tree and multi-tag editor with schema v19 `thread_tags`, clickable tag pages, and hierarchy-aware breadcrumbs. |
 
 ## Updating this tracker
 

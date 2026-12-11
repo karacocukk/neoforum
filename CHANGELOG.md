@@ -2,7 +2,7 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
-## Unreleased
+## [1.0.3] - 2026-12-11
 
 ### Moderation
 
