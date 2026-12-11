@@ -2667,6 +2667,105 @@ async fn followed_thread_unsubscribe_supports_safe_get_and_rfc8058_one_click_pos
 }
 
 #[tokio::test]
+async fn new_thread_picker_keeps_forum_hierarchy() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let apple = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "category",
+                parent_id: None,
+                name: "Apple",
+                custom_slug: None,
+                description: "",
+                sort_order: None,
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+    let iphone = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: Some(apple),
+                name: "iPhone",
+                custom_slug: None,
+                description: "",
+                sort_order: None,
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+    let iphone18 = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: Some(iphone),
+                name: "iPhone 18",
+                custom_slug: None,
+                description: "",
+                sort_order: None,
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+    let (admin_cookie, _, _) = login_session(&db, "admin", "strong-pass-1234");
+    let addr = spawn_app(AppState::new(db)).await;
+
+    let page = send_http(
+        addr,
+        "GET",
+        &format!("/new?cat={iphone18}"),
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("data-forum-picker"));
+    assert!(page
+        .body
+        .contains("data-parent-id=\"0\" data-name=\"Apple\" data-selectable=\"0\""));
+    assert!(page.body.contains(&format!(
+        "data-parent-id=\"{apple}\" data-name=\"iPhone\" data-selectable=\"1\""
+    )));
+    assert!(page.body.contains(&format!(
+        "data-parent-id=\"{iphone}\" data-name=\"iPhone 18\" data-selectable=\"1\""
+    )));
+    assert!(page
+        .body
+        .contains(&format!("option value=\"{iphone18}\" selected")));
+}
+
+#[tokio::test]
 async fn category_page_supports_local_prefix_status_and_sort_filters() {
     let db = Db::open(":memory:").unwrap();
     db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")

@@ -149,6 +149,16 @@ pub(crate) struct MoveForumOption {
     pub(crate) label: String,
 }
 
+pub(crate) struct ForumPickerNode {
+    pub(crate) id: i64,
+    pub(crate) parent_id: i64,
+    pub(crate) name: String,
+    pub(crate) depth: usize,
+    pub(crate) is_category: bool,
+    pub(crate) is_selectable: bool,
+    pub(crate) has_children: bool,
+}
+
 #[derive(Template)]
 #[template(path = "forum/new_thread.html")]
 pub(crate) struct NewThreadTemplate {
@@ -156,6 +166,7 @@ pub(crate) struct NewThreadTemplate {
     pub(crate) base_path: String,
     pub(crate) active_tab: String,
     pub(crate) categories: Vec<Category>,
+    pub(crate) forum_picker_nodes: Vec<ForumPickerNode>,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,

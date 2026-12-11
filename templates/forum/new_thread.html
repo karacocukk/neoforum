@@ -21,9 +21,9 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
     <div class="form-grid-2">
       <div class="form-field">
-        <label for="category_id">{{ ui.nav_forums }}</label>
-        <div class="thread-select-wrap thread-form-select-wrap">
-          <select id="category_id" name="category_id" required>
+        <label id="category_id_label" for="category_id">{{ ui.nav_forums }}</label>
+        <div class="thread-select-wrap thread-form-select-wrap forum-picker" data-forum-picker>
+          <select id="category_id" name="category_id" required class="forum-picker-native">
             {% for cat in categories %}
             <option value="{{ cat.id }}" {% if cat.id == selected_category_id %}selected{% endif %}>{{ cat.option_label() }}</option>
             {% endfor %}
@@ -31,6 +31,42 @@
           <svg class="thread-select-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="m4 6 4 4 4-4" />
           </svg>
+
+          <button type="button" class="forum-picker-trigger" id="forum-picker-trigger" aria-labelledby="category_id_label forum-picker-value" aria-haspopup="tree" aria-expanded="false">
+            <span class="forum-picker-value" id="forum-picker-value" data-forum-picker-value>{{ ui.forum_picker_choose }}</span>
+            <svg class="forum-picker-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+          </button>
+
+          <div class="forum-picker-backdrop" data-forum-picker-backdrop hidden></div>
+          <div class="forum-picker-panel" data-forum-picker-panel role="dialog" aria-modal="true" aria-labelledby="forum-picker-title" hidden>
+            <div class="forum-picker-sheet-head">
+              <span class="forum-picker-grab" aria-hidden="true"></span>
+              <span class="forum-picker-title" id="forum-picker-title">{{ ui.forum_picker_choose }}</span>
+              <button type="button" class="forum-picker-close" data-forum-picker-close aria-label="{{ ui.forum_picker_close }}">&times;</button>
+            </div>
+
+            <div class="forum-picker-search-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+              <input type="search" placeholder="{{ ui.forum_picker_search }}" aria-label="{{ ui.forum_picker_search }}" autocomplete="off" data-forum-picker-search />
+            </div>
+
+            <ul class="forum-picker-tree" role="tree" aria-label="{{ ui.forum_picker_choose }}" data-forum-picker-tree>
+              {% for node in forum_picker_nodes %}
+              <li class="forum-picker-node{% if node.is_category %} is-category{% endif %}{% if node.id == selected_category_id %} is-selected{% endif %}" role="treeitem" aria-level="{{ node.depth + 1 }}" aria-selected="{% if node.id == selected_category_id %}true{% else %}false{% endif %}" data-node-id="{{ node.id }}" data-parent-id="{{ node.parent_id }}" data-name="{{ node.name }}" data-selectable="{% if node.is_selectable %}1{% else %}0{% endif %}" data-has-children="{% if node.has_children %}1{% else %}0{% endif %}" data-category="{% if node.is_category %}1{% else %}0{% endif %}">
+                <div class="forum-picker-row" style="--forum-indent: {{ node.depth * 18 }}px;">
+                  <button type="button" class="forum-picker-caret" data-forum-picker-toggle aria-label="{{ ui.forum_picker_toggle }}" aria-expanded="false">
+                    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m5 3 5 5-5 5" /></svg>
+                  </button>
+                  <button type="button" class="forum-picker-name" data-forum-picker-choose-node>
+                    <span class="forum-picker-name-text">{{ node.name }}</span>
+                    <span class="forum-picker-check" aria-hidden="true">&#10003;</span>
+                  </button>
+                </div>
+              </li>
+              {% endfor %}
+            </ul>
+            <p class="forum-picker-empty" data-forum-picker-empty hidden>{{ ui.forum_picker_no_results }}</p>
+          </div>
         </div>
       </div>
 
@@ -63,4 +99,5 @@
   {% endif %}
 </div>
 <script src="{{ base_path }}/static/js/thread_editor.js?v=5" defer></script>
+<script src="{{ base_path }}/static/js/forum_picker.js?v=4" defer></script>
 {% endblock %}

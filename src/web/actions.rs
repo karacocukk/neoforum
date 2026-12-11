@@ -1,5 +1,6 @@
 use crate::{
-    models::{NewReplyForm, NewThreadForm, ReactForm},
+    models::{Category, NewReplyForm, NewThreadForm, ReactForm},
+    permissions::Actor,
     security::{client_ip, rate_limited_response},
     web::{context::*, forms::*, templates::*},
 };
@@ -10,6 +11,7 @@ use axum::{
     Form,
 };
 use std::{
+    collections::{HashMap, HashSet},
     net::SocketAddr,
     time::{Duration, Instant},
 };
@@ -27,6 +29,51 @@ const MAX_THREAD_BODY_CHARS: usize = 32_000;
 const MAX_REPLY_BODY_CHARS: usize = 16_000;
 const MAX_SEARCH_CHARS: usize = 120;
 
+fn build_forum_picker_nodes(all: &[Category], actor: Actor) -> Vec<ForumPickerNode> {
+    let selectable: HashSet<i64> = all
+        .iter()
+        .filter(|category| category.is_forum() && actor.can_write_access(&category.post_access))
+        .map(|category| category.id)
+        .collect();
+    let parents: HashMap<i64, Option<i64>> = all
+        .iter()
+        .map(|category| (category.id, category.parent_id))
+        .collect();
+    let mut keep = HashSet::new();
+    for id in &selectable {
+        let mut current = Some(*id);
+        while let Some(category_id) = current {
+            if !keep.insert(category_id) {
+                break;
+            }
+            current = parents.get(&category_id).copied().flatten();
+        }
+    }
+    let mut child_counts: HashMap<i64, usize> = HashMap::new();
+    for category in all {
+        if !keep.contains(&category.id) {
+            continue;
+        }
+        if let Some(parent_id) = category.parent_id {
+            if keep.contains(&parent_id) {
+                *child_counts.entry(parent_id).or_default() += 1;
+            }
+        }
+    }
+    all.iter()
+        .filter(|category| keep.contains(&category.id) && !category.is_link())
+        .map(|category| ForumPickerNode {
+            id: category.id,
+            parent_id: category.parent_id.unwrap_or(0),
+            name: category.name.clone(),
+            depth: category.depth,
+            is_category: category.is_category(),
+            is_selectable: selectable.contains(&category.id),
+            has_children: child_counts.contains_key(&category.id),
+        })
+        .collect()
+}
+
 pub(crate) async fn new_thread_form(
     State(state): State<AppState>,
     Query(q): Query<NewThreadQuery>,
@@ -37,22 +84,32 @@ pub(crate) async fn new_thread_form(
     if chrome.session.user_id.is_none() {
         return Redirect::to(&state.url("/login")).into_response();
     }
-    let categories = match state.db.list_postable_forums_for(chrome.session.actor()) {
+    let actor = chrome.session.actor();
+    let all_categories = match state.db.list_categories_for(actor) {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "new_thread_categories"),
     };
+    let categories: Vec<Category> = all_categories
+        .iter()
+        .filter(|category| category.is_forum() && actor.can_write_access(&category.post_access))
+        .cloned()
+        .collect();
+    let forum_picker_nodes = build_forum_picker_nodes(&all_categories, actor);
     let stats = default_stats(&state.db);
     let attachment_max_kb = state.db.forum_extended_settings().upload_max_kb;
     let composer_preview_url = state.url("/preview-body");
     let composer_placeholder = chrome.ui.thread_body_placeholder.clone();
     let selected = q
         .cat
-        .unwrap_or_else(|| categories.first().map(|c| c.id).unwrap_or(1));
+        .filter(|id| categories.iter().any(|category| category.id == *id))
+        .or_else(|| categories.first().map(|c| c.id))
+        .unwrap_or(1);
     render_html(NewThreadTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         active_tab: "new".into(),
         categories,
+        forum_picker_nodes,
         stats,
         selected_category_id: selected,
         attachment_max_kb,

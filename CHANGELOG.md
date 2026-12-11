@@ -17,6 +17,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 - Make the Members & Roles search live: typing debounces for 220 ms, refreshes the table and result count without a page reload, preserves the active role filter, and keeps the URL shareable. The search input and **Search** button now share a 38 px height, and the toolbar wraps cleanly on narrow screens instead of overflowing with the member table.
 - Localize role pills in **Members & Roles** and forum profiles from the active interface language, so Turkish shows **Yönetici / Moderatör / Üye** while English keeps **Administrator / Moderator / Member**.
 - Preserve the active forum when starting a thread from an empty category, so the new-thread form preselects that forum instead of falling back to the first available forum.
+- Replace the flat new-thread forum picker with a desktop hierarchical tree: category headings stay in place, child forums are indented, branches expand in place, and the selected value shows its full path. The native select remains as the no-JS and mobile fallback while the mobile picker is planned separately.
 - Center the active profile or account tab after fonts settle, sliding it into place once on load and correcting instantly on resize, while honoring `prefers-reduced-motion`.
 
 ## [1.0.2] - 2026-12-11
