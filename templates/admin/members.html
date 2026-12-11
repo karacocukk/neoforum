@@ -70,12 +70,7 @@
           <td class="adm-col-right">
             {% if !member.is_admin %}
             <div class="adm-action-group">
-              <a href="{{ base_path }}/admin/members/{{ member.id }}/forum-moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_member_forum_scopes }}</a>
-              <form method="post" action="{{ base_path }}/users/{{ member.id }}/moderator" class="adm-inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                <input type="hidden" name="enable" value="{% if member.is_moderator %}0{% else %}1{% endif %}" />
-                <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{% if member.is_moderator %}{{ ui.mod_revoke_moderator }}{% else %}{{ ui.mod_make_moderator }}{% endif %}</button>
-              </form>
+              <a href="{{ base_path }}/admin/members/{{ member.id }}/forum-moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{% if member.is_moderator || member.forum_scope_count > 0 %}{{ ui.admin_member_moderate_edit }}{% else %}{{ ui.admin_member_moderate_make }}{% endif %}</a>
               {% if member.active_sessions > 0 %}
               <form method="post" action="{{ base_path }}/users/{{ member.id }}/revoke-sessions" class="adm-inline-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

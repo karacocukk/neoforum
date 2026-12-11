@@ -29,6 +29,14 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 
       <div class="adm-field adm-field-full">
+        <label class="adm-checkbox adm-global-moderator-toggle">
+          <input id="adm-global-moderator" type="checkbox" name="global_moderator" value="1"{% if target.is_moderator %} checked{% endif %} />
+          <span>{{ ui.admin_member_global_moderator }}</span>
+        </label>
+        <p class="field-help">{{ ui.admin_member_global_moderator_hint }}</p>
+      </div>
+
+      <div class="adm-field adm-field-full">
         <label>{{ ui.admin_member_forum_scopes }}</label>
         {% if categories.is_empty() %}
         <p class="field-help">{{ ui.admin_member_forum_scopes_empty }}</p>
@@ -36,7 +44,7 @@
         <div class="adm-forum-scope-list">
           {% for category in categories %}
           <label class="adm-checkbox adm-forum-scope-item">
-            <input type="checkbox" name="scope_{{ category.id }}" value="1"{% if category.selected %} checked{% endif %} />
+            <input type="checkbox" name="scope_{{ category.id }}" value="1" data-forum-scope-checkbox{% if category.selected %} checked{% endif %} />
             <span>{{ category.label }}</span>
           </label>
           {% endfor %}

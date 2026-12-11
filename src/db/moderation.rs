@@ -965,10 +965,11 @@ impl Db {
         Ok(exists == 1)
     }
 
-    pub fn set_user_forum_moderator_scopes(
+    pub fn set_user_moderation_profile(
         &self,
         target_user_id: i64,
         actor_id: i64,
+        make_global: bool,
         category_ids: &[i64],
     ) -> Result<Option<(String, usize)>> {
         let mut conn = self.conn.lock().unwrap();
@@ -988,23 +989,33 @@ impl Db {
 
         let mut unique = HashSet::new();
         let mut selected = Vec::new();
-        for &category_id in category_ids {
-            if !unique.insert(category_id) {
-                continue;
-            }
-            let name: Option<String> = conn
-                .query_row(
-                    "SELECT name FROM categories WHERE id = ?1 AND node_type = 'forum'",
-                    params![category_id],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if let Some(name) = name {
-                selected.push((category_id, name));
+        if !make_global {
+            for &category_id in category_ids {
+                if !unique.insert(category_id) {
+                    continue;
+                }
+                let name: Option<String> = conn
+                    .query_row(
+                        "SELECT name FROM categories WHERE id = ?1 AND node_type = 'forum'",
+                        params![category_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                if let Some(name) = name {
+                    selected.push((category_id, name));
+                }
             }
         }
 
         let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE users SET is_moderator = ?1, role_label = ?2 WHERE id = ?3",
+            params![
+                if make_global { 1 } else { 0 },
+                if make_global { "Moderator" } else { "Member" },
+                target_user_id
+            ],
+        )?;
         tx.execute(
             "DELETE FROM forum_moderators WHERE user_id = ?1",
             params![target_user_id],
@@ -1022,7 +1033,9 @@ impl Db {
             "DELETE FROM user_sessions WHERE user_id = ?1",
             params![target_user_id],
         )?;
-        let details = if selected.is_empty() {
+        let details = if make_global {
+            "global moderator".to_string()
+        } else if selected.is_empty() {
             "forums: none".to_string()
         } else {
             format!(

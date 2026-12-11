@@ -1251,6 +1251,9 @@ html[data-theme="dark"] .adm-danger-note {
 .adm-forum-scope-item:hover {
   background: var(--adm-subtle);
 }
+.adm-global-moderator-toggle {
+  font-weight: 650;
+}
 
 .adm-node-tree {
   display: grid;

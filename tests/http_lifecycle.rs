@@ -2816,6 +2816,7 @@ async fn forum_scoped_moderators_only_see_and_act_on_assigned_forums() {
     .await;
     assert_eq!(scope_page.status, 200);
     assert!(scope_page.body.contains("Forum moderator scopes"));
+    assert!(scope_page.body.contains("name=\"global_moderator\""));
     assert!(scope_page
         .body
         .contains(&format!("name=\"scope_{forum_a}\"")));
@@ -2858,7 +2859,10 @@ async fn forum_scoped_moderators_only_see_and_act_on_assigned_forums() {
     assert!(members_page
         .body
         .contains(&format!("/admin/members/{scoped_id}/forum-moderation")));
-    assert!(members_page.body.contains("Forum scopes"));
+    assert!(members_page.body.contains("Edit moderator access"));
+    assert!(!members_page
+        .body
+        .contains(&format!("/users/{scoped_id}/moderator")));
 
     let (scoped_cookie, scoped_csrf, _) = login_session(&db, "scope-mod", "strong-pass-9012");
     let profile_page =
@@ -2925,4 +2929,24 @@ async fn forum_scoped_moderators_only_see_and_act_on_assigned_forums() {
     )
     .await;
     assert_eq!(pin_b.status, 403);
+
+    let global_assignment = send_http(
+        addr,
+        "POST",
+        &format!("/admin/members/{scoped_id}/forum-moderation"),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&global_moderator=1")),
+    )
+    .await;
+    assert_eq!(global_assignment.status, 303);
+    let global_target = db
+        .forum_moderator_target(scoped_id)
+        .unwrap()
+        .expect("scoped member still exists");
+    assert!(global_target.is_moderator);
+    assert!(db
+        .forum_moderator_category_ids(scoped_id)
+        .unwrap()
+        .is_empty());
 }

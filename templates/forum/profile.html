@@ -60,12 +60,7 @@
       {% if (is_admin && !profile.is_admin) || can_ban_profile %}
       <div class="profile-mod-actions">
         {% if is_admin && !profile.is_admin %}
-        <form method="post" action="{{ base_path }}/users/{{ profile.id }}/moderator" class="mod-inline-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <input type="hidden" name="redirect" value="profile" />
-          <input type="hidden" name="enable" value="{% if profile.is_moderator %}0{% else %}1{% endif %}" />
-          <button type="submit" class="toolbar-btn">{% if profile.is_moderator %}{{ ui.mod_revoke_moderator }}{% else %}{{ ui.mod_make_moderator }}{% endif %}</button>
-        </form>
+        <a href="{{ base_path }}/admin/members/{{ profile.id }}/forum-moderation" class="toolbar-btn">{% if profile.is_moderator %}{{ ui.admin_member_moderate_edit }}{% else %}{{ ui.admin_member_moderate_make }}{% endif %}</a>
         {% endif %}
         {% if can_ban_profile %}
         <form method="post" action="{{ base_path }}/users/{{ profile.id }}/ban" class="mod-inline-form">

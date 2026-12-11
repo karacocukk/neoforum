@@ -10,6 +10,20 @@
     });
   });
 
+  var globalModerator = document.getElementById('adm-global-moderator');
+  if (globalModerator) {
+    var forumScopeChecks = document.querySelectorAll('[data-forum-scope-checkbox]');
+    var syncGlobalModerator = function () {
+      var isGlobal = globalModerator.checked;
+      forumScopeChecks.forEach(function (checkbox) {
+        if (isGlobal) checkbox.checked = true;
+        checkbox.disabled = isGlobal;
+      });
+    };
+    globalModerator.addEventListener('change', syncGlobalModerator);
+    syncGlobalModerator();
+  }
+
   var themeBtn = document.getElementById('adm-theme-toggle');
   if (themeBtn) {
     themeBtn.addEventListener('click', function () {

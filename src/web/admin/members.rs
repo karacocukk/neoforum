@@ -155,10 +155,13 @@ pub(crate) async fn update_forum_moderation_action(
     Form(form): Form<HashMap<String, String>>,
 ) -> Response {
     let csrf_token = form.get("csrf_token").cloned().unwrap_or_default();
-    let _ctx = match require_admin_post(&state, &headers, &csrf_token) {
+    let ctx = match require_admin_post(&state, &headers, &csrf_token) {
         Ok(c) => c,
         Err(resp) => return *resp,
     };
+    let make_global = form
+        .get("global_moderator")
+        .is_some_and(|value| value == "1");
     let category_ids: Vec<i64> = form
         .iter()
         .filter(|(key, value)| key.starts_with("scope_") && value.as_str() == "1")
@@ -166,7 +169,7 @@ pub(crate) async fn update_forum_moderation_action(
         .collect();
     match state
         .db
-        .set_user_forum_moderator_scopes(target_id, _ctx.user_id, &category_ids)
+        .set_user_moderation_profile(target_id, ctx.user_id, make_global, &category_ids)
     {
         Ok(Some(_)) => Redirect::to(&state.url(&format!(
             "/admin/members/{target_id}/forum-moderation?notice=forum_scopes_updated"
