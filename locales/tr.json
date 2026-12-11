@@ -208,6 +208,7 @@
   "thread_label": "Etiket",
   "thread_label_placeholder": "Kısa bir etiket ekleyin",
   "prefix_remove": "Etiketi kaldır",
+  "prefix_limit": "En fazla 3 etiket",
   "thread_title_label": "Konu başlığı",
   "thread_title_placeholder": "Konuyu anlatan bir başlık yazın...",
   "thread_body_label": "Mesaj",

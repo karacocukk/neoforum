@@ -8,9 +8,11 @@
   var panel = field.querySelector('[data-prefix-suggestions]');
   var datalist = document.getElementById('prefix-suggestions');
   var removeLabel = field.getAttribute('data-prefix-remove-label') || 'Remove tag';
+  var maxLabel = field.getAttribute('data-prefix-max-label') || 'Maximum 3 tags';
+  var inputPlaceholder = input.placeholder;
   if (!input || !chipList || !tagsValue || !panel) return;
 
-  var MAX_TAGS = 5;
+  var MAX_TAGS = 3;
   var options = datalist
     ? Array.prototype.slice.call(datalist.options).map(function (option) {
         return option.value;
@@ -46,6 +48,9 @@
 
   function renderChips() {
     chipList.innerHTML = '';
+    var atLimit = tags.length >= MAX_TAGS;
+    input.disabled = atLimit;
+    input.placeholder = atLimit ? maxLabel : inputPlaceholder;
     tags.forEach(function (tag, index) {
       var chip = document.createElement('span');
       chip.className = 'prefix-chip';

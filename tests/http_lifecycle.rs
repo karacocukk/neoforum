@@ -2696,6 +2696,19 @@ async fn thread_creation_accepts_multiple_tags_and_filters_by_any_tag() {
         .expect("created thread");
     assert_eq!(thread.tags, vec!["iPhone 18", "Guide"]);
 
+    let too_many_tags = send_http(
+        addr,
+        "POST",
+        "/new",
+        Some(&admin_cookie),
+        &[],
+        Some(&format!(
+            "category_id={forum}&tags=%5B%22One%22%2C%22Two%22%2C%22Three%22%2C%22Four%22%5D&title=Too+many+tags&body=Tagged+opening+post&csrf_token={admin_csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(too_many_tags.status, 400);
+
     let category_url = format!("/forums/{}.{}/", category.slug, forum);
     let page = send_http(addr, "GET", &category_url, Some(&admin_cookie), &[], None).await;
     assert_eq!(page.status, 200);

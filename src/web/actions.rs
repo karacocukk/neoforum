@@ -28,7 +28,7 @@ const MAX_PREFIX_CHARS: usize = 32;
 const MAX_THREAD_BODY_CHARS: usize = 32_000;
 const MAX_REPLY_BODY_CHARS: usize = 16_000;
 const MAX_SEARCH_CHARS: usize = 120;
-const MAX_THREAD_TAGS: usize = 5;
+const MAX_THREAD_TAGS: usize = 3;
 
 fn parse_thread_tags(form: &NewThreadForm) -> std::result::Result<Vec<String>, ()> {
     let raw_tags = form.tags.as_deref().unwrap_or("").trim();
