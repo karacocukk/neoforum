@@ -1,4 +1,15 @@
 (function () {
+  // Admin sidebar behaves as a single-open accordion: opening a group closes the rest.
+  var navGroups = document.querySelectorAll('.adm-nav-group');
+  navGroups.forEach(function (group) {
+    group.addEventListener('toggle', function () {
+      if (!group.open) return;
+      navGroups.forEach(function (other) {
+        if (other !== group && other.open) other.open = false;
+      });
+    });
+  });
+
   var themeBtn = document.getElementById('adm-theme-toggle');
   if (themeBtn) {
     themeBtn.addEventListener('click', function () {
