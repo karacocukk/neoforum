@@ -2706,6 +2706,9 @@ async fn category_page_supports_local_prefix_status_and_sort_filters() {
     db.add_reply(deal_id, 1, "First reply on deal").unwrap();
     let _ = guide_id;
     let cat = db.get_category_by_id(macbooks).unwrap().unwrap();
+    let empty_forum = create_test_forum(&db, "Empty Forum", "everyone", "everyone");
+    let empty_cat = db.get_category_by_id(empty_forum).unwrap().unwrap();
+    let (admin_cookie, _, _) = login_session(&db, "admin", "strong-pass-1234");
     let addr = spawn_app(AppState::new(db)).await;
 
     let base_url = format!("/forums/{}.{}/", cat.slug, macbooks);
@@ -2729,6 +2732,21 @@ async fn category_page_supports_local_prefix_status_and_sort_filters() {
     assert!(unfiltered
         .body
         .contains("<meta name=\"robots\" content=\"index, follow, max-image-preview:large\" />"));
+
+    let empty_url = format!("/forums/{}.{}/", empty_cat.slug, empty_forum);
+    let empty_page = send_http(
+        addr,
+        "GET",
+        &empty_url,
+        Some(&admin_cookie),
+        &[("Host", "forum.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(empty_page.status, 200);
+    assert!(empty_page
+        .body
+        .contains(&format!("href=\"/new?cat={empty_forum}\"")));
 
     let by_prefix = send_http(
         addr,

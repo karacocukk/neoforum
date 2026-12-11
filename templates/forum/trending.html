@@ -263,11 +263,12 @@
     <a href="{{ forum_filter.reset_url }}" class="btn-nf-secondary">{{ ui.filter_clear }}</a>
     {% else %}
     <p>{{ ui.empty_discussions }}</p>
-    {% if active_category.is_some() %}
-      {% if account_name != ui.sign_in && can_post_in_category %}<a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>{% endif %}
-    {% else %}
+    {% match active_category %}
+    {% when Some with (cat) %}
+      {% if account_name != ui.sign_in && can_post_in_category %}<a href="{{ base_path }}/new?cat={{ cat.id }}" class="btn-nf-primary">{{ ui.post_thread }}</a>{% endif %}
+    {% when None %}
       {% if ui.can_create_threads %}<a href="{{ base_path }}/new" class="btn-nf-primary">{{ ui.post_thread }}</a>{% endif %}
-    {% endif %}
+    {% endmatch %}
     {% endif %}
   </div>
   {% else %}
