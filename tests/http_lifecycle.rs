@@ -1449,6 +1449,13 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(followed_page
         .body
         .contains("href=\"/social/followed\" class=\"profile-hub-link is-active\""));
+    assert!(followed_page
+        .body
+        .contains("class=\"profile-hub-scroll-wrap\""));
+    assert!(followed_page.body.contains("id=\"account-nav-left\""));
+    assert!(followed_page.body.contains("id=\"account-nav-right\""));
+    assert!(followed_page.body.contains("id=\"account-nav-links\""));
+    assert!(followed_page.body.contains("class=\"profile-logout-form\""));
     let secondary_nav = default_home
         .body
         .split("<nav class=\"sub-nav\"")

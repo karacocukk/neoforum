@@ -75,6 +75,77 @@
   window.addEventListener('resize', updateTabScrollHints);
   document.body.addEventListener('htmx:afterSwap', updateTabScrollHints);
 
+  var updateAccountNavScrollHints = function () {
+    document.querySelectorAll('.profile-hub-scroll-wrap').forEach(function (wrapper) {
+      var links = wrapper.querySelector('.profile-hub-links');
+      var left = wrapper.querySelector('.profile-hub-arrow-left');
+      var right = wrapper.querySelector('.profile-hub-arrow-right');
+      if (!links || !left || !right) return;
+      var max = links.scrollWidth - links.clientWidth;
+      left.hidden = max <= 2 || links.scrollLeft <= 2;
+      right.hidden = max <= 2 || links.scrollLeft >= max - 2;
+    });
+  };
+  var accountNavStep = function (links) {
+    return Math.max(80, Math.round(links.clientWidth * 0.6));
+  };
+  var prefersReducedMotion = function () {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  };
+  var centerAccountNavActive = function (wrapper, animate) {
+    var links = wrapper.querySelector('.profile-hub-links');
+    var active = links && links.querySelector('.profile-hub-link.is-active');
+    if (!links || !active) return;
+    var stripRect = links.getBoundingClientRect();
+    var activeRect = active.getBoundingClientRect();
+    var delta = (activeRect.left + activeRect.width / 2) - (stripRect.left + stripRect.width / 2);
+    var target = Math.max(0, Math.min(links.scrollLeft + delta, links.scrollWidth - links.clientWidth));
+    if (Math.abs(target - links.scrollLeft) <= 2) return;
+    if (animate && !prefersReducedMotion()) {
+      links.scrollTo({ left: target, behavior: 'smooth' });
+    } else {
+      links.scrollLeft = target;
+    }
+  };
+  var alignAccountNav = function (animate) {
+    document.querySelectorAll('.profile-hub-scroll-wrap').forEach(function (wrapper) {
+      centerAccountNavActive(wrapper, animate);
+    });
+    updateAccountNavScrollHints();
+  };
+  var scrollAccountNav = function (button, direction) {
+    var wrapper = button.closest('.profile-hub-scroll-wrap');
+    var links = wrapper && wrapper.querySelector('.profile-hub-links');
+    if (!links) return;
+    links.scrollBy({ left: direction * accountNavStep(links), behavior: 'smooth' });
+  };
+  var initAccountNavScrollers = function () {
+    document.querySelectorAll('.profile-hub-scroll-wrap').forEach(function (wrapper) {
+      if (wrapper.dataset.scrollReady === '1') return;
+      var links = wrapper.querySelector('.profile-hub-links');
+      var left = wrapper.querySelector('.profile-hub-arrow-left');
+      var right = wrapper.querySelector('.profile-hub-arrow-right');
+      if (!links || !left || !right) return;
+      wrapper.dataset.scrollReady = '1';
+      left.addEventListener('click', function () { scrollAccountNav(left, -1); });
+      right.addEventListener('click', function () { scrollAccountNav(right, 1); });
+      links.addEventListener('scroll', updateAccountNavScrollHints, { passive: true });
+      if (window.ResizeObserver) new ResizeObserver(updateAccountNavScrollHints).observe(links);
+      if (accountNavInitialized) centerAccountNavActive(wrapper, true);
+      updateAccountNavScrollHints();
+    });
+  };
+  var accountNavInitialized = false;
+  initAccountNavScrollers();
+  var finishAccountNavInitial = function () {
+    alignAccountNav(true);
+    accountNavInitialized = true;
+  };
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(finishAccountNavInitial);
+  else requestAnimationFrame(finishAccountNavInitial);
+  window.addEventListener('resize', function () { alignAccountNav(false); });
+  document.body.addEventListener('htmx:afterSwap', initAccountNavScrollers);
+
   var themeBtn = document.getElementById('theme-toggle');
   var widthBtn = document.getElementById('width-toggle');
   var mobileThemeBtn = document.getElementById('mobile-theme-toggle');

@@ -1,0 +1,21 @@
+<nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
+  <div class="profile-hub-scroll-wrap">
+    <button type="button" class="profile-hub-arrow profile-hub-arrow-left" id="account-nav-left" aria-controls="account-nav-links" aria-label="{{ ui.pagination_prev }}" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 5 8 12 15 19"></polyline></svg></button>
+    <div class="profile-hub-links" id="account-nav-links">
+      <a href="{{ base_path }}/u/{{ account_name }}" class="profile-hub-link{% if account_nav_active == "overview" %} is-active{% endif %}">{{ ui.account_tab_overview }}</a>
+      <a href="{{ base_path }}/account" class="profile-hub-link{% if account_nav_active == "profile" %} is-active{% endif %}">{{ ui.account_tab_profile }}</a>
+      <a href="{{ base_path }}/account/security" class="profile-hub-link{% if account_nav_active == "security" %} is-active{% endif %}">{{ ui.account_tab_security }}</a>
+      <a href="{{ base_path }}/bookmarks" class="profile-hub-link{% if account_nav_active == "bookmarks" %} is-active{% endif %}">{{ ui.bookmarks_title }}</a>
+      <a href="{{ base_path }}/followed" class="profile-hub-link{% if account_nav_active == "followed" %} is-active{% endif %}">{{ ui.nav_followed }}</a>
+      <a href="{{ base_path }}/notifications" class="profile-hub-link{% if account_nav_active == "notifications" %} is-active{% endif %}">{{ ui.notifications_title }}</a>
+      {% if is_admin %}
+      <a href="{{ base_path }}/admin" class="profile-hub-link profile-hub-admin">{{ ui.administration }}</a>
+      {% endif %}
+      <form method="post" action="{{ base_path }}/logout" class="profile-logout-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="profile-logout-btn">{{ ui.sign_out }}</button>
+      </form>
+    </div>
+    <button type="button" class="profile-hub-arrow profile-hub-arrow-right" id="account-nav-right" aria-controls="account-nav-links" aria-label="{{ ui.pagination_next }}" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 5 16 12 9 19"></polyline></svg></button>
+  </div>
+</nav>

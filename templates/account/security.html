@@ -15,23 +15,8 @@
 </nav>
 
 <section class="nf-board account-nav-card">
-  <nav class="profile-hub-nav" aria-label="{{ ui.account_nav_label }}">
-    <div class="profile-hub-links">
-      <a href="{{ base_path }}/u/{{ account_name }}" class="profile-hub-link">{{ ui.account_tab_overview }}</a>
-      <a href="{{ base_path }}/account" class="profile-hub-link">{{ ui.account_tab_profile }}</a>
-      <a href="{{ base_path }}/account/security" class="profile-hub-link is-active">{{ ui.account_tab_security }}</a>
-      <a href="{{ base_path }}/bookmarks" class="profile-hub-link">{{ ui.bookmarks_title }}</a>
-      <a href="{{ base_path }}/followed" class="profile-hub-link">{{ ui.nav_followed }}</a>
-      <a href="{{ base_path }}/notifications" class="profile-hub-link">{{ ui.notifications_title }}</a>
-      {% if is_admin %}
-      <a href="{{ base_path }}/admin" class="profile-hub-link profile-hub-admin">{{ ui.administration }}</a>
-      {% endif %}
-    </div>
-    <form method="post" action="{{ base_path }}/logout" class="profile-logout-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-      <button type="submit" class="profile-logout-btn">{{ ui.sign_out }}</button>
-    </form>
-  </nav>
+  {% set account_nav_active = "security" %}
+  {% include "partials/account_nav.html" %}
 </section>
 
 {% if notice_text != "" %}

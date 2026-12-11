@@ -4,6 +4,13 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ## Unreleased
 
+### Interface and responsive layout
+
+- Keep the mobile "Post thread" action at its content width and on the same row as the page title, even on the narrowest phones.
+- Close the other admin sidebar groups when one opens, so only a single settings section stays expanded.
+- Replace the wrapping profile and account navigation with the same horizontal scroller used by the emoji picker: a shared `account_nav.html` partial across profile, settings, security, bookmarks, followed, and notifications pages; edge arrows that appear only when the strip overflows; a hidden scrollbar; smooth 60%-of-viewport steps; and the sign-out action at the end of the strip.
+- Center the active profile or account tab after fonts settle, sliding it into place once on load and correcting instantly on resize, while honoring `prefers-reduced-motion`.
+
 ## [1.0.2] - 2026-12-11
 
 ### Forum and accounts
