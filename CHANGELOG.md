@@ -15,6 +15,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 - Close the other admin sidebar groups when one opens, so only a single settings section stays expanded.
 - Replace the wrapping profile and account navigation with the same horizontal scroller used by the emoji picker: a shared `account_nav.html` partial across profile, settings, security, bookmarks, followed, and notifications pages; edge arrows that appear only when the strip overflows; a hidden scrollbar; smooth 60%-of-viewport steps; and the sign-out action at the end of the strip.
 - Make the Members & Roles search live: typing debounces for 220 ms, refreshes the table and result count without a page reload, preserves the active role filter, and keeps the URL shareable. The search input and **Search** button now share a 38 px height, and the toolbar wraps cleanly on narrow screens instead of overflowing with the member table.
+- Localize role pills in **Members & Roles** and forum profiles from the active interface language, so Turkish shows **Yönetici / Moderatör / Üye** while English keeps **Administrator / Moderator / Member**.
 - Center the active profile or account tab after fonts settle, sliding it into place once on load and correcting instantly on resize, while honoring `prefers-reduced-motion`.
 
 ## [1.0.2] - 2026-12-11

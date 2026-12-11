@@ -55,7 +55,7 @@
           </td>
           <td>
             <div class="adm-pill-row">
-              <span class="adm-pill{% if member.is_admin %} is-info{% else if member.is_moderator %} is-ok{% else %} is-neutral{% endif %}">{{ member.role_label }}</span>
+              <span class="adm-pill{% if member.is_admin %} is-info{% else if member.is_moderator %} is-ok{% else %} is-neutral{% endif %}">{% if member.is_admin %}{{ ui.role_administrator }}{% else if member.is_moderator %}{{ ui.role_moderator }}{% else if member.role_label == "Member" %}{{ ui.role_member }}{% else %}{{ member.role_label }}{% endif %}</span>
               {% if member.forum_scope_count > 0 %}<span class="adm-pill is-ok">{{ ui.admin_role_forum_moderator }} ({{ member.forum_scope_count }})</span>{% endif %}
               {% if member.email_verified %}<span class="adm-pill is-ok">{{ ui.email_verified_badge }}</span>{% else %}<span class="adm-pill is-warn">{{ ui.email_unverified_badge }}</span>{% endif %}
               {% if member.is_banned %}<span class="adm-pill is-danger">{{ ui.banned_badge }}</span>{% endif %}

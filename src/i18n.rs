@@ -388,6 +388,9 @@ pub struct UiText {
     pub admin_member_moderate_make: String,
     pub admin_member_moderate_edit: String,
     pub admin_role_forum_moderator: String,
+    pub role_administrator: String,
+    pub role_moderator: String,
+    pub role_member: String,
     pub upload_logo_btn: String,
     pub logo_upload_hint: String,
     pub logo_upload_too_large: String,
@@ -1007,5 +1010,9 @@ mod tests {
         assert_eq!(tr.locale, "tr");
         assert!(!en.error_rate_limited.is_empty());
         assert!(!tr.error_rate_limited.is_empty());
+        assert_eq!(en.role_member, "Member");
+        assert_eq!(tr.role_member, "Üye");
+        assert_eq!(tr.role_moderator, "Moderatör");
+        assert_eq!(tr.role_administrator, "Yönetici");
     }
 }

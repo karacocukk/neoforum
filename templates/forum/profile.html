@@ -29,7 +29,7 @@
     <div class="profile-meta">
       <div class="profile-head-row">
         <h1>{{ profile.username }}</h1>
-        <span class="profile-role-pill">{{ profile.role_label }}</span>
+        <span class="profile-role-pill">{% if profile.is_admin %}{{ ui.role_administrator }}{% else if profile.is_moderator %}{{ ui.role_moderator }}{% else if profile.role_label == "Member" %}{{ ui.role_member }}{% else %}{{ profile.role_label }}{% endif %}</span>
         {% if profile.is_banned %}
         <span class="meta-pill-locked">{{ ui.banned_badge }}</span>
         {% endif %}
