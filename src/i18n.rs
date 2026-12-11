@@ -265,7 +265,6 @@ pub struct UiText {
     pub thread_label: String,
     pub thread_label_placeholder: String,
     pub prefix_remove: String,
-    pub prefix_limit: String,
     pub thread_title_label: String,
     pub thread_title_placeholder: String,
     pub thread_body_label: String,

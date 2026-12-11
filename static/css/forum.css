@@ -2053,6 +2053,10 @@ html[data-theme="dark"] .quick-reply-head {
   display: contents;
 }
 
+.prefix-chip-field.is-at-limit .prefix-chip-input {
+  display: none;
+}
+
 .prefix-chip {
   display: inline-flex;
   align-items: center;

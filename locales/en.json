@@ -208,7 +208,6 @@
   "thread_label": "Prefix",
   "thread_label_placeholder": "Add a short label",
   "prefix_remove": "Remove tag",
-  "prefix_limit": "Maximum 3 tags",
   "thread_title_label": "Thread title",
   "thread_title_placeholder": "Clear, descriptive title...",
   "thread_body_label": "Message",
