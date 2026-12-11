@@ -966,7 +966,7 @@ fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
             category_id,
             1,
             "Followed thread",
-            None,
+            Some("Guide"),
             "Opening post",
             false,
         )
@@ -994,7 +994,7 @@ fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(schema_version, 18);
+    assert_eq!(schema_version, 19);
     let forum_moderators_exists: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'forum_moderators'",
@@ -1003,6 +1003,22 @@ fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
         )
         .unwrap();
     assert_eq!(forum_moderators_exists, 1);
+    let thread_tags_exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'thread_tags'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(thread_tags_exists, 1);
+    let thread_tag: String = conn
+        .query_row(
+            "SELECT tag FROM thread_tags WHERE thread_id = ?1",
+            rusqlite::params![thread_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(thread_tag, "Guide");
 
     let (username, email_followed_replies, email_unsub_token): (String, i64, String) = conn
         .query_row(

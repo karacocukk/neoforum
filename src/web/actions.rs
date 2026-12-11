@@ -28,6 +28,39 @@ const MAX_PREFIX_CHARS: usize = 32;
 const MAX_THREAD_BODY_CHARS: usize = 32_000;
 const MAX_REPLY_BODY_CHARS: usize = 16_000;
 const MAX_SEARCH_CHARS: usize = 120;
+const MAX_THREAD_TAGS: usize = 5;
+
+fn parse_thread_tags(form: &NewThreadForm) -> std::result::Result<Vec<String>, ()> {
+    let raw_tags = form.tags.as_deref().unwrap_or("").trim();
+    let requested: Vec<String> = if raw_tags.is_empty() {
+        form.prefix
+            .as_deref()
+            .map(str::trim)
+            .filter(|prefix| !prefix.is_empty())
+            .map(|prefix| vec![prefix.to_string()])
+            .unwrap_or_default()
+    } else {
+        serde_json::from_str::<Vec<String>>(raw_tags).map_err(|_| ())?
+    };
+    let mut seen = HashSet::new();
+    let mut tags = Vec::new();
+    for raw in requested {
+        let tag = raw.trim().trim_start_matches('#').trim();
+        if tag.is_empty() {
+            continue;
+        }
+        if tag.chars().count() > MAX_PREFIX_CHARS {
+            return Err(());
+        }
+        if seen.insert(tag.to_ascii_lowercase()) {
+            tags.push(tag.to_string());
+        }
+    }
+    if tags.len() > MAX_THREAD_TAGS {
+        return Err(());
+    }
+    Ok(tags)
+}
 
 fn build_forum_picker_nodes(all: &[Category], actor: Actor) -> Vec<ForumPickerNode> {
     let selectable: HashSet<i64> = all
@@ -208,14 +241,17 @@ pub(crate) async fn create_thread_action(
         )
             .into_response();
     }
-    let prefix_too_long = form
-        .prefix
-        .as_deref()
-        .is_some_and(|p| p.trim().chars().count() > MAX_PREFIX_CHARS);
-    if title.chars().count() > MAX_TITLE_CHARS
-        || body.chars().count() > MAX_THREAD_BODY_CHARS
-        || prefix_too_long
-    {
+    let tags = match parse_thread_tags(&form) {
+        Ok(tags) => tags,
+        Err(()) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                ui_text(&state).error_content_too_long,
+            )
+                .into_response();
+        }
+    };
+    if title.chars().count() > MAX_TITLE_CHARS || body.chars().count() > MAX_THREAD_BODY_CHARS {
         return (
             StatusCode::BAD_REQUEST,
             ui_text(&state).error_content_too_long,
@@ -223,14 +259,10 @@ pub(crate) async fn create_thread_action(
             .into_response();
     }
     let is_wiki = form.is_wiki.as_deref() == Some("on");
-    match state.db.create_thread(
-        form.category_id,
-        user_id,
-        title,
-        form.prefix.as_deref(),
-        body,
-        is_wiki,
-    ) {
+    match state
+        .db
+        .create_thread_with_tags(form.category_id, user_id, title, &tags, body, is_wiki)
+    {
         Ok((id, slug)) => {
             Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, id))).into_response()
         }

@@ -33,11 +33,17 @@
 
 <header class="thread-header">
   <div class="thread-header-title">
+    {% if thread.tags.is_empty() %}
     {% match thread.prefix %}
     {% when Some with (pfx) %}
     <span class="nf-prefix nf-prefix-lg nf-prefix-{{ thread.prefix_tone() }}">{{ pfx }}</span>
     {% when None %}
     {% endmatch %}
+    {% else %}
+    {% for tag in thread.tags %}
+    <span class="nf-prefix nf-prefix-lg nf-prefix-{{ thread.tag_tone(tag) }}">{{ tag }}</span>
+    {% endfor %}
+    {% endif %}
     <h1>{{ thread.title }}</h1>
     {% if thread.is_locked %}
     <span class="meta-pill-locked">{{ ui.locked_badge }}</span>

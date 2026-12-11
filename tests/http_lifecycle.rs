@@ -2667,6 +2667,64 @@ async fn followed_thread_unsubscribe_supports_safe_get_and_rfc8058_one_click_pos
 }
 
 #[tokio::test]
+async fn thread_creation_accepts_multiple_tags_and_filters_by_any_tag() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let forum = create_test_forum(&db, "Tagged Forum", "members", "members");
+    let category = db.get_category_by_id(forum).unwrap().unwrap();
+    let (admin_cookie, admin_csrf, _) = login_session(&db, "admin", "strong-pass-1234");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    let created = send_http(
+        addr,
+        "POST",
+        "/new",
+        Some(&admin_cookie),
+        &[],
+        Some(&format!(
+            "category_id={forum}&tags=%5B%22iPhone%2018%22%2C%22Guide%22%5D&title=Multi+tag+thread&body=Tagged+opening+post&csrf_token={admin_csrf}"
+        )),
+    )
+    .await;
+    assert_eq!(created.status, 303);
+    let thread = db
+        .list_new_posts()
+        .unwrap()
+        .into_iter()
+        .find(|thread| thread.title == "Multi tag thread")
+        .expect("created thread");
+    assert_eq!(thread.tags, vec!["iPhone 18", "Guide"]);
+
+    let category_url = format!("/forums/{}.{}/", category.slug, forum);
+    let page = send_http(addr, "GET", &category_url, Some(&admin_cookie), &[], None).await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains(">iPhone 18<"));
+    assert!(page.body.contains(">Guide<"));
+
+    let filter_by_second_tag = send_http(
+        addr,
+        "GET",
+        &format!("{category_url}?prefix=Guide"),
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert!(filter_by_second_tag.body.contains("Multi tag thread"));
+    let filter_by_missing_tag = send_http(
+        addr,
+        "GET",
+        &format!("{category_url}?prefix=iPad"),
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert!(!filter_by_missing_tag.body.contains("Multi tag thread"));
+}
+
+#[tokio::test]
 async fn new_thread_picker_keeps_forum_hierarchy() {
     let db = Db::open(":memory:").unwrap();
     db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")

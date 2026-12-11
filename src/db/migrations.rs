@@ -379,6 +379,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (16, "recoverable_soft_delete_trash"),
         (17, "followed_thread_email_notifications"),
         (18, "forum_scoped_moderators"),
+        (19, "thread_tags"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -536,6 +537,26 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                     ON forum_moderators(category_id);
                 CREATE INDEX IF NOT EXISTS idx_forum_moderators_user
                     ON forum_moderators(user_id);",
+            )?;
+        }
+        if version == 19 && !already_applied {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS thread_tags (
+                    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+                    tag TEXT NOT NULL COLLATE NOCASE,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (thread_id, tag)
+                );
+                CREATE INDEX IF NOT EXISTS idx_thread_tags_tag
+                    ON thread_tags(tag);",
+            )?;
+            conn.execute(
+                "INSERT OR IGNORE INTO thread_tags (thread_id, tag, created_at)
+                 SELECT id, TRIM(prefix), created_at FROM threads
+                 WHERE prefix IS NOT NULL
+                   AND TRIM(prefix) <> ''
+                   AND LENGTH(TRIM(prefix)) <= 32",
+                [],
             )?;
         }
         conn.execute(

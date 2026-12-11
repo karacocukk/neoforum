@@ -2049,8 +2049,8 @@ html[data-theme="dark"] .quick-reply-head {
   font-size: 0.92rem;
 }
 
-.prefix-chip-field.has-value .prefix-chip-input {
-  display: none;
+.prefix-chip-list {
+  display: contents;
 }
 
 .prefix-chip {

@@ -544,6 +544,14 @@ impl Db {
     }
 }
 
+pub(super) fn split_thread_tags(raw: &str) -> Vec<String> {
+    raw.split('\u{1f}')
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 pub(super) fn record_audit_log(
     conn: &Connection,
     actor_id: i64,

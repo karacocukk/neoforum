@@ -72,12 +72,10 @@
 
       <div class="form-field">
         <label for="prefix">{{ ui.thread_label }} <span class="field-optional">{{ ui.optional }}</span></label>
-        <div class="prefix-chip-field" data-prefix-field>
-          <span class="prefix-chip" data-prefix-chip hidden>
-            <span class="prefix-chip-text" data-prefix-chip-text></span>
-            <button type="button" class="prefix-chip-remove" data-prefix-remove aria-label="{{ ui.prefix_remove }}">&times;</button>
-          </span>
+        <div class="prefix-chip-field" data-prefix-field data-prefix-remove-label="{{ ui.prefix_remove }}">
+          <span class="prefix-chip-list" data-prefix-chip-list></span>
           <input type="text" id="prefix" name="prefix" maxlength="32" placeholder="{{ ui.thread_label_placeholder }}" list="prefix-suggestions" autocomplete="off" data-prefix-input role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="prefix-suggestions-list" class="prefix-chip-input" />
+          <input type="hidden" name="tags" value="" data-prefix-tags-value />
           <div class="prefix-suggestions" id="prefix-suggestions-list" data-prefix-suggestions role="listbox" hidden></div>
           <datalist id="prefix-suggestions">
             {% for prefix in prefix_suggestions %}
@@ -112,5 +110,5 @@
 </div>
 <script src="{{ base_path }}/static/js/thread_editor.js?v=5" defer></script>
 <script src="{{ base_path }}/static/js/forum_picker.js?v=4" defer></script>
-<script src="{{ base_path }}/static/js/prefix_tags.js?v=1" defer></script>
+<script src="{{ base_path }}/static/js/prefix_tags.js?v=2" defer></script>
 {% endblock %}

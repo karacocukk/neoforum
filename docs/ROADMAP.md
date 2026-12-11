@@ -123,7 +123,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
 - [x] Upgrade and rollback guidance; `restore` creates an automatic pre-restore backup (`docs/DEPLOYMENT.md`).
 - [x] Add migration fixtures for schema v16 to v17 and recovery of missing v17 columns when the migration marker already exists.
-- [x] Add the forward-only v17 to v18 migration for forum-scoped moderator assignments.
+- [x] Add the forward-only v17 to v18 migration for forum-scoped moderator assignments and the v18 to v19 migration for multi-tag thread storage.
 - [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`) plus coordinated `.tar.gz` full-archive backup and restore bundling both SQLite and the persistent `uploads/` directory (CLI + Admin System & Backup download).
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
@@ -224,7 +224,7 @@ Good extension candidates:
 - [x] Exercise a fresh install and administrator setup through the HTTP lifecycle tests.
 - [x] Exercise account, permission, moderation, and recovery paths through the HTTP and database test suites.
 - [x] Exercise SQLite and full backup/restore, including uploaded files, through tests and the local Docker CLI.
-- [x] Exercise the supported schema v16 to v18 upgrade path and document rollback using a full pre-upgrade backup.
+- [x] Exercise the supported schema v16 to v19 upgrade path and document rollback using a full pre-upgrade backup.
 - [x] Log unexpected database and template failures while returning generic user-facing errors; keep secret values out of responses.
 - [x] Maintain the ASVS 5.0.0 review as an internal checklist, record open and deployment-only evidence, and make no certification claim.
 - [x] Document the v1.0 compatibility boundary, supported versions, and upgrade path.

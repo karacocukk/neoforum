@@ -292,11 +292,17 @@
           </span>
           {% endif %}
 
+          {% if t.tags.is_empty() %}
           {% match t.prefix %}
           {% when Some with (pfx) %}
           <span class="nf-prefix nf-prefix-{{ t.prefix_tone() }}">{{ pfx }}</span>
           {% when None %}
           {% endmatch %}
+          {% else %}
+          {% for tag in t.tags %}
+          <span class="nf-prefix nf-prefix-{{ t.tag_tone(tag) }}">{{ tag }}</span>
+          {% endfor %}
+          {% endif %}
 
           <a href="{{ t.href(base_path) }}" class="thread-title" data-preview-id="{{ t.id }}">{{ t.title }}</a>
         </div>

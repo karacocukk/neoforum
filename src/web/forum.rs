@@ -1065,12 +1065,16 @@ fn build_forum_filter_panel(
 
     let mut prefix_counts: Vec<(String, usize)> = Vec::new();
     for thread in all_threads {
-        if let Some(pfx) = thread
-            .prefix
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
+        let labels: Vec<&str> = if thread.tags.is_empty() {
+            thread.prefix.as_deref().into_iter().collect()
+        } else {
+            thread.tags.iter().map(String::as_str).collect()
+        };
+        for pfx in labels {
+            let pfx = pfx.trim();
+            if pfx.is_empty() {
+                continue;
+            }
             if let Some((_, count)) = prefix_counts
                 .iter_mut()
                 .find(|(existing, _)| existing.eq_ignore_ascii_case(pfx))
@@ -1262,6 +1266,10 @@ pub(crate) async fn category_page(
         .into_iter()
         .filter(|thread| {
             let prefix_ok = active_prefix.is_empty()
+                || thread
+                    .tags
+                    .iter()
+                    .any(|tag| tag.trim().eq_ignore_ascii_case(&active_prefix))
                 || thread
                     .prefix
                     .as_deref()

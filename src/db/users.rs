@@ -1,4 +1,7 @@
-use super::{db_language, record_audit_log, Db, ProfileUpdate, SessionContext, UserProfileBundle};
+use super::{
+    db_language, record_audit_log, split_thread_tags, Db, ProfileUpdate, SessionContext,
+    UserProfileBundle,
+};
 use argon2::{
     password_hash::{phc::PasswordHash, PasswordHasher, PasswordVerifier},
     Argon2,
@@ -404,7 +407,15 @@ impl Db {
                 u.username, u.initials, u.avatar_color, COALESCE(u.avatar_url, ''),
                 lp.username, lp.initials, lp.avatar_color, COALESCE(lp.avatar_url, ''),
                 t.reply_count, t.view_count, t.reaction_count,
-                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki
+                t.created_at, t.last_post_at, t.is_pinned, t.is_locked, t.is_wiki,
+                COALESCE((
+                    SELECT GROUP_CONCAT(tag, char(31))
+                    FROM (
+                        SELECT tag FROM thread_tags
+                        WHERE thread_id = t.id
+                        ORDER BY created_at ASC, rowid ASC
+                    )
+                ), '')
              FROM threads t
              JOIN categories c ON t.category_id = c.id
              JOIN users u ON t.author_id = u.id
@@ -423,6 +434,7 @@ impl Db {
                     slug: r.get(2)?,
                     prefix: r.get(3)?,
                     prefix_color: r.get(4)?,
+                    tags: split_thread_tags(&r.get::<_, String>(26)?),
                     category_id: r.get(5)?,
                     category_name: r.get(6)?,
                     category_slug: r.get(7)?,

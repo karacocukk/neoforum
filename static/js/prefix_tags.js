@@ -3,18 +3,20 @@
   if (!field) return;
 
   var input = field.querySelector('[data-prefix-input]');
-  var chip = field.querySelector('[data-prefix-chip]');
-  var chipText = field.querySelector('[data-prefix-chip-text]');
-  var remove = field.querySelector('[data-prefix-remove]');
+  var chipList = field.querySelector('[data-prefix-chip-list]');
+  var tagsValue = field.querySelector('[data-prefix-tags-value]');
   var panel = field.querySelector('[data-prefix-suggestions]');
   var datalist = document.getElementById('prefix-suggestions');
-  if (!input || !chip || !chipText || !remove || !panel) return;
+  var removeLabel = field.getAttribute('data-prefix-remove-label') || 'Remove tag';
+  if (!input || !chipList || !tagsValue || !panel) return;
 
+  var MAX_TAGS = 5;
   var options = datalist
     ? Array.prototype.slice.call(datalist.options).map(function (option) {
         return option.value;
       })
     : [];
+  var tags = [];
   var matches = [];
   var activeIndex = -1;
 
@@ -24,6 +26,17 @@
     return value.trim().replace(/^#+\s*/, '').slice(0, 32);
   }
 
+  function hasTag(value) {
+    var lower = value.toLocaleLowerCase();
+    return tags.some(function (tag) {
+      return tag.toLocaleLowerCase() === lower;
+    });
+  }
+
+  function syncForm() {
+    tagsValue.value = tags.length ? JSON.stringify(tags) : '';
+  }
+
   function hideSuggestions() {
     panel.hidden = true;
     input.setAttribute('aria-expanded', 'false');
@@ -31,15 +44,52 @@
     activeIndex = -1;
   }
 
+  function renderChips() {
+    chipList.innerHTML = '';
+    tags.forEach(function (tag, index) {
+      var chip = document.createElement('span');
+      chip.className = 'prefix-chip';
+      var text = document.createElement('span');
+      text.className = 'prefix-chip-text';
+      text.textContent = tag;
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'prefix-chip-remove';
+      remove.setAttribute('data-prefix-remove', String(index));
+      remove.setAttribute('aria-label', removeLabel + ': ' + tag);
+      remove.textContent = '\u00d7';
+      remove.addEventListener('click', function () {
+        tags.splice(index, 1);
+        syncForm();
+        renderChips();
+        input.focus();
+      });
+      chip.appendChild(text);
+      chip.appendChild(remove);
+      chipList.appendChild(chip);
+    });
+  }
+
+  function addTag(value) {
+    var clean = normalize(value);
+    if (!clean || tags.length >= MAX_TAGS || hasTag(clean)) return false;
+    tags.push(clean);
+    syncForm();
+    renderChips();
+    input.value = '';
+    hideSuggestions();
+    return true;
+  }
+
   function showSuggestions() {
     var query = normalize(input.value).toLocaleLowerCase();
-    if (!query || field.classList.contains('has-value')) {
+    if (!query) {
       hideSuggestions();
       return;
     }
     matches = options
       .filter(function (option) {
-        return option.toLocaleLowerCase().indexOf(query) !== -1;
+        return !hasTag(option) && option.toLocaleLowerCase().indexOf(query) !== -1;
       })
       .sort(function (a, b) {
         var aStarts = a.toLocaleLowerCase().indexOf(query) === 0 ? 0 : 1;
@@ -81,38 +131,17 @@
     input.setAttribute('aria-activedescendant', items[activeIndex].id);
   }
 
-  function commit(value) {
-    var clean = normalize(value);
-    if (!clean) return false;
-    input.value = clean;
-    chipText.textContent = clean;
-    chip.hidden = false;
-    field.classList.add('has-value');
-    hideSuggestions();
-    input.blur();
-    return true;
-  }
-
-  function clear() {
-    input.value = '';
-    chipText.textContent = '';
-    chip.hidden = true;
-    field.classList.remove('has-value');
-    hideSuggestions();
-    input.focus();
-    showSuggestions();
-  }
-
   input.addEventListener('input', showSuggestions);
   input.addEventListener('focus', showSuggestions);
 
   input.addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') {
       var value = activeIndex >= 0 && matches[activeIndex] ? matches[activeIndex] : input.value;
-      if (normalize(value)) {
-        ev.preventDefault();
-        commit(value);
-      }
+      var clean = normalize(value);
+      if (!clean) return;
+      ev.preventDefault();
+      addTag(value);
+      input.focus();
     } else if (ev.key === 'ArrowDown') {
       if (!panel.hidden) {
         ev.preventDefault();
@@ -134,21 +163,23 @@
 
   panel.addEventListener('click', function (ev) {
     var option = ev.target.closest('[data-prefix-suggestion]');
-    if (option) commit(option.getAttribute('data-prefix-suggestion'));
+    if (option) {
+      addTag(option.getAttribute('data-prefix-suggestion'));
+      input.focus();
+    }
   });
 
   input.addEventListener('blur', function () {
     window.setTimeout(hideSuggestions, 120);
   });
 
-  remove.addEventListener('click', clear);
-
   if (input.form) {
     input.form.addEventListener('submit', function () {
-      var clean = normalize(input.value);
-      if (clean) input.value = clean;
+      addTag(input.value);
+      syncForm();
     });
   }
 
-  if (input.value) commit(input.value);
+  syncForm();
+  renderChips();
 })();

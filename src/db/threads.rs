@@ -1,4 +1,4 @@
-use super::{db_language, parse_age_hours, record_audit_log, Db};
+use super::{db_language, parse_age_hours, record_audit_log, split_thread_tags, Db};
 use chrono::Utc;
 use rusqlite::{
     params, params_from_iter, Connection, OptionalExtension, Result, TransactionBehavior,
@@ -225,7 +225,15 @@ impl Db {
                     SELECT COUNT(DISTINCT p.author_id)
                     FROM posts p
                     WHERE p.thread_id = t.id AND p.deleted_at IS NULL AND p.is_hidden = 0
-                ), 1)
+                ), 1),
+                COALESCE((
+                    SELECT GROUP_CONCAT(tag, char(31))
+                    FROM (
+                        SELECT tag FROM thread_tags
+                        WHERE thread_id = t.id
+                        ORDER BY created_at ASC, rowid ASC
+                    )
+                ), '')
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -264,6 +272,7 @@ impl Db {
                 slug: row.get(2)?,
                 prefix: row.get(3)?,
                 prefix_color: row.get(4)?,
+                tags: split_thread_tags(&row.get::<_, String>(27)?),
                 category_id: row.get(5)?,
                 category_name: row.get(6)?,
                 category_slug: row.get(7)?,
@@ -450,7 +459,15 @@ impl Db {
             SELECT
                 t.id, t.title, t.slug, t.prefix, t.prefix_color,
                 c.id, c.name, c.slug, u.username, t.author_id,
-                t.view_count, t.reply_count, t.is_pinned, t.is_locked, t.is_wiki, t.created_at, t.reaction_count
+                t.view_count, t.reply_count, t.is_pinned, t.is_locked, t.is_wiki, t.created_at, t.reaction_count,
+                COALESCE((
+                    SELECT GROUP_CONCAT(tag, char(31))
+                    FROM (
+                        SELECT tag FROM thread_tags
+                        WHERE thread_id = t.id
+                        ORDER BY created_at ASC, rowid ASC
+                    )
+                ), '')
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -471,6 +488,7 @@ impl Db {
             slug: row.get(2)?,
             prefix: row.get(3)?,
             prefix_color: row.get(4)?,
+            tags: split_thread_tags(&row.get::<_, String>(17)?),
             category_id: row.get(5)?,
             category_name: row.get(6)?,
             category_slug: row.get(7)?,
@@ -873,10 +891,34 @@ impl Db {
         body_md: &str,
         is_wiki: bool,
     ) -> Result<(i64, String)> {
+        let tags: Vec<String> = prefix
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .map(|tag| vec![tag.to_string()])
+            .unwrap_or_default();
+        self.create_thread_with_tags(category_id, author_id, title, &tags, body_md, is_wiki)
+    }
+
+    pub fn create_thread_with_tags(
+        &self,
+        category_id: i64,
+        author_id: i64,
+        title: &str,
+        tags: &[String],
+        body_md: &str,
+        is_wiki: bool,
+    ) -> Result<(i64, String)> {
         let conn = self.conn.lock().unwrap();
         let slug = slugify(title);
         let now = Utc::now().to_rfc3339();
-        let clean_prefix = prefix.map(|s| s.trim()).filter(|s| !s.is_empty());
+        let mut seen = HashSet::new();
+        let clean_tags: Vec<&str> = tags
+            .iter()
+            .map(|tag| tag.trim())
+            .filter(|tag| !tag.is_empty())
+            .filter(|tag| seen.insert(tag.to_ascii_lowercase()))
+            .collect();
+        let prefix = clean_tags.first().copied();
         let prefix_color = "#1d5fa7";
 
         conn.execute(
@@ -890,13 +932,20 @@ impl Db {
                 author_id,
                 title.trim(),
                 slug,
-                clean_prefix,
+                prefix,
                 prefix_color,
                 if is_wiki { 1 } else { 0 },
                 now
             ],
         )?;
         let thread_id = conn.last_insert_rowid();
+        for tag in &clean_tags {
+            conn.execute(
+                "INSERT OR IGNORE INTO thread_tags (thread_id, tag, created_at)
+                 VALUES (?1, ?2, ?3)",
+                params![thread_id, tag, now],
+            )?;
+        }
         let body_html = render_safe_markdown(body_md);
 
         conn.execute(
@@ -923,15 +972,15 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         let placeholders = vec!["?"; category_ids.len()].join(",");
         let sql = format!(
-            "SELECT TRIM(prefix)
-             FROM threads
-             WHERE deleted_at IS NULL
-               AND prefix IS NOT NULL
-               AND TRIM(prefix) <> ''
-               AND LENGTH(TRIM(prefix)) <= 32
-               AND category_id IN ({placeholders})
-             GROUP BY LOWER(TRIM(prefix))
-             ORDER BY COUNT(*) DESC, LOWER(TRIM(prefix)) ASC
+            "SELECT TRIM(tt.tag)
+             FROM thread_tags tt
+             JOIN threads t ON t.id = tt.thread_id
+             WHERE t.deleted_at IS NULL
+               AND TRIM(tt.tag) <> ''
+               AND LENGTH(TRIM(tt.tag)) <= 32
+               AND t.category_id IN ({placeholders})
+             GROUP BY LOWER(TRIM(tt.tag))
+             ORDER BY COUNT(*) DESC, LOWER(TRIM(tt.tag)) ASC
              LIMIT ?"
         );
         let mut stmt = conn.prepare(&sql)?;

@@ -169,6 +169,7 @@ pub struct ThreadSummary {
     pub slug: String,
     pub prefix: Option<String>,
     pub prefix_color: String,
+    pub tags: Vec<String>,
     pub category_id: i64,
     pub category_name: String,
     pub category_slug: String,
@@ -235,6 +236,10 @@ impl ThreadSummary {
             .map(classify_prefix_tone)
             .unwrap_or("slate")
     }
+
+    pub fn tag_tone(&self, tag: &str) -> &'static str {
+        classify_prefix_tone(tag)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -244,6 +249,7 @@ pub struct ThreadDetail {
     pub slug: String,
     pub prefix: Option<String>,
     pub prefix_color: String,
+    pub tags: Vec<String>,
     pub category_id: i64,
     pub category_name: String,
     pub category_slug: String,
@@ -281,6 +287,10 @@ impl ThreadDetail {
             .as_deref()
             .map(classify_prefix_tone)
             .unwrap_or("slate")
+    }
+
+    pub fn tag_tone(&self, tag: &str) -> &'static str {
+        classify_prefix_tone(tag)
     }
 }
 
@@ -416,6 +426,7 @@ pub struct NotificationItem {
 pub struct NewThreadForm {
     pub category_id: i64,
     pub prefix: Option<String>,
+    pub tags: Option<String>,
     pub title: String,
     pub body: String,
     pub is_wiki: Option<String>,
