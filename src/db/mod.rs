@@ -106,6 +106,7 @@ pub struct SessionContext {
     pub avatar_url: String,
     pub is_admin: bool,
     pub is_moderator: bool,
+    pub is_forum_moderator: bool,
     pub is_banned: bool,
     pub csrf_token: String,
 }
@@ -116,6 +117,7 @@ impl SessionContext {
             user_id: Some(self.user_id),
             is_admin: self.is_admin,
             is_moderator: self.is_moderator,
+            is_forum_moderator: self.is_forum_moderator,
             is_banned: self.is_banned,
         }
     }

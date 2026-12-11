@@ -95,6 +95,7 @@ pub(crate) struct SessionView {
     pub(crate) account_avatar_url: String,
     pub(crate) is_admin: bool,
     pub(crate) is_moderator: bool,
+    pub(crate) is_forum_moderator: bool,
     pub(crate) csrf_token: String,
 }
 
@@ -104,6 +105,7 @@ impl SessionView {
             user_id: self.user_id,
             is_admin: self.is_admin,
             is_moderator: self.is_moderator,
+            is_forum_moderator: self.is_forum_moderator,
             is_banned: false,
         }
     }
@@ -256,6 +258,7 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
                 account_avatar_url,
                 is_admin: ctx.is_admin,
                 is_moderator: ctx.is_moderator,
+                is_forum_moderator: ctx.is_forum_moderator,
                 csrf_token: ctx.csrf_token,
             }
         }
@@ -265,6 +268,7 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
             account_avatar_url: String::new(),
             is_admin: false,
             is_moderator: false,
+            is_forum_moderator: false,
             csrf_token: String::new(),
         },
     };
@@ -280,6 +284,8 @@ pub(crate) fn load_page_chrome(state: &AppState, headers: &HeaderMap) -> PageChr
         session.is_admin,
         session.is_moderator,
     );
+    ui.is_moderator = session.is_moderator;
+    ui.is_forum_moderator = session.is_forum_moderator;
     let mut subnav_categories: Vec<_> = state
         .db
         .list_categories_for(session.actor())

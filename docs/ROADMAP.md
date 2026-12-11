@@ -68,7 +68,8 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Move threads between forums with moderator authorization and audit logging.
 - [x] Add recoverable soft deletion for threads and replies: move deleted content to a staff-visible trash, preserve IDs and permalink behavior, and support restoration.
 - [x] Keep thread deletion unavailable to regular members; make their reply deletions recoverable, and reserve permanent purge for admins with an audit trail.
-- [ ] Add forum-scoped moderator assignments and per-action moderation permissions as the community grows.
+- [x] Add forum-scoped moderator assignments through the Members & Roles console, backed by the `forum_moderators` table; scoped moderators only see and act on their assigned forums, while global moderators and administrators keep all-forum access.
+- [ ] Add per-action moderation permissions as the community grows.
 - [x] Account bans and unbans with immediate session revocation, moderator warnings, and expiring posting mutes with audit logging.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
 - [x] Basic anti-spam controls: admin-configurable open/closed registration and new-account posting cooldown (`new_account_cooldown_mins`).
@@ -122,6 +123,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
 - [x] Upgrade and rollback guidance; `restore` creates an automatic pre-restore backup (`docs/DEPLOYMENT.md`).
 - [x] Add migration fixtures for schema v16 to v17 and recovery of missing v17 columns when the migration marker already exists.
+- [x] Add the forward-only v17 to v18 migration for forum-scoped moderator assignments.
 - [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`) plus coordinated `.tar.gz` full-archive backup and restore bundling both SQLite and the persistent `uploads/` directory (CLI + Admin System & Backup download).
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
@@ -136,7 +138,7 @@ No importer is included in 1.0. Each adapter needs a named source platform, fiel
 
 ### Stable platform and release contract
 
-- [x] Stabilize the core data model at SQLite schema v17 and document the forward-only migration policy.
+- [x] Stabilize the core data model at SQLite schema v17 for 1.0 and add the forward-only v18 `forum_moderators` migration for forum-scoped moderation.
 - [x] Define compatibility guarantees and supported upgrade paths in `docs/DEPLOYMENT.md`.
 - [x] Configure tagged Linux and Docker release artifacts with checksums, version metadata, and checks against reusing existing version tags.
 - [x] Add the project changelog.
@@ -207,7 +209,7 @@ Good extension candidates:
 - [x] Exercise a fresh install and administrator setup through the HTTP lifecycle tests.
 - [x] Exercise account, permission, moderation, and recovery paths through the HTTP and database test suites.
 - [x] Exercise SQLite and full backup/restore, including uploaded files, through tests and the local Docker CLI.
-- [x] Exercise the supported schema v16 to v17 upgrade and document rollback using a full pre-upgrade backup.
+- [x] Exercise the supported schema v16 to v18 upgrade path and document rollback using a full pre-upgrade backup.
 - [x] Log unexpected database and template failures while returning generic user-facing errors; keep secret values out of responses.
 - [x] Maintain the ASVS 5.0.0 review as an internal checklist, record open and deployment-only evidence, and make no certification claim.
 - [x] Document the v1.0 compatibility boundary, supported versions, and upgrade path.

@@ -310,6 +310,11 @@ fn admin_routes() -> Router<AppState> {
         )
         .route("/admin/members", get(admin::members::admin_members_page))
         .route(
+            "/admin/members/{id}/forum-moderation",
+            get(admin::members::forum_moderation_page)
+                .post(admin::members::update_forum_moderation_action),
+        )
+        .route(
             "/admin/moderation",
             get(admin::moderation::admin_moderation_page),
         )

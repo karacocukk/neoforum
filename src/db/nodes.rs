@@ -447,6 +447,7 @@ impl Db {
             user_id: Some(1),
             is_admin: true,
             is_moderator: false,
+            is_forum_moderator: false,
             is_banned: false,
         })
     }
@@ -512,6 +513,7 @@ impl Db {
             user_id: Some(1),
             is_admin: can_moderate,
             is_moderator: can_moderate,
+            is_forum_moderator: false,
             is_banned: false,
         };
         self.can_post_in_category_for(category_id, actor)
@@ -597,7 +599,13 @@ impl Db {
             return Ok(false);
         };
         if hidden && !actor.can_moderate() {
-            return Ok(false);
+            let scoped_moderator = actor.is_forum_moderator
+                && actor.user_id.is_some_and(|user_id| {
+                    self.user_moderates_post(user_id, post_id).unwrap_or(false)
+                });
+            if !scoped_moderator {
+                return Ok(false);
+            }
         }
         self.can_view_post(post_id, actor)
     }

@@ -2766,3 +2766,163 @@ async fn category_page_supports_local_prefix_status_and_sort_filters() {
         .body
         .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
 }
+
+#[tokio::test]
+async fn forum_scoped_moderators_only_see_and_act_on_assigned_forums() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let forum_a = create_test_forum(&db, "Scoped A", "members", "members");
+    let forum_b = create_test_forum(&db, "Scoped B", "members", "members");
+    let (thread_a, slug_a) = db
+        .create_thread(forum_a, 1, "Scoped A thread", None, "Opening A", false)
+        .unwrap();
+    let (thread_b, slug_b) = db
+        .create_thread(forum_b, 1, "Scoped B thread", None, "Opening B", false)
+        .unwrap();
+    let (_, posts_a) = db.get_thread_and_posts(thread_a, false).unwrap().unwrap();
+    let (_, posts_b) = db.get_thread_and_posts(thread_b, false).unwrap().unwrap();
+    let reporter_id = db
+        .register_user(
+            "scope-reporter",
+            "reporter@example.test",
+            "strong-pass-5678",
+        )
+        .unwrap();
+    let scoped_id = db
+        .register_user("scope-mod", "scope-mod@example.test", "strong-pass-9012")
+        .unwrap();
+    let (scoped_before_cookie, _, _) = login_session(&db, "scope-mod", "strong-pass-9012");
+    let scoped_before_token = scoped_before_cookie.trim_start_matches("neoforum_session=");
+    assert_eq!(
+        db.toggle_post_report(posts_a[0].id, reporter_id).unwrap(),
+        Some(true)
+    );
+    assert_eq!(
+        db.toggle_post_report(posts_b[0].id, reporter_id).unwrap(),
+        Some(true)
+    );
+    let (admin_cookie, admin_csrf, _) = login_session(&db, "admin", "strong-pass-1234");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    let scope_page = send_http(
+        addr,
+        "GET",
+        &format!("/admin/members/{scoped_id}/forum-moderation"),
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(scope_page.status, 200);
+    assert!(scope_page.body.contains("Forum moderator scopes"));
+    assert!(scope_page
+        .body
+        .contains(&format!("name=\"scope_{forum_a}\"")));
+    assert!(scope_page
+        .body
+        .contains(&format!("name=\"scope_{forum_b}\"")));
+
+    let assignment = send_http(
+        addr,
+        "POST",
+        &format!("/admin/members/{scoped_id}/forum-moderation"),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&scope_{forum_a}=1")),
+    )
+    .await;
+    assert_eq!(assignment.status, 303);
+    assert_eq!(
+        db.forum_moderator_category_ids(scoped_id).unwrap(),
+        vec![forum_a]
+    );
+    assert!(db.user_moderates_thread(scoped_id, thread_a).unwrap());
+    assert!(!db.user_moderates_thread(scoped_id, thread_b).unwrap());
+    assert!(db.session_context(scoped_before_token).unwrap().is_none());
+    let (audit_rows, _) = db.list_audit_logs_filtered("members", 0, 20).unwrap();
+    assert!(audit_rows
+        .iter()
+        .any(|row| row.action == "update_forum_moderator_scopes"));
+
+    let members_page = send_http(
+        addr,
+        "GET",
+        "/admin/members?q=scope-mod",
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(members_page.status, 200);
+    assert!(members_page
+        .body
+        .contains(&format!("/admin/members/{scoped_id}/forum-moderation")));
+    assert!(members_page.body.contains("Forum scopes"));
+
+    let (scoped_cookie, scoped_csrf, _) = login_session(&db, "scope-mod", "strong-pass-9012");
+    let profile_page =
+        send_http(addr, "GET", "/u/scope-mod", Some(&scoped_cookie), &[], None).await;
+    assert_eq!(profile_page.status, 200);
+    assert!(profile_page.body.contains("href=\"/admin/moderation\""));
+    let moderation_page = send_http(
+        addr,
+        "GET",
+        "/admin/moderation",
+        Some(&scoped_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(moderation_page.status, 200);
+    assert!(moderation_page.body.contains("Scoped A thread"));
+    assert!(!moderation_page.body.contains("Scoped B thread"));
+
+    let thread_a_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{slug_a}.{thread_a}/"),
+        Some(&scoped_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(thread_a_page.status, 200);
+    assert!(thread_a_page
+        .body
+        .contains(&format!("/threads/{thread_a}/pin")));
+    let thread_b_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{slug_b}.{thread_b}/"),
+        Some(&scoped_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(thread_b_page.status, 200);
+    assert!(!thread_b_page
+        .body
+        .contains(&format!("/threads/{thread_b}/pin")));
+
+    let pin_a = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_a}/pin"),
+        Some(&scoped_cookie),
+        &[],
+        Some(&format!("csrf_token={scoped_csrf}")),
+    )
+    .await;
+    assert_eq!(pin_a.status, 303);
+    let pin_b = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_b}/pin"),
+        Some(&scoped_cookie),
+        &[],
+        Some(&format!("csrf_token={scoped_csrf}")),
+    )
+    .await;
+    assert_eq!(pin_b.status, 403);
+}

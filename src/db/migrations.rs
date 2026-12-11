@@ -378,6 +378,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (15, "category_subnav_shortcuts"),
         (16, "recoverable_soft_delete_trash"),
         (17, "followed_thread_email_notifications"),
+        (18, "forum_scoped_moderators"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -521,6 +522,21 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                 conn.execute_batch("RELEASE migration_17")?;
             }
             continue;
+        }
+        if version == 18 && !already_applied {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS forum_moderators (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+                    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (user_id, category_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_forum_moderators_category
+                    ON forum_moderators(category_id);
+                CREATE INDEX IF NOT EXISTS idx_forum_moderators_user
+                    ON forum_moderators(user_id);",
+            )?;
         }
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",

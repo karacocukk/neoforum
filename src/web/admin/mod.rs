@@ -77,6 +77,7 @@ pub(super) fn resolve_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("category_reordered") => ui.admin_notice_category_reordered.clone(),
         Some("category_deleted") => ui.admin_notice_category_deleted.clone(),
         Some("member_updated") => ui.admin_notice_member_updated.clone(),
+        Some("forum_scopes_updated") => ui.admin_notice_forum_scopes_updated.clone(),
         Some("sessions_revoked") => ui.admin_notice_sessions_revoked.clone(),
         Some("report_updated") => ui.admin_notice_report_updated.clone(),
         Some("thread_restored") => ui.admin_notice_thread_restored.clone(),
@@ -152,6 +153,9 @@ pub(super) fn format_audit_rows(entries: Vec<AuditLogEntry>, ui: &UiText) -> Vec
                 "dismiss_report" => (ui.audit_act_dismiss_report.clone(), "info"),
                 "grant_moderator" => (ui.audit_act_grant_moderator.clone(), "ok"),
                 "revoke_moderator" => (ui.audit_act_revoke_moderator.clone(), "warn"),
+                "update_forum_moderator_scopes" => {
+                    (ui.audit_act_update_forum_moderator_scopes.clone(), "info")
+                }
                 "ban_user" => (ui.audit_act_ban_user.clone(), "danger"),
                 "unban_user" => (ui.audit_act_unban_user.clone(), "ok"),
                 "revoke_sessions" => (ui.audit_act_revoke_sessions.clone(), "warn"),

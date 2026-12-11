@@ -1,0 +1,53 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}{{ site_name }} · {{ ui.admin_member_forum_scopes_title }} · {{ ui.administration }}{% endblock %}
+{% block page_heading %}{{ ui.admin_nav_members }}{% endblock %}
+
+{% block content %}
+<div class="adm-stack">
+  <section class="adm-card">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_member_forum_scopes_title }}</h2>
+        <p>{{ ui.admin_member_forum_scopes_hint }}</p>
+      </div>
+      <a class="adm-btn adm-btn-ghost adm-btn-sm" href="{{ base_path }}/admin/members">&lsaquo; {{ ui.admin_nav_members }}</a>
+    </div>
+
+    <div class="adm-member-scope-summary">
+      <span class="adm-avatar" style="background: {{ target.avatar_color }};" aria-hidden="true">{{ target.initials }}</span>
+      <div>
+        <strong>{{ target.username }}</strong>
+        <span class="adm-row-meta">
+          {% if target.is_moderator %}{{ ui.admin_filter_moderators }}{% else %}{{ ui.admin_role_forum_moderator }}{% endif %}
+          {% if target.is_banned %}· {{ ui.banned_badge }}{% endif %}
+        </span>
+      </div>
+    </div>
+
+    <form method="post" action="{{ base_path }}/admin/members/{{ target.id }}/forum-moderation" class="adm-form-grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+      <div class="adm-field adm-field-full">
+        <label>{{ ui.admin_member_forum_scopes }}</label>
+        {% if categories.is_empty() %}
+        <p class="field-help">{{ ui.admin_member_forum_scopes_empty }}</p>
+        {% else %}
+        <div class="adm-forum-scope-list">
+          {% for category in categories %}
+          <label class="adm-checkbox adm-forum-scope-item">
+            <input type="checkbox" name="scope_{{ category.id }}" value="1"{% if category.selected %} checked{% endif %} />
+            <span>{{ category.label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="adm-field adm-field-full">
+        <button class="adm-btn adm-btn-primary" type="submit">{{ ui.save }}</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -200,6 +200,25 @@ pub struct AuditLogEntry {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ForumModeratorTarget {
+    pub id: i64,
+    pub username: String,
+    pub initials: String,
+    pub avatar_color: String,
+    pub role_label: String,
+    pub is_admin: bool,
+    pub is_moderator: bool,
+    pub is_banned: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ForumModeratorOption {
+    pub id: i64,
+    pub label: String,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct AdminMemberRow {
     pub id: i64,
     pub username: String,
@@ -209,6 +228,7 @@ pub struct AdminMemberRow {
     pub role_label: String,
     pub is_admin: bool,
     pub is_moderator: bool,
+    pub forum_scope_count: i64,
     pub is_banned: bool,
     pub is_muted: bool,
     pub email_verified: bool,

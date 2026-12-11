@@ -51,10 +51,21 @@ async fn render_moderation_page(
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to(&state.url("/login")).into_response();
     };
-    if !ctx.actor().can_moderate() {
+    if !ctx.actor().can_moderate_some_forum() {
         return Redirect::to(&state.url("/")).into_response();
     }
     let is_admin = ctx.actor().can_admin();
+    let scope_ids = if ctx.is_admin || ctx.is_moderator {
+        None
+    } else {
+        Some(
+            state
+                .db
+                .forum_moderator_category_ids(ctx.user_id)
+                .unwrap_or_default(),
+        )
+    };
+    let scope = scope_ids.as_deref();
     if settings_section == "audit" && !is_admin {
         return Redirect::to(&state.url("/admin/settings/moderation/reports")).into_response();
     }
@@ -77,10 +88,16 @@ async fn render_moderation_page(
 
     let reports = state
         .db
-        .list_reports_filtered(&report_status, 40)
+        .list_reports_filtered_scoped(&report_status, 40, scope)
         .unwrap_or_default();
-    let trashed_threads = state.db.list_trashed_threads(50).unwrap_or_default();
-    let trashed_posts = state.db.list_trashed_posts(50).unwrap_or_default();
+    let trashed_threads = state
+        .db
+        .list_trashed_threads_scoped(50, scope)
+        .unwrap_or_default();
+    let trashed_posts = state
+        .db
+        .list_trashed_posts_scoped(50, scope)
+        .unwrap_or_default();
     let audit_base = if settings_section == "audit" {
         "/admin/settings/moderation/audit"
     } else {
@@ -120,11 +137,7 @@ async fn render_moderation_page(
             Pagination::build(Some(1), 0, ADMIN_LOGS_PER_PAGE, state.url(audit_base), ""),
         )
     };
-    let open_reports_count = state
-        .db
-        .admin_dashboard_metrics()
-        .map(|m| m.open_reports)
-        .unwrap_or(0);
+    let open_reports_count = state.db.count_open_reports_scoped(scope).unwrap_or(0);
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());
     render_html(AdminModerationTemplate {
@@ -166,7 +179,16 @@ pub(crate) async fn resolve_report_action(
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to(&state.url("/login")).into_response();
     };
-    if !ctx.actor().can_moderate() {
+    if !ctx.actor().can_moderate_some_forum() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !ctx.is_admin
+        && !ctx.is_moderator
+        && !state
+            .db
+            .user_moderates_report(ctx.user_id, report_id)
+            .unwrap_or(false)
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     if !state
@@ -204,12 +226,15 @@ pub(crate) async fn restore_trashed_thread_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id =
-        match crate::web::actions::require_moderator_csrf(&state, &headers, &form.csrf_token) {
-            Ok(id) => id,
-            Err(resp) => return *resp,
-        };
-    match state.db.restore_thread(thread_id, actor_id) {
+    let ctx = match crate::web::actions::require_moderator_csrf(&state, &headers, &form.csrf_token)
+    {
+        Ok(ctx) => ctx,
+        Err(resp) => return *resp,
+    };
+    if !crate::web::actions::can_moderate_thread(&state, &ctx, thread_id) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.restore_thread(thread_id, ctx.user_id) {
         Ok(Some(_)) => {
             Redirect::to(&state.url("/admin/settings/moderation/trash?notice=thread_restored"))
                 .into_response()
@@ -245,12 +270,15 @@ pub(crate) async fn restore_trashed_post_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id =
-        match crate::web::actions::require_moderator_csrf(&state, &headers, &form.csrf_token) {
-            Ok(id) => id,
-            Err(resp) => return *resp,
-        };
-    match state.db.restore_post(post_id, actor_id) {
+    let ctx = match crate::web::actions::require_moderator_csrf(&state, &headers, &form.csrf_token)
+    {
+        Ok(ctx) => ctx,
+        Err(resp) => return *resp,
+    };
+    if !crate::web::actions::can_moderate_post(&state, &ctx, post_id) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.restore_post(post_id, ctx.user_id) {
         Ok(Some(_)) => {
             Redirect::to(&state.url("/admin/settings/moderation/trash?notice=post_restored"))
                 .into_response()

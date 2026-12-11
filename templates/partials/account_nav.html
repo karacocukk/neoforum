@@ -10,6 +10,8 @@
       <a href="{{ base_path }}/notifications" class="profile-hub-link{% if account_nav_active == "notifications" %} is-active{% endif %}">{{ ui.notifications_title }}</a>
       {% if is_admin %}
       <a href="{{ base_path }}/admin" class="profile-hub-link profile-hub-admin">{{ ui.administration }}</a>
+      {% else if ui.is_moderator || ui.is_forum_moderator %}
+      <a href="{{ base_path }}/admin/moderation" class="profile-hub-link profile-hub-admin">{{ ui.admin_nav_moderation }}</a>
       {% endif %}
       <form method="post" action="{{ base_path }}/logout" class="profile-logout-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

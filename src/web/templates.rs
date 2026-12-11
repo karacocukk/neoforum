@@ -3,10 +3,10 @@ use crate::{
     mail::{EmailTemplateRow, MailLogEntry, MailSettings},
     models::{
         AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, BookmarkItem, Category,
-        CustomNavigationLink, EditablePost, ForumExtendedSettings, ForumGroup, ForumStats,
-        Pagination, PostView, ProfilePostSummary, ReactionCount, ReportItem, SearchHit,
-        ThreadDetail, ThreadPreview, ThreadSummary, TrashedPostItem, TrashedThreadItem,
-        UserProfile,
+        CustomNavigationLink, EditablePost, ForumExtendedSettings, ForumGroup,
+        ForumModeratorOption, ForumModeratorTarget, ForumStats, Pagination, PostView,
+        ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
+        ThreadSummary, TrashedPostItem, TrashedThreadItem, UserProfile,
     },
 };
 use askama::Template;
@@ -408,6 +408,23 @@ pub(crate) struct AdminMembersTemplate {
     pub(crate) query: String,
     pub(crate) filter: String,
     pub(crate) pagination: Pagination,
+}
+
+#[derive(Template)]
+#[template(path = "admin/member_forum_moderation.html")]
+pub(crate) struct AdminMemberForumModerationTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) target: ForumModeratorTarget,
+    pub(crate) categories: Vec<ForumModeratorOption>,
 }
 
 #[derive(Template)]

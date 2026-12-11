@@ -3,7 +3,7 @@ use super::{
     urlencode_param,
 };
 use crate::{
-    models::Pagination,
+    models::{ForumModeratorOption, Pagination},
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
@@ -12,6 +12,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
     Form,
 };
+use std::collections::HashMap;
 
 const ADMIN_MEMBERS_PER_PAGE: usize = 25;
 
@@ -84,6 +85,96 @@ pub(crate) async fn admin_members_page(
         filter,
         pagination,
     })
+}
+
+pub(crate) async fn forum_moderation_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(target_id): Path<i64>,
+    Query(query): Query<AdminNoticeQuery>,
+) -> Response {
+    let (_token, ctx) = match require_admin_session(&state, &headers) {
+        Ok(v) => v,
+        Err(resp) => return *resp,
+    };
+    let ui = ui_text(&state);
+    let (site_name, logo_url) = branded(&state);
+    let target = match state.db.forum_moderator_target(target_id) {
+        Ok(Some(target)) if !target.is_admin => target,
+        Ok(Some(_)) => return StatusCode::FORBIDDEN.into_response(),
+        Ok(None) => {
+            return (StatusCode::NOT_FOUND, ui.error_user_not_found.clone()).into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "forum_moderator_target"),
+    };
+    let selected: std::collections::HashSet<i64> = state
+        .db
+        .forum_moderator_category_ids(target_id)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let categories = state
+        .db
+        .list_categories()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|category| category.is_forum())
+        .map(|category| ForumModeratorOption {
+            id: category.id,
+            label: category.option_label(),
+            selected: selected.contains(&category.id),
+        })
+        .collect();
+    let open_reports_count = state
+        .db
+        .admin_dashboard_metrics()
+        .map(|m| m.open_reports)
+        .unwrap_or(0);
+    let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
+    let error_text = resolve_error_text(&ui, query.err.as_deref());
+    render_html(AdminMemberForumModerationTemplate {
+        ui,
+        base_path: state.base_path.clone(),
+        section: "members".into(),
+        site_name,
+        logo_url,
+        admin_name: ctx.username,
+        csrf_token: ctx.csrf_token,
+        open_reports_count,
+        notice_text,
+        error_text,
+        target,
+        categories,
+    })
+}
+
+pub(crate) async fn update_forum_moderation_action(
+    State(state): State<AppState>,
+    Path(target_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<HashMap<String, String>>,
+) -> Response {
+    let csrf_token = form.get("csrf_token").cloned().unwrap_or_default();
+    let _ctx = match require_admin_post(&state, &headers, &csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    let category_ids: Vec<i64> = form
+        .iter()
+        .filter(|(key, value)| key.starts_with("scope_") && value.as_str() == "1")
+        .filter_map(|(key, _)| key.strip_prefix("scope_").and_then(|id| id.parse().ok()))
+        .collect();
+    match state
+        .db
+        .set_user_forum_moderator_scopes(target_id, _ctx.user_id, &category_ids)
+    {
+        Ok(Some(_)) => Redirect::to(&state.url(&format!(
+            "/admin/members/{target_id}/forum-moderation?notice=forum_scopes_updated"
+        )))
+        .into_response(),
+        Ok(None) => StatusCode::FORBIDDEN.into_response(),
+        Err(err) => db_error_response(&state, err, "set_user_forum_moderator_scopes"),
+    }
 }
 
 pub(crate) async fn toggle_moderator_action(

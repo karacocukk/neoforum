@@ -695,12 +695,14 @@ fn category_permissions_enforce_visibility_posting_replying_and_search() {
         user_id: Some(member_id),
         is_admin: false,
         is_moderator: false,
+        is_forum_moderator: false,
         is_banned: false,
     };
     let admin = Actor {
         user_id: Some(1),
         is_admin: true,
         is_moderator: false,
+        is_forum_moderator: false,
         is_banned: false,
     };
 
@@ -951,7 +953,7 @@ fn view_tracker_deduplicates_24h_and_batches_flushes_to_sqlite() {
 }
 
 #[test]
-fn upgrades_schema_v16_to_v17_without_losing_users_or_thread_follows() {
+fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
     let db = Db::open(":memory:").expect("in-memory db");
     db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
         .unwrap();
@@ -992,7 +994,15 @@ fn upgrades_schema_v16_to_v17_without_losing_users_or_thread_follows() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(schema_version, 17);
+    assert_eq!(schema_version, 18);
+    let forum_moderators_exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'forum_moderators'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(forum_moderators_exists, 1);
 
     let (username, email_followed_replies, email_unsub_token): (String, i64, String) = conn
         .query_row(

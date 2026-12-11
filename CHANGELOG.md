@@ -4,6 +4,10 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ## Unreleased
 
+### Moderation
+
+- Add forum-scoped moderator assignments through **Members & Roles**: each member can be given moderation access to selected forums, backed by the new schema v18 `forum_moderators` table. Global moderators and administrators keep all-forum access; scoped moderators only see assigned-forum reports and Staff Trash items, and moderation actions outside their scope are rejected. Scope changes revoke the member's sessions and are recorded in the audit log.
+
 ### Interface and responsive layout
 
 - Keep the mobile "Post thread" action at its content width and on the same row as the page title, even on the narrowest phones.

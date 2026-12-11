@@ -235,7 +235,8 @@ impl Db {
     pub fn session_context(&self, token: &str) -> Result<Option<SessionContext>> {
         let conn = self.conn.lock().unwrap();
         let result = conn.query_row(
-            "SELECT u.id, u.username, COALESCE(u.avatar_url, ''), u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0), s.csrf_token
+            "SELECT u.id, u.username, COALESCE(u.avatar_url, ''), u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0), s.csrf_token,
+                    EXISTS(SELECT 1 FROM forum_moderators fm WHERE fm.user_id = u.id) AS is_forum_moderator
              FROM user_sessions s JOIN users u ON u.id = s.user_id
              WHERE s.token = ?1 AND s.expires_at > ?2 AND COALESCE(u.is_banned, 0) = 0",
             params![token, Utc::now().to_rfc3339()],
@@ -248,6 +249,7 @@ impl Db {
                     is_moderator: r.get::<_, i64>(4)? == 1,
                     is_banned: r.get::<_, i64>(5)? == 1,
                     csrf_token: r.get(6)?,
+                    is_forum_moderator: r.get::<_, i64>(7)? == 1,
                 })
             },
         );
@@ -284,6 +286,7 @@ impl Db {
                 user_id: Some(1),
                 is_admin: true,
                 is_moderator: false,
+                is_forum_moderator: false,
                 is_banned: false,
             },
         )
@@ -534,6 +537,7 @@ impl Db {
             user_id: Some(user_id),
             is_admin: true,
             is_moderator: false,
+            is_forum_moderator: false,
             is_banned: false,
         };
         Ok(self

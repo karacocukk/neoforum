@@ -545,6 +545,7 @@ impl Db {
                 user_id: Some(cand.user_id),
                 is_admin: cand.is_admin,
                 is_moderator: cand.is_moderator,
+                is_forum_moderator: false,
                 is_banned: false,
             };
             if !self.can_view_thread(thread_id, actor)? {

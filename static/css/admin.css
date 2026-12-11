@@ -1219,6 +1219,39 @@ html[data-theme="dark"] .adm-danger-note {
   accent-color: var(--adm-ink);
 }
 
+.adm-member-scope-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 18px 16px;
+  padding: 12px;
+  border: 1px solid var(--adm-border-soft);
+  border-radius: var(--adm-radius);
+  background: var(--adm-subtle);
+}
+.adm-member-scope-summary > div {
+  display: grid;
+  gap: 2px;
+}
+
+.adm-forum-scope-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--adm-border-soft);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface);
+}
+.adm-forum-scope-item {
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.adm-forum-scope-item:hover {
+  background: var(--adm-subtle);
+}
+
 .adm-node-tree {
   display: grid;
   border-top: 1px solid var(--adm-border-soft);
@@ -1893,4 +1926,14 @@ html[data-theme="dark"] .adm-status-pill.is-disabled {
 @media (max-width: 860px) {
   .adm-security-grid { gap: 16px; }
   .adm-security-title { align-items: flex-start; }
+}
+
+@media (max-width: 640px) {
+  .adm-forum-scope-list {
+    grid-template-columns: 1fr;
+  }
+  .adm-member-scope-summary {
+    margin-right: 12px;
+    margin-left: 12px;
+  }
 }

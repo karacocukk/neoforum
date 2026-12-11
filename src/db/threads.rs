@@ -1268,6 +1268,7 @@ impl Db {
             user_id: None,
             is_admin: false,
             is_moderator: false,
+            is_forum_moderator: false,
             is_banned: false,
         };
         let public_nodes = self.list_categories_for(guest)?;

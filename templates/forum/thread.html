@@ -99,6 +99,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="thread-menu-item">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
         </form>
+        {% if !move_forums.is_empty() %}
         <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="thread-menu-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <label for="move-thread-category">{{ ui.move_thread_category }}</label>
@@ -115,6 +116,7 @@
           </div>
           <button type="submit" class="thread-menu-item">{{ ui.move_thread }}</button>
         </form>
+        {% endif %}
         <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="thread-menu-form thread-menu-danger" data-confirm-submit="{{ ui.mod_confirm_delete_thread }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="thread-menu-item">{{ ui.mod_delete_thread }}</button>

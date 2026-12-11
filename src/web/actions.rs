@@ -701,7 +701,7 @@ pub(crate) async fn move_thread_action(
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to(&state.url("/login")).into_response();
     };
-    if !ctx.actor().can_moderate() {
+    if !can_moderate_thread(&state, &ctx, thread_id) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if !state
@@ -717,6 +717,9 @@ pub(crate) async fn move_thread_action(
         .unwrap_or(false)
     {
         return StatusCode::NOT_FOUND.into_response();
+    }
+    if !can_moderate_category(&state, &ctx, form.category_id) {
+        return StatusCode::FORBIDDEN.into_response();
     }
     match state
         .db
@@ -765,7 +768,7 @@ async fn set_post_visibility(
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to(&state.url("/login")).into_response();
     };
-    if !ctx.actor().can_moderate() {
+    if !can_moderate_post(&state, &ctx, post_id) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if !state
@@ -919,18 +922,57 @@ pub(crate) async fn search_htmx(
     })
 }
 
+pub(crate) fn can_moderate_category(
+    state: &AppState,
+    ctx: &crate::db::SessionContext,
+    category_id: i64,
+) -> bool {
+    ctx.is_admin
+        || ctx.is_moderator
+        || state
+            .db
+            .user_moderates_category(ctx.user_id, category_id)
+            .unwrap_or(false)
+}
+
+pub(crate) fn can_moderate_thread(
+    state: &AppState,
+    ctx: &crate::db::SessionContext,
+    thread_id: i64,
+) -> bool {
+    ctx.is_admin
+        || ctx.is_moderator
+        || state
+            .db
+            .user_moderates_thread(ctx.user_id, thread_id)
+            .unwrap_or(false)
+}
+
+pub(crate) fn can_moderate_post(
+    state: &AppState,
+    ctx: &crate::db::SessionContext,
+    post_id: i64,
+) -> bool {
+    ctx.is_admin
+        || ctx.is_moderator
+        || state
+            .db
+            .user_moderates_post(ctx.user_id, post_id)
+            .unwrap_or(false)
+}
+
 pub(crate) fn require_moderator_csrf(
     state: &AppState,
     headers: &HeaderMap,
     submitted_csrf: &str,
-) -> Result<i64, Box<Response>> {
+) -> Result<crate::db::SessionContext, Box<Response>> {
     let Some(token) = session_token(headers) else {
         return Err(Box::new(Redirect::to(&state.url("/login")).into_response()));
     };
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Err(Box::new(Redirect::to(&state.url("/login")).into_response()));
     };
-    if !ctx.actor().can_moderate() {
+    if !ctx.actor().can_moderate_some_forum() {
         return Err(Box::new(StatusCode::FORBIDDEN.into_response()));
     }
     if !state
@@ -942,7 +984,7 @@ pub(crate) fn require_moderator_csrf(
             (StatusCode::FORBIDDEN, ui_text(state).error_csrf_invalid).into_response(),
         ));
     }
-    Ok(ctx.user_id)
+    Ok(ctx)
 }
 
 pub(crate) async fn toggle_pin_action(
@@ -951,11 +993,14 @@ pub(crate) async fn toggle_pin_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
-        Ok(id) => id,
+    let ctx = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
+        Ok(ctx) => ctx,
         Err(resp) => return *resp,
     };
-    match state.db.toggle_thread_pin(thread_id, actor_id) {
+    if !can_moderate_thread(&state, &ctx, thread_id) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.toggle_thread_pin(thread_id, ctx.user_id) {
         Ok(Some((slug, _))) => {
             Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, thread_id))).into_response()
         }
@@ -974,11 +1019,14 @@ pub(crate) async fn toggle_lock_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
-        Ok(id) => id,
+    let ctx = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
+        Ok(ctx) => ctx,
         Err(resp) => return *resp,
     };
-    match state.db.toggle_thread_lock(thread_id, actor_id) {
+    if !can_moderate_thread(&state, &ctx, thread_id) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.toggle_thread_lock(thread_id, ctx.user_id) {
         Ok(Some((slug, _))) => {
             Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, thread_id))).into_response()
         }
@@ -997,11 +1045,14 @@ pub(crate) async fn delete_thread_action(
     headers: HeaderMap,
     Form(form): Form<CsrfOnlyForm>,
 ) -> Response {
-    let actor_id = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
-        Ok(id) => id,
+    let ctx = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
+        Ok(ctx) => ctx,
         Err(resp) => return *resp,
     };
-    match state.db.delete_thread(thread_id, actor_id) {
+    if !can_moderate_thread(&state, &ctx, thread_id) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.delete_thread(thread_id, ctx.user_id) {
         Ok(Some((cat_id, cat_slug))) => {
             Redirect::to(&state.url(&format!("/forums/{}.{}/", cat_slug, cat_id))).into_response()
         }
@@ -1045,7 +1096,8 @@ pub(crate) async fn delete_post_action(
         Err(err) => return db_error_response(&state, err, "get_post_for_delete"),
     };
     let actor = ctx.actor();
-    if !actor.can_edit_post(post.author_id, post.thread_locked) {
+    let can_moderate = can_moderate_post(&state, &ctx, post_id);
+    if !can_moderate && !actor.can_edit_post(post.author_id, post.thread_locked) {
         return StatusCode::FORBIDDEN.into_response();
     }
     match state.db.delete_post(post_id, ctx.user_id) {
@@ -1083,7 +1135,14 @@ pub(crate) async fn edit_post_form(
         }
         Err(err) => return db_error_response(&state, err, "get_post_for_edit"),
     };
-    if !actor.can_edit_post(editable.author_id, editable.thread_locked) {
+    let can_moderate = chrome.session.is_admin
+        || chrome.session.is_moderator
+        || (chrome.session.is_forum_moderator
+            && state
+                .db
+                .user_moderates_post(chrome.session.user_id.unwrap_or_default(), post_id)
+                .unwrap_or(false));
+    if !can_moderate && !actor.can_edit_post(editable.author_id, editable.thread_locked) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let stats = default_stats(&state.db);
@@ -1154,7 +1213,8 @@ pub(crate) async fn edit_post_action(
         Err(err) => return db_error_response(&state, err, "get_post_for_edit"),
     };
     let actor = ctx.actor();
-    if !actor.can_edit_post(editable.author_id, editable.thread_locked) {
+    let can_moderate = can_moderate_post(&state, &ctx, post_id);
+    if !can_moderate && !actor.can_edit_post(editable.author_id, editable.thread_locked) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let body = form.body.trim();

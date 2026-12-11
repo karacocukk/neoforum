@@ -47,6 +47,10 @@ pub struct UiText {
     pub account_err_last_admin: String,
     pub nav_mark_read: String,
     #[serde(skip)]
+    pub is_moderator: bool,
+    #[serde(skip)]
+    pub is_forum_moderator: bool,
+    #[serde(skip)]
     pub nav_show_trending: bool,
     #[serde(skip)]
     pub nav_show_forums: bool,
@@ -375,6 +379,11 @@ pub struct UiText {
     pub mod_unban_user: String,
     pub admin_members_title: String,
     pub admin_members_hint: String,
+    pub admin_member_forum_scopes: String,
+    pub admin_member_forum_scopes_title: String,
+    pub admin_member_forum_scopes_hint: String,
+    pub admin_member_forum_scopes_empty: String,
+    pub admin_role_forum_moderator: String,
     pub upload_logo_btn: String,
     pub logo_upload_hint: String,
     pub logo_upload_too_large: String,
@@ -429,6 +438,7 @@ pub struct UiText {
     pub admin_notice_category_reordered: String,
     pub admin_notice_category_deleted: String,
     pub admin_notice_member_updated: String,
+    pub admin_notice_forum_scopes_updated: String,
     pub admin_notice_sessions_revoked: String,
     pub admin_notice_report_updated: String,
     pub admin_notice_sessions_purged: String,
@@ -675,6 +685,7 @@ pub struct UiText {
     pub audit_act_dismiss_report: String,
     pub audit_act_grant_moderator: String,
     pub audit_act_revoke_moderator: String,
+    pub audit_act_update_forum_moderator_scopes: String,
     pub audit_act_ban_user: String,
     pub audit_act_unban_user: String,
     pub audit_act_revoke_sessions: String,

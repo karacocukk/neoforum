@@ -55,6 +55,7 @@
           <td>
             <div class="adm-pill-row">
               <span class="adm-pill{% if member.is_admin %} is-info{% else if member.is_moderator %} is-ok{% else %} is-neutral{% endif %}">{{ member.role_label }}</span>
+              {% if member.forum_scope_count > 0 %}<span class="adm-pill is-ok">{{ ui.admin_role_forum_moderator }} ({{ member.forum_scope_count }})</span>{% endif %}
               {% if member.email_verified %}<span class="adm-pill is-ok">{{ ui.email_verified_badge }}</span>{% else %}<span class="adm-pill is-warn">{{ ui.email_unverified_badge }}</span>{% endif %}
               {% if member.is_banned %}<span class="adm-pill is-danger">{{ ui.banned_badge }}</span>{% endif %}
             </div>
@@ -69,6 +70,7 @@
           <td class="adm-col-right">
             {% if !member.is_admin %}
             <div class="adm-action-group">
+              <a href="{{ base_path }}/admin/members/{{ member.id }}/forum-moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_member_forum_scopes }}</a>
               <form method="post" action="{{ base_path }}/users/{{ member.id }}/moderator" class="adm-inline-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="enable" value="{% if member.is_moderator %}0{% else %}1{% endif %}" />

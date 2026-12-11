@@ -3,6 +3,7 @@ pub struct Actor {
     pub user_id: Option<i64>,
     pub is_admin: bool,
     pub is_moderator: bool,
+    pub is_forum_moderator: bool,
     pub is_banned: bool,
 }
 
@@ -13,6 +14,10 @@ impl Actor {
 
     pub fn can_moderate(&self) -> bool {
         !self.is_banned && (self.is_admin || self.is_moderator)
+    }
+
+    pub fn can_moderate_some_forum(&self) -> bool {
+        !self.is_banned && (self.is_admin || self.is_moderator || self.is_forum_moderator)
     }
 
     pub fn can_admin(&self) -> bool {
@@ -96,6 +101,7 @@ mod tests {
             user_id: Some(5),
             is_admin: false,
             is_moderator: false,
+            is_forum_moderator: false,
             is_banned: false,
         };
         assert!(member.can_post());
@@ -115,6 +121,7 @@ mod tests {
             user_id: Some(2),
             is_admin: false,
             is_moderator: true,
+            is_forum_moderator: false,
             is_banned: false,
         };
         assert!(moderator.can_moderate());
@@ -128,6 +135,7 @@ mod tests {
             user_id: Some(1),
             is_admin: true,
             is_moderator: false,
+            is_forum_moderator: false,
             is_banned: false,
         };
         assert!(admin.can_admin());

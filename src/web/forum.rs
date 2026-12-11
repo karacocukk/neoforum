@@ -1582,10 +1582,18 @@ pub(crate) async fn thread_page(
         .and_then(|uid| state.db.list_user_reported_post_ids(uid, id).ok())
         .unwrap_or_default();
     let public_origin = seo_public_origin_url(&state, &headers);
+    let can_moderate_this_thread = chrome.session.is_admin
+        || chrome.session.is_moderator
+        || (chrome.session.is_forum_moderator
+            && state
+                .db
+                .user_moderates_thread(chrome.session.user_id.unwrap_or_default(), thread.id)
+                .unwrap_or(false));
     for post in &mut posts {
         post.is_bookmarked = bookmarked.contains(&post.id);
         post.is_reported = reported.contains(&post.id);
-        post.can_edit = actor.can_edit_post(post.author_id, thread.is_locked);
+        post.can_edit =
+            can_moderate_this_thread || actor.can_edit_post(post.author_id, thread.is_locked);
         post.body_html = crate::markdown::adjust_content_images_for_base_path(
             &crate::markdown::adjust_link_rel_for_origin(&post.body_html, &public_origin),
             &state.base_path,
@@ -1813,7 +1821,7 @@ pub(crate) async fn thread_page(
         site_name: chrome.site_name,
         logo_url: chrome.logo_url,
         is_admin: chrome.session.is_admin,
-        can_moderate: actor.can_moderate(),
+        can_moderate: can_moderate_this_thread,
         can_reply,
         thread_locked,
         account_name: chrome.session.account_name,

@@ -8,7 +8,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `src/lib.rs` exports the core library modules (`db`, `mail`, `models`, `web`, `ops`, `security`, `permissions`, `i18n`, `markdown`) and subpath URL helpers (`normalize_base_path`, `prefix_url`) for both the binary and integration tests in `tests/`.
 - `src/db/` owns SQLite schema setup and persistence queries, split by domain behind a single `Db` type:
   - `src/db/mod.rs` (`Db` core, settings, backup/doctor, shared helpers)
-  - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`, `v1`..`v17`)
+  - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`, `v1`..`v18`)
   - `src/db/users.rs` (authentication, sessions, profiles, account security)
   - `src/db/nodes.rs` (category/forum tree hierarchy and access-permission queries)
   - `src/db/threads.rs` (feeds, discussions, posts, FTS5 search, reactions, bookmarks)

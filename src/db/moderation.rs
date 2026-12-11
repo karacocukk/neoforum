@@ -6,9 +6,23 @@ use std::collections::HashSet;
 use crate::i18n::{format_joined_date, format_relative_time};
 use crate::markdown::plain_snippet;
 use crate::models::{
-    AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, ReportItem, TrashedPostItem,
-    TrashedThreadItem,
+    AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, ForumModeratorTarget, ReportItem,
+    TrashedPostItem, TrashedThreadItem,
 };
+
+fn category_scope_clause(scope: Option<&[i64]>) -> String {
+    match scope {
+        None => String::new(),
+        Some([]) => " AND 1 = 0".to_string(),
+        Some(ids) => format!(
+            " AND t.category_id IN ({})",
+            ids.iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
 
 fn recompute_user_post_counts(conn: &Connection, author_ids: &[i64]) -> Result<()> {
     let mut seen = HashSet::new();
@@ -485,67 +499,83 @@ impl Db {
     }
 
     pub fn list_trashed_threads(&self, limit: usize) -> Result<Vec<TrashedThreadItem>> {
+        self.list_trashed_threads_scoped(limit, None)
+    }
+
+    pub fn list_trashed_threads_scoped(
+        &self,
+        limit: usize,
+        scope: Option<&[i64]>,
+    ) -> Result<Vec<TrashedThreadItem>> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
-        let mut stmt = conn.prepare(
+        let scope_clause = category_scope_clause(scope);
+        let sql = format!(
             "SELECT t.id, t.title, c.name, a.username, COALESCE(d.username, a.username), t.reply_count, t.deleted_at
              FROM threads t
              JOIN categories c ON c.id = t.category_id
              JOIN users a ON a.id = t.author_id
              LEFT JOIN users d ON d.id = t.deleted_by
-             WHERE t.deleted_at IS NOT NULL
+             WHERE t.deleted_at IS NOT NULL{scope_clause}
              ORDER BY t.deleted_at DESC, t.id DESC
-             LIMIT ?1",
-        )?;
-        let rows = stmt
-            .query_map(params![limit as i64], |r| {
-                let deleted_raw: String = r.get(6)?;
-                Ok(TrashedThreadItem {
-                    id: r.get(0)?,
-                    title: r.get(1)?,
-                    category_name: r.get(2)?,
-                    author_name: r.get(3)?,
-                    deleted_by_name: r.get(4)?,
-                    reply_count: r.get(5)?,
-                    deleted_ago: format_relative_time(&deleted_raw, &language),
-                })
-            })?
-            .collect::<Result<Vec<_>>>()?;
-        Ok(rows)
+             LIMIT ?1"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            let deleted_raw: String = r.get(6)?;
+            Ok(TrashedThreadItem {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                category_name: r.get(2)?,
+                author_name: r.get(3)?,
+                deleted_by_name: r.get(4)?,
+                reply_count: r.get(5)?,
+                deleted_ago: format_relative_time(&deleted_raw, &language),
+            })
+        })?;
+        rows.collect::<Result<Vec<_>>>()
     }
 
     pub fn list_trashed_posts(&self, limit: usize) -> Result<Vec<TrashedPostItem>> {
+        self.list_trashed_posts_scoped(limit, None)
+    }
+
+    pub fn list_trashed_posts_scoped(
+        &self,
+        limit: usize,
+        scope: Option<&[i64]>,
+    ) -> Result<Vec<TrashedPostItem>> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
-        let mut stmt = conn.prepare(
+        let scope_clause = category_scope_clause(scope);
+        let sql = format!(
             "SELECT p.id, p.thread_id, t.title, (t.deleted_at IS NOT NULL), p.post_number,
                     a.username, COALESCE(d.username, a.username), p.body_md, p.deleted_at
              FROM posts p
              JOIN threads t ON t.id = p.thread_id
              JOIN users a ON a.id = p.author_id
              LEFT JOIN users d ON d.id = p.deleted_by
-             WHERE p.deleted_at IS NOT NULL AND p.post_number > 1
+             WHERE p.deleted_at IS NOT NULL AND p.post_number > 1{scope_clause}
              ORDER BY p.deleted_at DESC, p.id DESC
-             LIMIT ?1",
-        )?;
-        let rows = stmt
-            .query_map(params![limit as i64], |r| {
-                let body_md: String = r.get(7)?;
-                let deleted_raw: String = r.get(8)?;
-                Ok(TrashedPostItem {
-                    id: r.get(0)?,
-                    thread_id: r.get(1)?,
-                    thread_title: r.get(2)?,
-                    thread_deleted: r.get::<_, i64>(3)? != 0,
-                    post_number: r.get(4)?,
-                    author_name: r.get(5)?,
-                    deleted_by_name: r.get(6)?,
-                    snippet: plain_snippet(&body_md, 140),
-                    deleted_ago: format_relative_time(&deleted_raw, &language),
-                })
-            })?
-            .collect::<Result<Vec<_>>>()?;
-        Ok(rows)
+             LIMIT ?1"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            let body_md: String = r.get(7)?;
+            let deleted_raw: String = r.get(8)?;
+            Ok(TrashedPostItem {
+                id: r.get(0)?,
+                thread_id: r.get(1)?,
+                thread_title: r.get(2)?,
+                thread_deleted: r.get::<_, i64>(3)? != 0,
+                post_number: r.get(4)?,
+                author_name: r.get(5)?,
+                deleted_by_name: r.get(6)?,
+                snippet: plain_snippet(&body_md, 140),
+                deleted_ago: format_relative_time(&deleted_raw, &language),
+            })
+        })?;
+        rows.collect::<Result<Vec<_>>>()
     }
 
     pub fn list_recent_audit_logs(&self, limit: usize) -> Result<Vec<AuditLogEntry>> {
@@ -563,7 +593,7 @@ impl Db {
         let language = db_language(&conn);
         let where_clause = match filter {
             "moderation" => "WHERE m.action IN ('pin_thread','unpin_thread','lock_thread','unlock_thread','move_thread','delete_thread','restore_thread','purge_thread','delete_post','restore_post','purge_post','edit_post','hide_post','restore_hidden_post','resolve_report','dismiss_report')",
-            "members" => "WHERE m.action IN ('grant_moderator','revoke_moderator','ban_user','unban_user','revoke_sessions')",
+            "members" => "WHERE m.action IN ('grant_moderator','revoke_moderator','update_forum_moderator_scopes','ban_user','unban_user','revoke_sessions')",
             "settings" => "WHERE m.action IN ('update_settings','create_category','update_category','reorder_category','delete_category','purge_sessions')",
             _ => "",
         };
@@ -676,8 +706,18 @@ impl Db {
     }
 
     pub fn list_reports_filtered(&self, status: &str, limit: usize) -> Result<Vec<ReportItem>> {
+        self.list_reports_filtered_scoped(status, limit, None)
+    }
+
+    pub fn list_reports_filtered_scoped(
+        &self,
+        status: &str,
+        limit: usize,
+        scope: Option<&[i64]>,
+    ) -> Result<Vec<ReportItem>> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
+        let scope_clause = category_scope_clause(scope);
         let status_filter = match status {
             "resolved" => Some("resolved"),
             "dismissed" => Some("dismissed"),
@@ -686,17 +726,18 @@ impl Db {
         };
         let mut out = Vec::new();
         if let Some(st) = status_filter {
-            let mut stmt = conn.prepare(
+            let sql = format!(
                 "SELECT r.id, r.post_id, p.thread_id, t.title, pa.username, p.author_id, rep.username, p.body_md, r.status, r.created_at
                  FROM post_reports r
                  JOIN posts p ON p.id = r.post_id
                  JOIN threads t ON t.id = p.thread_id
                  JOIN users pa ON pa.id = p.author_id
                  JOIN users rep ON rep.id = r.reporter_id
-                 WHERE r.status = ?1
+                 WHERE r.status = ?1{scope_clause}
                  ORDER BY r.id DESC
-                 LIMIT ?2",
-            )?;
+                 LIMIT ?2"
+            );
+            let mut stmt = conn.prepare(&sql)?;
             let rows = stmt.query_map(params![st, limit as i64], |r| {
                 let md: String = r.get(7)?;
                 let created_raw: String = r.get(9)?;
@@ -717,16 +758,18 @@ impl Db {
                 out.push(r?);
             }
         } else {
-            let mut stmt = conn.prepare(
+            let sql = format!(
                 "SELECT r.id, r.post_id, p.thread_id, t.title, pa.username, p.author_id, rep.username, p.body_md, r.status, r.created_at
                  FROM post_reports r
                  JOIN posts p ON p.id = r.post_id
                  JOIN threads t ON t.id = p.thread_id
                  JOIN users pa ON pa.id = p.author_id
                  JOIN users rep ON rep.id = r.reporter_id
+                 WHERE 1 = 1{scope_clause}
                  ORDER BY r.id DESC
-                 LIMIT ?1",
-            )?;
+                 LIMIT ?1"
+            );
+            let mut stmt = conn.prepare(&sql)?;
             let rows = stmt.query_map(params![limit as i64], |r| {
                 let md: String = r.get(7)?;
                 let created_raw: String = r.get(9)?;
@@ -748,6 +791,19 @@ impl Db {
             }
         }
         Ok(out)
+    }
+
+    pub fn count_open_reports_scoped(&self, scope: Option<&[i64]>) -> Result<i64> {
+        let conn = self.conn.lock().unwrap();
+        let scope_clause = category_scope_clause(scope);
+        let sql = format!(
+            "SELECT COUNT(*)
+             FROM post_reports r
+             JOIN posts p ON p.id = r.post_id
+             JOIN threads t ON t.id = p.thread_id
+             WHERE r.status = 'open'{scope_clause}"
+        );
+        conn.query_row(&sql, [], |r| r.get(0))
     }
 
     pub fn delete_post_and_resolve_report(&self, report_id: i64, actor_id: i64) -> Result<bool> {
@@ -814,6 +870,180 @@ impl Db {
             &format!("post #{post_id}"),
         )?;
         Ok(true)
+    }
+
+    pub fn forum_moderator_category_ids(&self, user_id: i64) -> Result<Vec<i64>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT category_id FROM forum_moderators WHERE user_id = ?1 ORDER BY category_id",
+        )?;
+        let ids = stmt
+            .query_map(params![user_id], |row| row.get(0))?
+            .collect::<Result<Vec<i64>>>()?;
+        Ok(ids)
+    }
+
+    pub fn forum_moderator_target(&self, user_id: i64) -> Result<Option<ForumModeratorTarget>> {
+        let conn = self.conn.lock().unwrap();
+        let target = conn
+            .query_row(
+                "SELECT id, username, initials, avatar_color, role_label, is_admin, COALESCE(is_moderator, 0), COALESCE(is_banned, 0)
+                 FROM users WHERE id = ?1",
+                params![user_id],
+                |r| {
+                    Ok(ForumModeratorTarget {
+                        id: r.get(0)?,
+                        username: r.get(1)?,
+                        initials: r.get(2)?,
+                        avatar_color: r.get(3)?,
+                        role_label: r.get(4)?,
+                        is_admin: r.get::<_, i64>(5)? == 1,
+                        is_moderator: r.get::<_, i64>(6)? == 1,
+                        is_banned: r.get::<_, i64>(7)? == 1,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(target)
+    }
+
+    pub fn user_moderates_category(&self, user_id: i64, category_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM forum_moderators
+                WHERE user_id = ?1 AND category_id = ?2
+             )",
+            params![user_id, category_id],
+            |row| row.get(0),
+        )?;
+        Ok(exists == 1)
+    }
+
+    pub fn user_moderates_thread(&self, user_id: i64, thread_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM forum_moderators fm
+                JOIN threads t ON t.category_id = fm.category_id
+                WHERE fm.user_id = ?1 AND t.id = ?2
+             )",
+            params![user_id, thread_id],
+            |row| row.get(0),
+        )?;
+        Ok(exists == 1)
+    }
+
+    pub fn user_moderates_post(&self, user_id: i64, post_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM forum_moderators fm
+                JOIN threads t ON t.category_id = fm.category_id
+                JOIN posts p ON p.thread_id = t.id
+                WHERE fm.user_id = ?1 AND p.id = ?2
+             )",
+            params![user_id, post_id],
+            |row| row.get(0),
+        )?;
+        Ok(exists == 1)
+    }
+
+    pub fn user_moderates_report(&self, user_id: i64, report_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let exists: i64 = conn.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM forum_moderators fm
+                JOIN threads t ON t.category_id = fm.category_id
+                JOIN posts p ON p.thread_id = t.id
+                JOIN post_reports r ON r.post_id = p.id
+                WHERE fm.user_id = ?1 AND r.id = ?2
+             )",
+            params![user_id, report_id],
+            |row| row.get(0),
+        )?;
+        Ok(exists == 1)
+    }
+
+    pub fn set_user_forum_moderator_scopes(
+        &self,
+        target_user_id: i64,
+        actor_id: i64,
+        category_ids: &[i64],
+    ) -> Result<Option<(String, usize)>> {
+        let mut conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, i64)> = conn.query_row(
+            "SELECT username, is_admin FROM users WHERE id = ?1",
+            params![target_user_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        let (username, is_admin) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if is_admin == 1 {
+            return Ok(None);
+        }
+
+        let mut unique = HashSet::new();
+        let mut selected = Vec::new();
+        for &category_id in category_ids {
+            if !unique.insert(category_id) {
+                continue;
+            }
+            let name: Option<String> = conn
+                .query_row(
+                    "SELECT name FROM categories WHERE id = ?1 AND node_type = 'forum'",
+                    params![category_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(name) = name {
+                selected.push((category_id, name));
+            }
+        }
+
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM forum_moderators WHERE user_id = ?1",
+            params![target_user_id],
+        )?;
+        let now = Utc::now().to_rfc3339();
+        for (category_id, _) in &selected {
+            tx.execute(
+                "INSERT INTO forum_moderators (user_id, category_id, created_by, created_at)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![target_user_id, category_id, actor_id, now],
+            )?;
+        }
+        // Scope changes affect authorization immediately, so clear the target's sessions.
+        tx.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1",
+            params![target_user_id],
+        )?;
+        let details = if selected.is_empty() {
+            "forums: none".to_string()
+        } else {
+            format!(
+                "forums: {}",
+                selected
+                    .iter()
+                    .map(|(_, name)| name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        };
+        record_audit_log(
+            &tx,
+            actor_id,
+            "update_forum_moderator_scopes",
+            "user",
+            target_user_id,
+            &details,
+        )?;
+        tx.commit()?;
+        Ok(Some((username, selected.len())))
     }
 
     pub fn set_user_moderator(
@@ -904,8 +1134,12 @@ impl Db {
         let q = query.trim();
         let like = format!("%{q}%");
         let role_clause = match filter {
-            "staff" => "(u.is_admin = 1 OR COALESCE(u.is_moderator, 0) = 1)",
-            "moderators" => "COALESCE(u.is_moderator, 0) = 1",
+            "staff" => {
+                "(u.is_admin = 1 OR COALESCE(u.is_moderator, 0) = 1 OR EXISTS(SELECT 1 FROM forum_moderators fm WHERE fm.user_id = u.id))"
+            }
+            "moderators" => {
+                "(COALESCE(u.is_moderator, 0) = 1 OR EXISTS(SELECT 1 FROM forum_moderators fm WHERE fm.user_id = u.id))"
+            }
             "banned" => "COALESCE(u.is_banned, 0) = 1",
             _ => "1 = 1",
         };
@@ -930,7 +1164,8 @@ impl Db {
                         u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
                         u.email_verified_at, u.post_count, u.created_at,
                         EXISTS(SELECT 1 FROM user_mutes m WHERE m.user_id=u.id AND m.expires_at>?1) AS is_muted,
-                        (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS active_sessions
+                        (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS active_sessions,
+                        (SELECT COUNT(*) FROM forum_moderators fm WHERE fm.user_id = u.id) AS forum_scope_count
                  FROM users u
                  WHERE {role_clause}
                  ORDER BY u.is_admin DESC, u.is_moderator DESC, u.id ASC
@@ -949,6 +1184,7 @@ impl Db {
                     role_label: r.get(5)?,
                     is_admin: r.get::<_, i64>(6)? == 1,
                     is_moderator: r.get::<_, i64>(7)? == 1,
+                    forum_scope_count: r.get(14)?,
                     is_banned: r.get::<_, i64>(8)? == 1,
                     is_muted: r.get::<_, i64>(12)? == 1,
                     email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
@@ -966,7 +1202,8 @@ impl Db {
                         u.role_label, u.is_admin, COALESCE(u.is_moderator, 0), COALESCE(u.is_banned, 0),
                         u.email_verified_at, u.post_count, u.created_at,
                         EXISTS(SELECT 1 FROM user_mutes m WHERE m.user_id=u.id AND m.expires_at>?2) AS is_muted,
-                        (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?2) AS active_sessions
+                        (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id AND s.expires_at > ?2) AS active_sessions,
+                        (SELECT COUNT(*) FROM forum_moderators fm WHERE fm.user_id = u.id) AS forum_scope_count
                  FROM users u
                  WHERE {role_clause} AND (u.username LIKE ?1 OR COALESCE(u.email, '') LIKE ?1)
                  ORDER BY u.is_admin DESC, u.is_moderator DESC, u.id ASC
@@ -985,6 +1222,7 @@ impl Db {
                     role_label: r.get(5)?,
                     is_admin: r.get::<_, i64>(6)? == 1,
                     is_moderator: r.get::<_, i64>(7)? == 1,
+                    forum_scope_count: r.get(14)?,
                     is_banned: r.get::<_, i64>(8)? == 1,
                     is_muted: r.get::<_, i64>(12)? == 1,
                     email_verified: verified_at.as_deref().is_some_and(|s| !s.is_empty()),
