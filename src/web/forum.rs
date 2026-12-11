@@ -15,6 +15,33 @@ use std::time::Instant;
 pub(crate) const THREADS_PER_PAGE: usize = 25;
 pub(crate) const POSTS_PER_PAGE: usize = 20;
 const MAX_TAG_CHARS: usize = 32;
+const FORUM_SECTION_THREAD_LIMIT: usize = 8;
+
+fn build_forum_thread_sections(
+    forums: impl IntoIterator<Item = Category>,
+    threads: &[ThreadSummary],
+) -> Vec<ForumThreadSection> {
+    forums
+        .into_iter()
+        .filter(|forum| !forum.is_category())
+        .map(|forum| {
+            let forum_threads = if forum.is_forum() {
+                threads
+                    .iter()
+                    .filter(|thread| thread.category_id == forum.id)
+                    .take(FORUM_SECTION_THREAD_LIMIT)
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            ForumThreadSection {
+                forum,
+                threads: forum_threads,
+            }
+        })
+        .collect()
+}
 
 pub(crate) fn not_found_response(
     state: &AppState,
@@ -1378,8 +1405,12 @@ pub(crate) async fn category_page(
         .db
         .list_child_nodes_for(cat.id, actor)
         .unwrap_or_default();
-    let mut all_threads = if cat.is_category() {
-        Vec::new()
+    let is_category_node = cat.is_category();
+    let mut all_threads = if is_category_node {
+        match state.db.list_new_posts_for(actor) {
+            Ok(v) => v,
+            Err(err) => return db_error_response(&state, err, "category_section_threads"),
+        }
     } else {
         match state.db.list_category_threads_for(&cat.slug, actor) {
             Ok(v) => v,
@@ -1387,6 +1418,11 @@ pub(crate) async fn category_page(
         }
     };
     apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
+    let forum_sections = if is_category_node {
+        build_forum_thread_sections(child_nodes.iter().cloned(), &all_threads)
+    } else {
+        Vec::new()
+    };
 
     let active_sort = normalize_category_sort(q.sort.as_deref());
     let active_prefix = q
@@ -1411,27 +1447,31 @@ pub(crate) async fn category_page(
         ForumFilterPanel::default()
     };
 
-    let mut filtered_threads: Vec<ThreadSummary> = all_threads
-        .into_iter()
-        .filter(|thread| {
-            let prefix_ok = active_prefix.is_empty()
-                || thread
-                    .tags
-                    .iter()
-                    .any(|tag| tag.trim().eq_ignore_ascii_case(&active_prefix))
-                || thread
-                    .prefix
-                    .as_deref()
-                    .map(str::trim)
-                    .is_some_and(|p| p.eq_ignore_ascii_case(&active_prefix));
-            let status_ok = match active_status {
-                "unanswered" => thread.reply_count == 0,
-                "guides" => thread.is_wiki,
-                _ => true,
-            };
-            prefix_ok && status_ok
-        })
-        .collect();
+    let mut filtered_threads: Vec<ThreadSummary> = if is_category_node {
+        Vec::new()
+    } else {
+        all_threads
+            .into_iter()
+            .filter(|thread| {
+                let prefix_ok = active_prefix.is_empty()
+                    || thread
+                        .tags
+                        .iter()
+                        .any(|tag| tag.trim().eq_ignore_ascii_case(&active_prefix))
+                    || thread
+                        .prefix
+                        .as_deref()
+                        .map(str::trim)
+                        .is_some_and(|p| p.eq_ignore_ascii_case(&active_prefix));
+                let status_ok = match active_status {
+                    "unanswered" => thread.reply_count == 0,
+                    "guides" => thread.is_wiki,
+                    _ => true,
+                };
+                prefix_ok && status_ok
+            })
+            .collect()
+    };
 
     match active_sort {
         "newest" => filtered_threads.sort_by_key(|thread| std::cmp::Reverse(thread.id)),
@@ -1509,6 +1549,29 @@ pub(crate) async fn category_page(
         ));
     }
     seo.breadcrumb_schema_json = breadcrumb_schema(breadcrumbs);
+    if is_category_node {
+        return render_html(CategoryPageTemplate {
+            ui: chrome.ui,
+            base_path: chrome.base_path,
+            active_tab: "forums".into(),
+            document_title,
+            canonical_url: seo.canonical_url,
+            meta_description: seo.meta_description,
+            og_image_url: seo.og_image_url,
+            breadcrumb_schema_json: seo.breadcrumb_schema_json,
+            category: cat,
+            category_path,
+            forum_sections,
+            stats,
+            site_name: chrome.site_name,
+            logo_url: chrome.logo_url,
+            is_admin: chrome.session.is_admin,
+            account_name: chrome.session.account_name,
+            account_avatar_url: chrome.session.account_avatar_url,
+            csrf_token: chrome.session.csrf_token,
+            render_us: start.elapsed().as_micros(),
+        });
+    }
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,

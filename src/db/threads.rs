@@ -131,6 +131,16 @@ use crate::models::{
 };
 use crate::permissions::Actor;
 
+struct NewThread<'a> {
+    category_id: i64,
+    author_id: i64,
+    title: &'a str,
+    tags: &'a [String],
+    prefix: Option<&'a str>,
+    body_md: &'a str,
+    is_wiki: bool,
+}
+
 impl Db {
     pub fn get_stats(&self) -> Result<ForumStats> {
         let conn = self.conn.lock().unwrap();
@@ -896,7 +906,16 @@ impl Db {
             .filter(|tag| !tag.is_empty())
             .map(|tag| vec![tag.to_string()])
             .unwrap_or_default();
-        self.create_thread_with_tags(category_id, author_id, title, &tags, body_md, is_wiki)
+        let prefix = prefix.map(str::trim).filter(|tag| !tag.is_empty());
+        self.create_thread_record(NewThread {
+            category_id,
+            author_id,
+            title,
+            tags: &tags,
+            prefix,
+            body_md,
+            is_wiki,
+        })
     }
 
     pub fn create_thread_with_tags(
@@ -908,6 +927,29 @@ impl Db {
         body_md: &str,
         is_wiki: bool,
     ) -> Result<(i64, String)> {
+        // User-entered composer tags stay in thread_tags and render in the meta
+        // row. A prefix is only assigned later by an explicit moderation action.
+        self.create_thread_record(NewThread {
+            category_id,
+            author_id,
+            title,
+            tags,
+            prefix: None,
+            body_md,
+            is_wiki,
+        })
+    }
+
+    fn create_thread_record(&self, new_thread: NewThread<'_>) -> Result<(i64, String)> {
+        let NewThread {
+            category_id,
+            author_id,
+            title,
+            tags,
+            prefix,
+            body_md,
+            is_wiki,
+        } = new_thread;
         let conn = self.conn.lock().unwrap();
         let slug = slugify(title);
         let now = Utc::now().to_rfc3339();
@@ -918,7 +960,6 @@ impl Db {
             .filter(|tag| !tag.is_empty())
             .filter(|tag| seen.insert(tag.to_ascii_lowercase()))
             .collect();
-        let prefix = clean_tags.first().copied();
         let prefix_color = "#1d5fa7";
 
         conn.execute(

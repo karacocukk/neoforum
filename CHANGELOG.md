@@ -2,6 +2,19 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [1.0.4] - 2026-12-11
+
+### Forum navigation and category pages
+
+- Give category pages a dedicated layout: the category title and description are followed by one section per child forum, each with its own description and up to eight recent threads. Category pages no longer render the feed tab strip or the separate sub-forums table.
+- Hide the global feed tab strip on individual forum pages while keeping the `/forums` index and the Latest, New posts, Unanswered, Popular, Guides, and Followed feeds unchanged.
+- Keep the `/forums` directory on its group-based layout, separate from the category page template.
+
+### Tags and thread creation
+
+- Keep composer-added tags in the thread meta row instead of automatically promoting the first tag to the title prefix. Legacy or moderator-assigned prefixes still render before the title.
+- Update the composer label to **Tags** / **Etiketler** to match the multi-tag editor.
+
 ## [1.0.3] - 2026-12-11
 
 ### Moderation

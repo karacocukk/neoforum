@@ -2695,6 +2695,10 @@ async fn thread_creation_accepts_multiple_tags_and_filters_by_any_tag() {
         .find(|thread| thread.title == "Multi tag thread")
         .expect("created thread");
     assert_eq!(thread.tags, vec!["iPhone 18", "Guide"]);
+    assert!(
+        thread.prefix.is_none(),
+        "composer tags must not be promoted to a title prefix automatically"
+    );
 
     let too_many_tags = send_http(
         addr,
@@ -2715,6 +2719,19 @@ async fn thread_creation_accepts_multiple_tags_and_filters_by_any_tag() {
     assert!(page.body.contains(">iPhone 18<"));
     assert!(page.body.contains(">Guide<"));
     assert!(page.body.contains("href=\"/tags?tag=Guide\""));
+
+    let row_start = page
+        .body
+        .find("class=\"thread-row")
+        .expect("thread row is rendered");
+    let row_body = &page.body[row_start..];
+    let row_end = row_body.find("</article>").expect("thread row closes");
+    let row = &row_body[..row_end];
+    let title_position = row.find("Multi tag thread").expect("thread title in row");
+    let first_tag_position = row.find(">iPhone 18<").expect("first tag in row");
+    let second_tag_position = row.find(">Guide<").expect("second tag in row");
+    assert!(first_tag_position > title_position);
+    assert!(second_tag_position > title_position);
 
     let tag_page = send_http(
         addr,
@@ -2891,6 +2908,132 @@ async fn new_thread_picker_keeps_forum_hierarchy() {
 }
 
 #[tokio::test]
+async fn category_page_lists_child_forum_threads_inline_without_tabs() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let community = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "category",
+                parent_id: None,
+                name: "NeoTiler & Community",
+                custom_slug: None,
+                description: "Product releases, community news, and Mac workflow discussion.",
+                sort_order: None,
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+    let announcements = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: Some(community),
+                name: "Announcements & Releases",
+                custom_slug: None,
+                description: "Official updates and release notes.",
+                sort_order: Some(1),
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+    let general = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: Some(community),
+                name: "General & Community",
+                custom_slug: None,
+                description: "Favorite Mac apps, indie software discussions, and community talk.",
+                sort_order: Some(2),
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "everyone",
+                post_access: "members",
+                reply_access: "members",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+    for index in 0..9 {
+        db.create_thread(
+            announcements,
+            1,
+            &format!("Announcement thread {index}"),
+            None,
+            "Body",
+            false,
+        )
+        .unwrap();
+    }
+    db.create_thread(general, 1, "General discussion thread", None, "Body", false)
+        .unwrap();
+    let category = db.get_category_by_id(community).unwrap().unwrap();
+    let addr = spawn_app(AppState::new(db)).await;
+
+    let page = send_http(
+        addr,
+        "GET",
+        &format!("/forums/{}.{}/", category.slug, community),
+        None,
+        &[("Host", "forum.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(page.status, 200);
+    assert!(!page.body.contains("class=\"nf-tabs\""));
+    assert!(!page.body.contains("subforums-heading"));
+    assert!(!page.body.contains("Sub-forums"));
+    assert!(!page.body.contains("class=\"node-row\""));
+    assert!(page.body.contains("Announcements &amp; Releases"));
+    assert!(page.body.contains("Official updates and release notes."));
+    assert!(page.body.contains("General &amp; Community"));
+    assert!(page
+        .body
+        .contains("Favorite Mac apps, indie software discussions, and community talk."));
+
+    let announcements_start = page
+        .body
+        .find("Announcements &amp; Releases")
+        .expect("announcements section");
+    let general_start = page
+        .body
+        .find("General &amp; Community")
+        .expect("general section");
+    let announcements_section = &page.body[announcements_start..general_start];
+    assert_eq!(
+        announcements_section.matches("class=\"thread-row").count(),
+        8,
+        "each child forum section is capped at eight recent threads"
+    );
+    assert!(announcements_section.contains("Announcement thread 8"));
+    assert!(page.body.contains("General discussion thread"));
+}
+
+#[tokio::test]
 async fn category_page_supports_local_prefix_status_and_sort_filters() {
     let db = Db::open(":memory:").unwrap();
     db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
@@ -2946,6 +3089,7 @@ async fn category_page_supports_local_prefix_status_and_sort_filters() {
     )
     .await;
     assert_eq!(unfiltered.status, 200);
+    assert!(!unfiltered.body.contains("class=\"nf-tabs\""));
     assert!(unfiltered.body.contains("MacBook Deal Thread"));
     assert!(unfiltered.body.contains("MacBook Guide Thread"));
     assert!(unfiltered.body.contains("Sort by"));

@@ -1318,7 +1318,7 @@ dependencies = [
 
 [[package]]
 name = "neo_forum"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "ammonia",
  "argon2",

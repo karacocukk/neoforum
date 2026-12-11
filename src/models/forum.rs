@@ -259,6 +259,22 @@ impl ThreadSummary {
             &format!("/tags?tag={}", encode_tag_component(tag)),
         )
     }
+
+    /// Only an explicitly assigned/imported legacy prefix stays in the classic
+    /// position before the title. Composer tags rendered for new threads stay
+    /// in the thread meta row until a moderator assigns a prefix.
+    pub fn primary_tag(&self) -> Option<&str> {
+        self.prefix.as_deref()
+    }
+
+    pub fn extra_tags(&self) -> Vec<&str> {
+        let primary = self.primary_tag();
+        self.tags
+            .iter()
+            .filter(|tag| Some(tag.as_str()) != primary)
+            .map(String::as_str)
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -317,6 +333,22 @@ impl ThreadDetail {
             base_path,
             &format!("/tags?tag={}", encode_tag_component(tag)),
         )
+    }
+
+    /// Only an explicitly assigned/imported legacy prefix stays in the classic
+    /// position before the title. Composer tags rendered for new threads stay
+    /// in the thread meta row until a moderator assigns a prefix.
+    pub fn primary_tag(&self) -> Option<&str> {
+        self.prefix.as_deref()
+    }
+
+    pub fn extra_tags(&self) -> Vec<&str> {
+        let primary = self.primary_tag();
+        self.tags
+            .iter()
+            .filter(|tag| Some(tag.as_str()) != primary)
+            .map(String::as_str)
+            .collect()
     }
 }
 

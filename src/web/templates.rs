@@ -36,6 +36,11 @@ pub(crate) struct ForumFilterPanel {
     pub(crate) active_chips: Vec<ActiveFilterChip>,
 }
 
+pub(crate) struct ForumThreadSection {
+    pub(crate) forum: Category,
+    pub(crate) threads: Vec<ThreadSummary>,
+}
+
 #[derive(Template)]
 #[template(path = "forum/trending.html")]
 pub(crate) struct TrendingTemplate {
@@ -92,6 +97,30 @@ pub(crate) struct ForumsTemplate {
     pub(crate) website_schema_json: String,
     pub(crate) breadcrumb_schema_json: String,
     pub(crate) groups: Vec<ForumGroup>,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
+}
+
+#[derive(Template)]
+#[template(path = "forum/category.html")]
+pub(crate) struct CategoryPageTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) active_tab: String,
+    pub(crate) document_title: String,
+    pub(crate) canonical_url: String,
+    pub(crate) meta_description: String,
+    pub(crate) og_image_url: String,
+    pub(crate) breadcrumb_schema_json: String,
+    pub(crate) category: Category,
+    pub(crate) category_path: Vec<Category>,
+    pub(crate) forum_sections: Vec<ForumThreadSection>,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,
