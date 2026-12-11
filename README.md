@@ -61,6 +61,8 @@ docker build -t neoforum .
 docker run --rm -p 8080:8080 -v neoforum_data:/data neoforum
 ```
 
+This is a quick local evaluation container. [Deploy it](#deploy-it) covers a persistent server installation with HTTPS.
+
 ### Configuration
 
 By default NeoForum binds to `127.0.0.1:8080` and creates `neo_forum.db` in the working directory.
@@ -103,7 +105,7 @@ NeoForum is designed for one small Linux server behind Caddy or Nginx: a single 
 | Disk | 5 GB SSD | Grows with the database, uploads, and backup archives |
 | Network | Public IPv4 + domain | Required for HTTPS through Caddy or Nginx |
 
-Pick one of the three paths below. The full reference — environment variables, subpath mounts, backups, upgrades, and rollbacks — is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Choose **Docker Compose** or **systemd** for the application, then put one of the HTTPS proxy examples in front of it. The full reference — environment variables, subpath mounts, backups, upgrades, and rollbacks — is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ### Docker Compose
 
@@ -111,7 +113,7 @@ Pick one of the three paths below. The full reference — environment variables,
 docker compose up -d --build
 ```
 
-The repository's `docker-compose.yml` builds the image, binds `127.0.0.1:8080` for a local reverse proxy, and keeps the database and uploads in the `neoforum_data` volume. Once TLS is in front of it, set `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` in your shell or a `.env` file next to the compose file.
+The repository's [`docker-compose.yml`](docker-compose.yml) builds the image, binds `127.0.0.1:8080` for a local reverse proxy, and keeps the database and uploads in the `neoforum_data` volume. Once TLS is in front of it, set `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` in your shell or a `.env` file next to the compose file.
 
 ### systemd
 
@@ -128,11 +130,11 @@ sudo systemctl enable --now neoforum
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-The unit stores the database and uploads under `/var/lib/neoforum` and already sets `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` for an HTTPS proxy.
+The [`deploy/neoforum.service`](deploy/neoforum.service) unit stores the database and uploads under `/var/lib/neoforum` and already sets `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` for an HTTPS proxy.
 
 ### HTTPS reverse proxy
 
-Copy `deploy/Caddyfile.example` (automatic TLS) or `deploy/nginx.conf.example` (Certbot certificates), replace the domain, and point it at `127.0.0.1:8080`. The nginx example raises the upload body-size cap, and both show a commented subpath mount for `NEOFORUM_BASE_PATH`; the live demo runs under `/social` this way.
+Copy [`deploy/Caddyfile.example`](deploy/Caddyfile.example) (automatic TLS) or [`deploy/nginx.conf.example`](deploy/nginx.conf.example) (Certbot certificates), replace the domain, and point it at `127.0.0.1:8080`. The nginx example raises the upload body-size cap, and both show a commented subpath mount for `NEOFORUM_BASE_PATH`; the live demo runs under `/social` this way.
 
 ## Feature tour
 
