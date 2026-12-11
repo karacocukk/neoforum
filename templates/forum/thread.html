@@ -25,25 +25,14 @@
 <div class="thread-view">
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
   <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
+  {% for crumb in category_path %}
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="{{ base_path }}/forums">{{ ui.nav_forum_list }}</a>
-  <span class="crumb-sep">&rsaquo;</span>
-  <a href="{{ thread.category_href(base_path) }}">{{ thread.category_name }}</a>
+  <a href="{{ crumb.href(base_path) }}">{{ crumb.name }}</a>
+  {% endfor %}
 </nav>
 
 <header class="thread-header">
   <div class="thread-header-title">
-    {% if thread.tags.is_empty() %}
-    {% match thread.prefix %}
-    {% when Some with (pfx) %}
-    <span class="nf-prefix nf-prefix-lg nf-prefix-{{ thread.prefix_tone() }}">{{ pfx }}</span>
-    {% when None %}
-    {% endmatch %}
-    {% else %}
-    {% for tag in thread.tags %}
-    <span class="nf-prefix nf-prefix-lg nf-prefix-{{ thread.tag_tone(tag) }}">{{ tag }}</span>
-    {% endfor %}
-    {% endif %}
     <h1>{{ thread.title }}</h1>
     {% if thread.is_locked %}
     <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
@@ -58,6 +47,19 @@
     <span class="thread-meta-item" aria-label="{{ ui.start_date }}: {{ thread.created_display }}"><span class="thread-meta-label" aria-hidden="true">{{ ui.start_date }}</span> <time datetime="{{ thread.created_at_raw }}" data-local-time>{{ thread.created_display }}</time></span>
     <span class="thread-meta-item">{{ thread.reply_count }} {% if thread.reply_count == 1 %}{{ ui.reply_count_singular }}{% else %}{{ ui.reply_count }}{% endif %}</span>
     <span class="thread-meta-item">{{ thread.view_count }} {{ ui.view_count }}</span>
+    {% if !thread.tags.is_empty() %}
+    <span class="thread-meta-item thread-meta-tags">
+      {% for tag in thread.tags %}
+      <span class="nf-prefix nf-prefix-{{ thread.tag_tone(tag) }}">{{ tag }}</span>
+      {% endfor %}
+    </span>
+    {% else %}
+    {% match thread.prefix %}
+    {% when Some with (pfx) %}
+    <span class="thread-meta-item thread-meta-tags"><span class="nf-prefix nf-prefix-{{ thread.prefix_tone() }}">{{ pfx }}</span></span>
+    {% when None %}
+    {% endmatch %}
+    {% endif %}
   </div>
 </header>
 
@@ -190,10 +192,10 @@
 <div class="thread-bottom-bar">
   <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
     <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
+    {% for crumb in category_path %}
     <span class="crumb-sep">&rsaquo;</span>
-    <a href="{{ base_path }}/forums">{{ ui.nav_forum_list }}</a>
-    <span class="crumb-sep">&rsaquo;</span>
-    <a href="{{ thread.category_href(base_path) }}">{{ thread.category_name }}</a>
+    <a href="{{ crumb.href(base_path) }}">{{ crumb.name }}</a>
+    {% endfor %}
   </nav>
 
   <div class="thread-share-bar">

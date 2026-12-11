@@ -1,7 +1,7 @@
 use crate::{
     i18n::UiText,
     mail::resolve_public_base_url,
-    models::{classify_prefix_tone, Pagination, ThreadSummary},
+    models::{classify_prefix_tone, Category, Pagination, ThreadSummary},
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
@@ -78,6 +78,24 @@ fn paginate_vec<T>(
     let offset = pagination.offset(per_page);
     let page_items = items.into_iter().skip(offset).take(per_page).collect();
     (page_items, pagination)
+}
+
+fn category_breadcrumb_path(categories: &[Category], category_id: i64) -> Vec<Category> {
+    let mut path = Vec::new();
+    let mut current = categories
+        .iter()
+        .find(|category| category.id == category_id);
+    for _ in 0..32 {
+        let Some(category) = current else {
+            break;
+        };
+        path.push(category.clone());
+        current = category
+            .parent_id
+            .and_then(|parent_id| categories.iter().find(|parent| parent.id == parent_id));
+    }
+    path.reverse();
+    path
 }
 
 fn encode_query_component(value: &str) -> String {
@@ -429,6 +447,7 @@ async fn index_trending_with_title(
         website_schema_json: seo.website_schema_json,
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
+        category_path: Vec::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -502,6 +521,7 @@ pub(crate) async fn new_posts_page(
         website_schema_json: seo.website_schema_json,
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
+        category_path: Vec::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -575,6 +595,7 @@ pub(crate) async fn unanswered_page(
         website_schema_json: seo.website_schema_json,
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
+        category_path: Vec::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -651,6 +672,7 @@ pub(crate) async fn followed_threads_page(
         website_schema_json: seo.website_schema_json,
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
+        category_path: Vec::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -724,6 +746,7 @@ pub(crate) async fn popular_threads_page(
         website_schema_json: seo.website_schema_json,
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
+        category_path: Vec::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -815,6 +838,7 @@ pub(crate) async fn guides_page(
         website_schema_json: seo.website_schema_json,
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
+        category_path: Vec::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -1321,6 +1345,7 @@ pub(crate) async fn category_page(
     };
     let stats = default_stats(&state.db);
     let title = cat.name.clone();
+    let category_path = category_breadcrumb_path(&categories, cat.id);
     let document_title = compose_paginated_document_title(
         &title,
         &chrome.site_name,
@@ -1334,7 +1359,7 @@ pub(crate) async fn category_page(
         pagination.page_url(pagination.current_page)
     };
     let robots_noindex = forum_filter.has_active;
-    let seo = page_seo(
+    let mut seo = page_seo(
         &state,
         &headers,
         PageSeoInput {
@@ -1348,6 +1373,17 @@ pub(crate) async fn category_page(
             ui: &chrome.ui,
         },
     );
+    let mut breadcrumbs = vec![(
+        chrome.ui.nav_forums.clone(),
+        canonical_page_url(&state, &headers, &state.url("/")),
+    )];
+    for ancestor in &category_path {
+        breadcrumbs.push((
+            ancestor.name.clone(),
+            canonical_page_url(&state, &headers, &ancestor.href(&state.base_path)),
+        ));
+    }
+    seo.breadcrumb_schema_json = breadcrumb_schema(breadcrumbs);
     render_html(TrendingTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
@@ -1362,6 +1398,7 @@ pub(crate) async fn category_page(
         website_schema_json: seo.website_schema_json,
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: Some(cat),
+        category_path,
         can_post_in_category,
         child_nodes,
         forum_filter,
@@ -1640,18 +1677,22 @@ pub(crate) async fn thread_page(
         .unwrap_or_else(|| absolute_asset_url(&public_base, &fallback_logo, &state.base_path));
     let category_canonical_url =
         canonical_page_url(&state, &headers, &state.url(&thread.category_url()));
-    let breadcrumb_schema_json = breadcrumb_schema(vec![
-        (
-            chrome.ui.nav_forums.clone(),
-            canonical_page_url(&state, &headers, &state.url("/")),
-        ),
-        (
-            chrome.ui.nav_forum_list.clone(),
-            canonical_page_url(&state, &headers, &state.url("/forums")),
-        ),
-        (thread.category_name.clone(), category_canonical_url.clone()),
-        (thread.title.clone(), thread_base_url.clone()),
-    ]);
+    let category_path = match state.db.list_categories_for(actor) {
+        Ok(categories) => category_breadcrumb_path(&categories, thread.category_id),
+        Err(_) => Vec::new(),
+    };
+    let mut breadcrumbs = vec![(
+        chrome.ui.nav_forums.clone(),
+        canonical_page_url(&state, &headers, &state.url("/")),
+    )];
+    for ancestor in &category_path {
+        breadcrumbs.push((
+            ancestor.name.clone(),
+            canonical_page_url(&state, &headers, &ancestor.href(&state.base_path)),
+        ));
+    }
+    breadcrumbs.push((thread.title.clone(), thread_base_url.clone()));
+    let breadcrumb_schema_json = breadcrumb_schema(breadcrumbs);
     let encoded_url = encode_query_component(&thread_base_url);
     let encoded_title = encode_query_component(&thread.title);
     let share_links = vec![
@@ -1819,6 +1860,7 @@ pub(crate) async fn thread_page(
         og_image_url,
         active_tab: "trending".into(),
         thread,
+        category_path,
         posts,
         pagination,
         sort_by_reactions,

@@ -26,10 +26,10 @@
 {% when Some with (cat) %}
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
   <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
+  {% for crumb in category_path %}
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="{{ base_path }}/forums">{{ ui.nav_forum_list }}</a>
-  <span class="crumb-sep">&rsaquo;</span>
-  <span>{{ cat.name }}</span>
+  <a href="{{ crumb.href(base_path) }}">{{ crumb.name }}</a>
+  {% endfor %}
 </nav>
 {% when None %}
 {% if active_tab == "followed" %}

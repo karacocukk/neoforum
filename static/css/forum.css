@@ -1150,6 +1150,13 @@ html[data-theme="dark"] .thread-header h1 {
   align-items: center;
   gap: 6px 0;
 }
+
+.thread-meta-tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .thread-meta-item + .thread-meta-item::before {
   content: "\00b7";
   display: inline-block;
