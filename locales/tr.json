@@ -207,6 +207,7 @@
   "guides_page_subtitle": "Topluluğun katkılarıyla hazırlanan rehberler ve başvuru konuları.",
   "thread_label": "Etiket",
   "thread_label_placeholder": "Kısa bir etiket ekleyin",
+  "prefix_remove": "Etiketi kaldır",
   "thread_title_label": "Konu başlığı",
   "thread_title_placeholder": "Konuyu anlatan bir başlık yazın...",
   "thread_body_label": "Mesaj",

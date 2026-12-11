@@ -95,6 +95,12 @@ pub(crate) async fn new_thread_form(
         .cloned()
         .collect();
     let forum_picker_nodes = build_forum_picker_nodes(&all_categories, actor);
+    let visible_category_ids: Vec<i64> =
+        all_categories.iter().map(|category| category.id).collect();
+    let prefix_suggestions = state
+        .db
+        .list_thread_prefixes(&visible_category_ids, 200)
+        .unwrap_or_default();
     let stats = default_stats(&state.db);
     let attachment_max_kb = state.db.forum_extended_settings().upload_max_kb;
     let composer_preview_url = state.url("/preview-body");
@@ -110,6 +116,7 @@ pub(crate) async fn new_thread_form(
         active_tab: "new".into(),
         categories,
         forum_picker_nodes,
+        prefix_suggestions,
         stats,
         selected_category_id: selected,
         attachment_max_kb,

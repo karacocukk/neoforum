@@ -2017,6 +2017,129 @@ html[data-theme="dark"] .quick-reply-head {
   }
 }
 
+.prefix-chip-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 44px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-surface);
+}
+
+.prefix-chip-field:focus-within {
+  border-color: var(--steel);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--steel) 10%, transparent);
+}
+
+.thread-form .prefix-chip-field .prefix-chip-input {
+  flex: 1 1 140px;
+  min-width: 80px;
+  width: auto;
+  min-height: 30px;
+  padding: 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  font-size: 0.92rem;
+}
+
+.prefix-chip-field.has-value .prefix-chip-input {
+  display: none;
+}
+
+.prefix-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px 5px 4px 9px;
+  border-radius: 999px;
+  background: var(--bg-zebra);
+  border: 1px solid var(--border-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.prefix-chip[hidden] {
+  display: none;
+}
+
+.prefix-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prefix-chip-remove {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  place-items: center;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.prefix-chip-remove:hover,
+.prefix-chip-remove:focus-visible {
+  background: var(--border-soft);
+  color: var(--text);
+  outline: none;
+}
+
+.prefix-suggestions {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border-btn);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+}
+
+.prefix-suggestions[hidden] {
+  display: none !important;
+}
+
+.prefix-suggestion {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prefix-suggestion:hover,
+.prefix-suggestion.is-active {
+  background: var(--bg-zebra);
+  color: var(--text);
+}
+
+
 .forum-picker {
   position: relative;
 }

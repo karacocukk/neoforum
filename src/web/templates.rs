@@ -167,6 +167,7 @@ pub(crate) struct NewThreadTemplate {
     pub(crate) active_tab: String,
     pub(crate) categories: Vec<Category>,
     pub(crate) forum_picker_nodes: Vec<ForumPickerNode>,
+    pub(crate) prefix_suggestions: Vec<String>,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,

@@ -1,6 +1,8 @@
 use super::{db_language, parse_age_hours, record_audit_log, Db};
 use chrono::Utc;
-use rusqlite::{params, Connection, OptionalExtension, Result, TransactionBehavior};
+use rusqlite::{
+    params, params_from_iter, Connection, OptionalExtension, Result, TransactionBehavior,
+};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -912,6 +914,37 @@ impl Db {
         )?;
 
         Ok((thread_id, slug))
+    }
+
+    pub fn list_thread_prefixes(&self, category_ids: &[i64], limit: usize) -> Result<Vec<String>> {
+        if category_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn.lock().unwrap();
+        let placeholders = vec!["?"; category_ids.len()].join(",");
+        let sql = format!(
+            "SELECT TRIM(prefix)
+             FROM threads
+             WHERE deleted_at IS NULL
+               AND prefix IS NOT NULL
+               AND TRIM(prefix) <> ''
+               AND LENGTH(TRIM(prefix)) <= 32
+               AND category_id IN ({placeholders})
+             GROUP BY LOWER(TRIM(prefix))
+             ORDER BY COUNT(*) DESC, LOWER(TRIM(prefix)) ASC
+             LIMIT ?"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(
+            params_from_iter(
+                category_ids
+                    .iter()
+                    .copied()
+                    .chain(std::iter::once(limit as i64)),
+            ),
+            |row| row.get::<_, String>(0),
+        )?;
+        rows.collect()
     }
 
     pub fn search_fts_for(&self, query: &str, actor: Actor) -> Result<Vec<SearchHit>> {

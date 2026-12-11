@@ -207,6 +207,7 @@
   "guides_page_subtitle": "Community-maintained guides, specs, and living reference threads.",
   "thread_label": "Prefix",
   "thread_label_placeholder": "Add a short label",
+  "prefix_remove": "Remove tag",
   "thread_title_label": "Thread title",
   "thread_title_placeholder": "Clear, descriptive title...",
   "thread_body_label": "Message",

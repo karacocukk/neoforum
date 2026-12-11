@@ -2737,6 +2737,33 @@ async fn new_thread_picker_keeps_forum_hierarchy() {
             },
         )
         .unwrap();
+    db.create_thread(
+        iphone18,
+        1,
+        "iPhone 18 Pro impressions",
+        Some("iPhone 18"),
+        "Opening post",
+        false,
+    )
+    .unwrap();
+    db.create_thread(
+        iphone18,
+        1,
+        "iPhone 18 Pro Max impressions",
+        Some("iPhone 18"),
+        "Opening post",
+        false,
+    )
+    .unwrap();
+    db.create_thread(
+        iphone,
+        1,
+        "iPhone buying guide",
+        Some("Guide"),
+        "Opening post",
+        false,
+    )
+    .unwrap();
     let (admin_cookie, _, _) = login_session(&db, "admin", "strong-pass-1234");
     let addr = spawn_app(AppState::new(db)).await;
 
@@ -2751,6 +2778,10 @@ async fn new_thread_picker_keeps_forum_hierarchy() {
     .await;
     assert_eq!(page.status, 200);
     assert!(page.body.contains("data-forum-picker"));
+    assert!(page.body.contains("data-prefix-field"));
+    assert!(page.body.contains("id=\"prefix-suggestions\""));
+    assert!(page.body.contains("<option value=\"iPhone 18\"></option>"));
+    assert!(page.body.contains("<option value=\"Guide\"></option>"));
     assert!(page
         .body
         .contains("data-parent-id=\"0\" data-name=\"Apple\" data-selectable=\"0\""));
