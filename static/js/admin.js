@@ -10,6 +10,89 @@
     });
   });
 
+  var memberSearchForm = document.querySelector('[data-adm-member-search]');
+  if (memberSearchForm) {
+    var memberSearchInput = memberSearchForm.querySelector('[data-adm-member-search-input]');
+    var memberResults = document.querySelector('[data-adm-member-results]');
+    var memberCount = document.querySelector('[data-adm-member-count]');
+    var memberSearchTimer = null;
+    var memberSearchController = null;
+    var memberSearchSequence = 0;
+
+    var memberSearchUrl = function () {
+      var url = new URL(memberSearchForm.getAttribute('action'), window.location.origin);
+      var filterInput = memberSearchForm.querySelector('input[name="filter"]');
+      var query = memberSearchInput.value.trim();
+      if (filterInput && filterInput.value) url.searchParams.set('filter', filterInput.value);
+      if (query) url.searchParams.set('q', query);
+      else url.searchParams.delete('q');
+      return url;
+    };
+
+    var syncMemberFilterLinks = function (url) {
+      document.querySelectorAll('.adm-filter-tabs a').forEach(function (link) {
+        var next = new URL(link.getAttribute('href'), window.location.origin);
+        var query = url.searchParams.get('q');
+        if (query) next.searchParams.set('q', query);
+        else next.searchParams.delete('q');
+        link.setAttribute('href', next.pathname + next.search);
+      });
+    };
+
+    var renderMemberSearch = function (html, url) {
+      if (!memberResults) return;
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var results = doc.querySelector('[data-adm-member-results]');
+      if (!results) return;
+      memberResults.innerHTML = results.innerHTML;
+      var count = doc.querySelector('[data-adm-member-count]');
+      if (count && memberCount) memberCount.textContent = count.textContent;
+      syncMemberFilterLinks(url);
+      window.history.replaceState(null, '', url.pathname + url.search);
+    };
+
+    var runMemberSearch = function () {
+      if (!memberResults) return;
+      var url = memberSearchUrl();
+      var sequence = ++memberSearchSequence;
+      if (memberSearchController) memberSearchController.abort();
+      memberSearchController = window.AbortController ? new AbortController() : null;
+      memberResults.classList.add('is-loading');
+      memberResults.setAttribute('aria-busy', 'true');
+      var options = {
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'fetch' }
+      };
+      if (memberSearchController) options.signal = memberSearchController.signal;
+      fetch(url.pathname + url.search, options)
+        .then(function (response) {
+          return response.ok ? response.text() : null;
+        })
+        .then(function (html) {
+          if (html && sequence === memberSearchSequence) renderMemberSearch(html, url);
+        })
+        .catch(function () {})
+        .then(function () {
+          if (sequence !== memberSearchSequence || !memberResults) return;
+          memberResults.classList.remove('is-loading');
+          memberResults.removeAttribute('aria-busy');
+        });
+    };
+
+    var scheduleMemberSearch = function () {
+      clearTimeout(memberSearchTimer);
+      memberSearchTimer = setTimeout(runMemberSearch, 220);
+    };
+
+    memberSearchInput.addEventListener('input', scheduleMemberSearch);
+    memberSearchInput.addEventListener('search', scheduleMemberSearch);
+    memberSearchForm.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      clearTimeout(memberSearchTimer);
+      runMemberSearch();
+    });
+  }
+
   var globalModerator = document.getElementById('adm-global-moderator');
   if (globalModerator) {
     var forumScopeChecks = document.querySelectorAll('[data-forum-scope-checkbox]');

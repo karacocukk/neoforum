@@ -442,6 +442,7 @@ html[data-theme="dark"] .adm-kpi-pill.is-danger {
 }
 
 .adm-card {
+  min-width: 0;
   background: var(--adm-surface);
   border: 1px solid var(--adm-border);
   border-radius: 10px;
@@ -1045,15 +1046,29 @@ html[data-theme="dark"] .adm-danger-note {
   gap: 8px;
 }
 .adm-search-form input {
-  min-height: 36px;
+  height: 38px;
+  min-height: 38px;
   width: 240px;
-  padding: 6px 11px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-surface);
   color: var(--text);
   font: inherit;
   font-size: 0.86rem;
+  box-sizing: border-box;
+}
+.adm-search-form .adm-btn {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 0.86rem;
+}
+[data-adm-member-results] {
+  transition: opacity 0.15s ease;
+}
+[data-adm-member-results].is-loading {
+  opacity: 0.55;
 }
 
 .adm-table-wrap {

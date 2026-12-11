@@ -10,7 +10,7 @@
       <h2>{{ ui.admin_members_title }}</h2>
       <p>{{ ui.admin_members_hint }}</p>
     </div>
-    <span class="adm-count-chip">{{ pagination.total_items }}</span>
+    <span class="adm-count-chip" data-adm-member-count aria-live="polite">{{ pagination.total_items }}</span>
   </div>
 
   <div class="adm-toolbar">
@@ -21,13 +21,14 @@
       <a href="{{ base_path }}/admin/members?filter=banned{% if query != "" %}&amp;q={{ query }}{% endif %}" class="adm-tab{% if filter == "banned" %} is-active{% endif %}">{{ ui.admin_filter_banned }}</a>
     </div>
 
-    <form method="get" action="{{ base_path }}/admin/members" class="adm-search-form">
+    <form method="get" action="{{ base_path }}/admin/members" class="adm-search-form" data-adm-member-search role="search">
       {% if filter != "all" %}<input type="hidden" name="filter" value="{{ filter }}" />{% endif %}
-      <input type="search" name="q" value="{{ query }}" placeholder="{{ ui.admin_members_search_placeholder }}" aria-label="{{ ui.admin_members_search_placeholder }}" />
-      <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_search_btn }}</button>
+      <input type="search" name="q" value="{{ query }}" placeholder="{{ ui.admin_members_search_placeholder }}" aria-label="{{ ui.admin_members_search_placeholder }}" data-adm-member-search-input />
+      <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm adm-search-btn">{{ ui.admin_search_btn }}</button>
     </form>
   </div>
 
+  <div data-adm-member-results>
   {% if !members.is_empty() %}
   <div class="adm-table-wrap">
     <table class="adm-table">
@@ -118,5 +119,6 @@
     <p>{{ ui.admin_members_empty }}</p>
   </div>
   {% endif %}
+  </div>
 </section>
 {% endblock %}

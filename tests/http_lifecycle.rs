@@ -2860,6 +2860,9 @@ async fn forum_scoped_moderators_only_see_and_act_on_assigned_forums() {
         .body
         .contains(&format!("/admin/members/{scoped_id}/forum-moderation")));
     assert!(members_page.body.contains("Edit moderator access"));
+    assert!(members_page.body.contains("data-adm-member-search"));
+    assert!(members_page.body.contains("data-adm-member-results"));
+    assert!(members_page.body.contains("data-adm-member-count"));
     assert!(!members_page
         .body
         .contains(&format!("/users/{scoped_id}/moderator")));
