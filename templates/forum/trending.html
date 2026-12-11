@@ -84,8 +84,8 @@
   {% endmatch %}
 </div>
 
-<!-- Page navigation tabs (hidden on /followed: it is a personal list, not a public feed) -->
-{% if active_tab != "followed" %}
+<!-- Page navigation tabs (hidden on /followed and tag pages) -->
+{% if active_tab != "followed" && active_tab != "tags" %}
 <div class="nf-tabs-wrap">
 <div class="nf-tabs" role="tablist">
   {% if ui.nav_show_trending || (is_homepage && active_tab == "trending") %}<a href="{{ base_path }}/trending" class="nf-tab{% if active_tab == "trending" %} is-active{% endif %}">{{ ui.nav_latest }}</a>{% endif %}
@@ -303,18 +303,6 @@
           </span>
           {% endif %}
 
-          {% if t.tags.is_empty() %}
-          {% match t.prefix %}
-          {% when Some with (pfx) %}
-          <a href="{{ t.tag_href(base_path, pfx) }}" class="nf-prefix nf-prefix-{{ t.prefix_tone() }}">{{ pfx }}</a>
-          {% when None %}
-          {% endmatch %}
-          {% else %}
-          {% for tag in t.tags %}
-          <a href="{{ t.tag_href(base_path, tag) }}" class="nf-prefix nf-prefix-{{ t.tag_tone(tag) }}">{{ tag }}</a>
-          {% endfor %}
-          {% endif %}
-
           <a href="{{ t.href(base_path) }}" class="thread-title" data-preview-id="{{ t.id }}">{{ t.title }}</a>
         </div>
 
@@ -326,6 +314,21 @@
           </span>
           <span class="meta-dot meta-dot-category">&middot;</span>
           <a href="{{ t.category_href(base_path) }}" class="meta-cat">{{ t.category_name }}</a>
+          {% if !t.tags.is_empty() || t.prefix.is_some() %}
+          <span class="thread-meta-tags">
+            {% if t.tags.is_empty() %}
+            {% match t.prefix %}
+            {% when Some with (pfx) %}
+            <a href="{{ t.tag_href(base_path, pfx) }}" class="nf-prefix nf-prefix-{{ t.prefix_tone() }}">{{ pfx }}</a>
+            {% when None %}
+            {% endmatch %}
+            {% else %}
+            {% for tag in t.tags %}
+            <a href="{{ t.tag_href(base_path, tag) }}" class="nf-prefix nf-prefix-{{ t.tag_tone(tag) }}">{{ tag }}</a>
+            {% endfor %}
+            {% endif %}
+          </span>
+          {% endif %}
           {% if t.is_locked %}
           <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
           {% endif %}
