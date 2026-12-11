@@ -2714,6 +2714,29 @@ async fn thread_creation_accepts_multiple_tags_and_filters_by_any_tag() {
     assert_eq!(page.status, 200);
     assert!(page.body.contains(">iPhone 18<"));
     assert!(page.body.contains(">Guide<"));
+    assert!(page.body.contains("href=\"/tags?tag=Guide\""));
+
+    let tag_page = send_http(
+        addr,
+        "GET",
+        "/tags?tag=Guide",
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(tag_page.status, 200);
+    assert!(tag_page.body.contains("Multi tag thread"));
+    let missing_tag_page = send_http(
+        addr,
+        "GET",
+        "/tags?tag=iPad",
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert!(!missing_tag_page.body.contains("Multi tag thread"));
 
     let filter_by_second_tag = send_http(
         addr,

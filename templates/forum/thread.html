@@ -50,13 +50,13 @@
     {% if !thread.tags.is_empty() %}
     <span class="thread-meta-item thread-meta-tags">
       {% for tag in thread.tags %}
-      <span class="nf-prefix nf-prefix-{{ thread.tag_tone(tag) }}">{{ tag }}</span>
+      <a href="{{ thread.tag_href(base_path, tag) }}" class="nf-prefix nf-prefix-{{ thread.tag_tone(tag) }}">{{ tag }}</a>
       {% endfor %}
     </span>
     {% else %}
     {% match thread.prefix %}
     {% when Some with (pfx) %}
-    <span class="thread-meta-item thread-meta-tags"><span class="nf-prefix nf-prefix-{{ thread.prefix_tone() }}">{{ pfx }}</span></span>
+    <span class="thread-meta-item thread-meta-tags"><a href="{{ thread.tag_href(base_path, pfx) }}" class="nf-prefix nf-prefix-{{ thread.prefix_tone() }}">{{ pfx }}</a></span>
     {% when None %}
     {% endmatch %}
     {% endif %}

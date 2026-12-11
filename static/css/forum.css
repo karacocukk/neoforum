@@ -768,6 +768,18 @@ html[data-theme="dark"] .nf-filter-trigger.is-filtered {
   white-space: nowrap;
   vertical-align: 1px;
   margin-right: 6px;
+  text-decoration: none;
+}
+
+a.nf-prefix:hover,
+a.nf-prefix:focus-visible {
+  text-decoration: none;
+  filter: brightness(0.96);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.thread-meta-tags .nf-prefix {
+  margin-right: 0;
 }
 
 .nf-prefix-slate {

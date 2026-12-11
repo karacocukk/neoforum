@@ -19,6 +19,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 - Preserve the active forum when starting a thread from an empty category, so the new-thread form preselects that forum instead of falling back to the first available forum.
 - Replace the flat new-thread forum picker with a desktop hierarchical tree: category headings stay in place, child forums are indented, branches expand in place, and the selected value shows its full path. The native select remains as the no-JS and mobile fallback while the mobile picker is planned separately.
 - Turn the thread tag field into a multi-tag chip editor: **Enter** or a suggestion adds a gray chip (up to three), repeated tags are ignored, and existing tags appear as live suggestions while typing. Add the schema v19 `thread_tags` table, backfill existing prefixes, render every tag on thread lists/detail pages, and let prefix filters match any tag. The native prefix field and datalist remain as the no-JS fallback.
+- Make thread tags clickable: each tag opens `/tags?tag=...`, which lists every visible thread carrying that tag from every forum, with its own breadcrumb, pagination, and page title.
 - Center the active profile or account tab after fonts settle, sliding it into place once on load and correcting instantly on resize, while honoring `prefers-reduced-motion`.
 
 ## [1.0.2] - 2026-12-11

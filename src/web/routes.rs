@@ -78,6 +78,7 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         r
     };
     r.route("/new-posts", get(forum::new_posts_page))
+        .route("/tags", get(forum::tag_page))
         .route("/unanswered", get(forum::unanswered_page))
         .route("/guides", get(forum::guides_page))
         .route("/wikipost", get(forum::legacy_guides_redirect))

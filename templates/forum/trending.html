@@ -32,6 +32,16 @@
   {% endfor %}
 </nav>
 {% when None %}
+{% match tag_filter %}
+{% when Some with (tag) %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <a href="{{ base_path }}/tags">{{ ui.filter_prefix_title }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ tag }}</span>
+</nav>
+{% when None %}
 {% if active_tab == "followed" %}
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
   <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
@@ -47,6 +57,7 @@
   {% include "partials/account_nav.html" %}
 </section>
 {% endif %}
+{% endmatch %}
 {% endmatch %}
 
 <div class="page-head">
@@ -295,12 +306,12 @@
           {% if t.tags.is_empty() %}
           {% match t.prefix %}
           {% when Some with (pfx) %}
-          <span class="nf-prefix nf-prefix-{{ t.prefix_tone() }}">{{ pfx }}</span>
+          <a href="{{ t.tag_href(base_path, pfx) }}" class="nf-prefix nf-prefix-{{ t.prefix_tone() }}">{{ pfx }}</a>
           {% when None %}
           {% endmatch %}
           {% else %}
           {% for tag in t.tags %}
-          <span class="nf-prefix nf-prefix-{{ t.tag_tone(tag) }}">{{ tag }}</span>
+          <a href="{{ t.tag_href(base_path, tag) }}" class="nf-prefix nf-prefix-{{ t.tag_tone(tag) }}">{{ tag }}</a>
           {% endfor %}
           {% endif %}
 

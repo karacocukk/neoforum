@@ -53,6 +53,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) breadcrumb_schema_json: String,
     pub(crate) active_category: Option<Category>,
     pub(crate) category_path: Vec<Category>,
+    pub(crate) tag_filter: Option<String>,
     pub(crate) can_post_in_category: bool,
     pub(crate) child_nodes: Vec<Category>,
     pub(crate) forum_filter: ForumFilterPanel,

@@ -40,6 +40,12 @@ pub(crate) struct NewThreadQuery {
     pub(crate) cat: Option<i64>,
 }
 
+#[derive(Deserialize, Default)]
+pub(crate) struct TagPageQuery {
+    pub(crate) tag: Option<String>,
+    pub(crate) page: Option<usize>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct PageQuery {
     pub(crate) page: Option<usize>,

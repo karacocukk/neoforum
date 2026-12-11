@@ -14,6 +14,7 @@ use std::time::Instant;
 
 pub(crate) const THREADS_PER_PAGE: usize = 25;
 pub(crate) const POSTS_PER_PAGE: usize = 20;
+const MAX_TAG_CHARS: usize = 32;
 
 pub(crate) fn not_found_response(
     state: &AppState,
@@ -448,6 +449,7 @@ async fn index_trending_with_title(
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
         category_path: Vec::new(),
+        tag_filter: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -522,7 +524,126 @@ pub(crate) async fn new_posts_page(
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
         category_path: Vec::new(),
+        tag_filter: None,
         can_post_in_category: true,
+        child_nodes: Vec::new(),
+        forum_filter: ForumFilterPanel::default(),
+        threads,
+        pagination,
+        categories,
+        stats,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
+pub(crate) async fn tag_page(
+    State(state): State<AppState>,
+    Query(q): Query<TagPageQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let start = Instant::now();
+    let chrome = load_page_chrome(&state, &headers);
+    let actor = chrome.session.actor();
+    let Some(tag) = q
+        .tag
+        .as_deref()
+        .map(str::trim)
+        .filter(|tag| !tag.is_empty() && tag.chars().count() <= MAX_TAG_CHARS)
+    else {
+        let heading = chrome.ui.error_discussion_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
+    };
+    let tag = tag.to_string();
+
+    let mut all_threads = match state.db.list_new_posts_for(actor) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_tagged_threads"),
+    };
+    apply_unread_flags(&state, chrome.session.user_id, actor, &mut all_threads);
+    all_threads.retain(|thread| {
+        thread
+            .tags
+            .iter()
+            .any(|thread_tag| thread_tag.eq_ignore_ascii_case(&tag))
+            || thread
+                .prefix
+                .as_deref()
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(&tag))
+    });
+    let query_extra = format!("tag={}", encode_query_component(&tag));
+    let (threads, pagination) = paginate_vec(
+        all_threads,
+        q.page,
+        THREADS_PER_PAGE,
+        state.url("/tags"),
+        query_extra,
+    );
+    let categories = match state.db.list_categories_for(actor) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "list_categories"),
+    };
+    let stats = default_stats(&state.db);
+    let page_title = format!("{}: {}", chrome.ui.filter_prefix_title, tag);
+    let document_title = compose_paginated_document_title(
+        &page_title,
+        &chrome.site_name,
+        pagination.current_page,
+        &chrome.ui.page_label,
+    );
+    let mut seo = page_seo(
+        &state,
+        &headers,
+        PageSeoInput {
+            page_url: &pagination.page_url(pagination.current_page),
+            description: "",
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
+    let tag_url = format!(
+        "{}?tag={}",
+        state.url("/tags"),
+        encode_query_component(&tag)
+    );
+    seo.breadcrumb_schema_json = breadcrumb_schema(vec![
+        (
+            chrome.ui.nav_forums.clone(),
+            canonical_page_url(&state, &headers, &state.url("/")),
+        ),
+        (
+            chrome.ui.filter_prefix_title.clone(),
+            canonical_page_url(&state, &headers, &state.url("/tags")),
+        ),
+        (tag.clone(), canonical_page_url(&state, &headers, &tag_url)),
+    ]);
+
+    render_html(TrendingTemplate {
+        ui: chrome.ui,
+        base_path: chrome.base_path,
+        active_tab: "tags".into(),
+        page_title,
+        document_title,
+        canonical_url: seo.canonical_url,
+        robots_noindex: false,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        is_homepage: seo.is_homepage,
+        website_schema_json: seo.website_schema_json,
+        breadcrumb_schema_json: seo.breadcrumb_schema_json,
+        active_category: None,
+        category_path: Vec::new(),
+        tag_filter: Some(tag),
+        can_post_in_category: false,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
         threads,
@@ -596,6 +717,7 @@ pub(crate) async fn unanswered_page(
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
         category_path: Vec::new(),
+        tag_filter: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -673,6 +795,7 @@ pub(crate) async fn followed_threads_page(
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
         category_path: Vec::new(),
+        tag_filter: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -747,6 +870,7 @@ pub(crate) async fn popular_threads_page(
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
         category_path: Vec::new(),
+        tag_filter: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -839,6 +963,7 @@ pub(crate) async fn guides_page(
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: None,
         category_path: Vec::new(),
+        tag_filter: None,
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -1399,6 +1524,7 @@ pub(crate) async fn category_page(
         breadcrumb_schema_json: seo.breadcrumb_schema_json,
         active_category: Some(cat),
         category_path,
+        tag_filter: None,
         can_post_in_category,
         child_nodes,
         forum_filter,

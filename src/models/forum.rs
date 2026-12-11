@@ -109,6 +109,18 @@ pub struct ForumGroup {
     pub forums: Vec<Category>,
 }
 
+fn encode_tag_component(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.as_bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(*byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}
+
 pub fn classify_prefix_tone(prefix: &str) -> &'static str {
     let lower = prefix.trim().to_ascii_lowercase();
     if [
@@ -240,6 +252,13 @@ impl ThreadSummary {
     pub fn tag_tone(&self, tag: &str) -> &'static str {
         classify_prefix_tone(tag)
     }
+
+    pub fn tag_href(&self, base_path: &str, tag: &str) -> String {
+        crate::prefix_url(
+            base_path,
+            &format!("/tags?tag={}", encode_tag_component(tag)),
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -291,6 +310,13 @@ impl ThreadDetail {
 
     pub fn tag_tone(&self, tag: &str) -> &'static str {
         classify_prefix_tone(tag)
+    }
+
+    pub fn tag_href(&self, base_path: &str, tag: &str) -> String {
+        crate::prefix_url(
+            base_path,
+            &format!("/tags?tag={}", encode_tag_component(tag)),
+        )
     }
 }
 
