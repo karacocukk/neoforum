@@ -11,7 +11,10 @@
         <h2>{{ ui.admin_member_forum_scopes_title }}</h2>
         <p>{{ ui.admin_member_forum_scopes_hint }}</p>
       </div>
-      <a class="adm-btn adm-btn-ghost adm-btn-sm" href="{{ base_path }}/admin/members">&lsaquo; {{ ui.admin_nav_members }}</a>
+      <a class="adm-btn adm-btn-ghost adm-btn-sm adm-back-btn" href="{{ base_path }}/admin/members">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+        <span>{{ ui.admin_nav_members }}</span>
+      </a>
     </div>
 
     <div class="adm-member-scope-summary">
