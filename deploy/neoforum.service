@@ -1,0 +1,45 @@
+# NeoForum systemd unit.
+#
+# Install:
+#   sudo useradd --system --home /var/lib/neoforum --shell /usr/sbin/nologin neoforum  # once
+#   sudo mkdir -p /var/lib/neoforum
+#   sudo chown -R neoforum:neoforum /var/lib/neoforum
+#   cargo build --release
+#   sudo install -Dm755 target/release/neo_forum /opt/neoforum/neo_forum
+#   sudo cp -r static /opt/neoforum/static
+#   sudo cp deploy/neoforum.service /etc/systemd/system/neoforum.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now neoforum
+#
+# Keep the binary and the static/ directory together in /opt/neoforum, and the
+# database plus uploads in /var/lib/neoforum. The unit assumes an HTTPS reverse
+# proxy in front of 127.0.0.1:8080 (see deploy/Caddyfile.example and
+# deploy/nginx.conf.example). Drop NEOFORUM_COOKIE_SECURE and NEOFORUM_TRUST_PROXY
+# only when serving plain HTTP locally.
+
+[Unit]
+Description=NeoForum Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=neoforum
+Group=neoforum
+WorkingDirectory=/opt/neoforum
+Environment=NEOFORUM_BIND=127.0.0.1:8080
+Environment=NEOFORUM_DB=/var/lib/neoforum/neo_forum.db
+Environment=NEOFORUM_UPLOADS_DIR=/var/lib/neoforum/uploads
+Environment=NEOFORUM_COOKIE_SECURE=1
+Environment=NEOFORUM_TRUST_PROXY=1
+Environment=RUST_LOG=neo_forum=info
+ExecStart=/opt/neoforum/neo_forum serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/neoforum
+
+[Install]
+WantedBy=multi-user.target

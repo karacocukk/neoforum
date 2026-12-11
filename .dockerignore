@@ -1,6 +1,8 @@
 target/
 .git/
 docs/
+deploy/
+docker-compose.yml
 *.db
 *.db-wal
 *.db-shm

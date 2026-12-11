@@ -1,0 +1,58 @@
+# NeoForum reverse proxy example for nginx.
+#
+# Copy to /etc/nginx/sites-available/neoforum, replace the domain and the
+# certificate paths, then:
+#   sudo ln -s /etc/nginx/sites-available/neoforum /etc/nginx/sites-enabled/
+#   sudo nginx -t
+#   sudo systemctl reload nginx
+#
+# Once HTTPS is live, run the app with NEOFORUM_COOKIE_SECURE=1 and
+# NEOFORUM_TRUST_PROXY=1 so cookies carry the Secure flag, HSTS is enabled, and
+# rate limits see real client IPs.
+
+server {
+	listen 443 ssl http2;
+	server_name forum.example.com;
+
+	ssl_certificate     /etc/letsencrypt/live/forum.example.com/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/forum.example.com/privkey.pem;
+	ssl_protocols TLSv1.2 TLSv1.3;
+
+	# NeoForum's default per-file upload limit is 2048 KB and admins can raise
+	# it from the console. nginx defaults to 1 MB, which would reject uploads,
+	# so allow more than the configured limit.
+	client_max_body_size 16m;
+
+	location / {
+		proxy_pass http://127.0.0.1:8080;
+		proxy_http_version 1.1;
+		proxy_set_header Host $host;
+		proxy_set_header X-Real-IP $remote_addr;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_read_timeout 60s;
+	}
+}
+
+# Subpath mount such as https://example.com/social
+#
+# Set NEOFORUM_BASE_PATH=/social on the NeoForum process. The proxy_pass below
+# has no URI suffix, so nginx forwards the /social/ prefix unchanged.
+#
+# server {
+# 	listen 443 ssl http2;
+# 	server_name example.com;
+# 	ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+# 	ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+# 	ssl_protocols TLSv1.2 TLSv1.3;
+# 	client_max_body_size 16m;
+#
+# 	location /social/ {
+# 		proxy_pass http://127.0.0.1:8080;
+# 		proxy_http_version 1.1;
+# 		proxy_set_header Host $host;
+# 		proxy_set_header X-Real-IP $remote_addr;
+# 		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+# 		proxy_set_header X-Forwarded-Proto $scheme;
+# 	}
+# }

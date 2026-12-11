@@ -23,6 +23,7 @@
 
 - [Why NeoForum](#why-neoforum)
 - [Quick start](#quick-start)
+- [Deploy it](#deploy-it)
 - [Feature tour](#feature-tour)
 - [Security and limitations](#security-and-limitations)
 - [Technology](#technology)
@@ -50,6 +51,8 @@ cargo run
 ```
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080). On first launch NeoForum redirects to `/install`, where you choose the language, name the forum, and create the administrator account. After that, open `/admin` to create the first forum sections.
+
+Running this locally is the development path. For a production install on a server, see [Deploy it](#deploy-it).
 
 ### Docker
 
@@ -87,7 +90,49 @@ neo_forum restore backup.tar.gz    # Restore DB + uploads (saves a rollback copy
 neo_forum restore backup.db        # Restore a SQLite-only backup (saves a .bak copy first)
 ```
 
-`GET /healthz` returns `200 OK` for container and reverse-proxy checks. Deployment guides for systemd, Caddy/Nginx HTTPS, Docker Compose, upgrades, and rollbacks live in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+`GET /healthz` returns `200 OK` for container and reverse-proxy checks.
+
+## Deploy it
+
+NeoForum is designed for one small Linux server behind Caddy or Nginx: a single binary, SQLite on local SSD, and the `uploads/` directory beside the database. A starting point for small-to-medium communities:
+
+| Resource | Minimum | Notes |
+| --- | --- | --- |
+| CPU | 1 vCPU | Size up for busy feeds and image conversion |
+| Memory | 512 MB | Leave headroom for SQLite page cache and backups |
+| Disk | 5 GB SSD | Grows with the database, uploads, and backup archives |
+| Network | Public IPv4 + domain | Required for HTTPS through Caddy or Nginx |
+
+Pick one of the three paths below. The full reference — environment variables, subpath mounts, backups, upgrades, and rollbacks — is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+### Docker Compose
+
+```bash
+docker compose up -d --build
+```
+
+The repository's `docker-compose.yml` builds the image, binds `127.0.0.1:8080` for a local reverse proxy, and keeps the database and uploads in the `neoforum_data` volume. Once TLS is in front of it, set `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` in your shell or a `.env` file next to the compose file.
+
+### systemd
+
+```bash
+cargo build --release
+sudo useradd --system --home /var/lib/neoforum --shell /usr/sbin/nologin neoforum  # once
+sudo mkdir -p /var/lib/neoforum
+sudo chown -R neoforum:neoforum /var/lib/neoforum
+sudo install -Dm755 target/release/neo_forum /opt/neoforum/neo_forum
+sudo cp -r static /opt/neoforum/static
+sudo cp deploy/neoforum.service /etc/systemd/system/neoforum.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now neoforum
+curl -fsS http://127.0.0.1:8080/healthz
+```
+
+The unit stores the database and uploads under `/var/lib/neoforum` and already sets `NEOFORUM_COOKIE_SECURE=1` and `NEOFORUM_TRUST_PROXY=1` for an HTTPS proxy.
+
+### HTTPS reverse proxy
+
+Copy `deploy/Caddyfile.example` (automatic TLS) or `deploy/nginx.conf.example` (Certbot certificates), replace the domain, and point it at `127.0.0.1:8080`. The nginx example raises the upload body-size cap, and both show a commented subpath mount for `NEOFORUM_BASE_PATH`; the live demo runs under `/social` this way.
 
 ## Feature tour
 
@@ -101,7 +146,7 @@ A hierarchical category / forum / sub-forum tree supports link forums, sibling o
 
 The reply box, new-thread form, and edit-post form share one editor experience: auto-growing Markdown input, formatting tools, a mobile-friendly overflow menu, a searchable emoji picker, protected quote cards, and separate reply and multi-quote actions. Drafts are kept for replies, and compose-screen uploads attach to the selected forum.
 
-Admins choose the per-file upload limit; optional WebP conversion and automatic downscaling keep large photos fast to upload and display, while excessively large images are rejected. Uploads are shared through short links, and existing posts keep their previous image URLs. Uploads respect rate limits, posting mutes, email-verification rules, and per-forum permissions; locked threads reject drafts and attachments.
+Admins choose the per-file upload limit (64 KB–20 MB, default 2 MB); optional WebP conversion with automatic downscaling keeps large photos fast to upload and display, and images over 80 megapixels are rejected. Uploads are shared through short links, and existing posts keep their previous image URLs. Uploads respect rate limits, posting mutes, email-verification rules, and per-forum permissions; locked threads reject drafts and attachments.
 
 ### Accounts, roles and notifications
 
@@ -154,7 +199,9 @@ templates/    # Askama templates: forum, admin (incl. settings screens), auth, a
 static/       # CSS, self-hosted JavaScript, and bundled images
 locales/      # en.json and tr.json interface text
 tests/       # End-to-end HTTP integration tests
-docs/         # Deployment, security, roadmap, ASVS review, and structure notes
+docs/         # Deployment, security, roadmap, ASVS review, structure notes, and index
+deploy/       # systemd unit and Caddy/Nginx reverse-proxy examples
+docker-compose.yml  # Single-service production Compose file
 ```
 
 For module-by-module boundaries, template organization, the admin settings screen map, and contribution conventions, see [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).

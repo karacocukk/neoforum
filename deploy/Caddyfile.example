@@ -1,0 +1,28 @@
+# NeoForum reverse proxy with automatic TLS.
+#
+# Copy to /etc/caddy/Caddyfile (or import this file), replace the domain, then:
+#   sudo systemctl reload caddy
+#
+# Point NeoForum at 127.0.0.1:8080 (the default). Once HTTPS is live, run the
+# app with NEOFORUM_COOKIE_SECURE=1 and NEOFORUM_TRUST_PROXY=1 so cookies carry
+# the Secure flag, HSTS is enabled, and rate limits see real client IPs.
+
+forum.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+
+# Subpath mount such as https://example.com/social
+#
+# Set NEOFORUM_BASE_PATH=/social on the NeoForum process, then serve both the
+# exact prefix and everything below it. Caddy keeps the /social/ prefix, so the
+# app still sees the paths it generates.
+#
+# example.com {
+# 	handle /social /social/* {
+# 		reverse_proxy 127.0.0.1:8080
+# 	}
+#
+# 	handle {
+# 		# your existing site
+# 	}
+# }

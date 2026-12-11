@@ -1,0 +1,38 @@
+# NeoForum production compose file.
+#
+# 1. Put TLS in front of the container with deploy/Caddyfile.example or
+#    deploy/nginx.conf.example; the port below is bound to localhost only.
+# 2. Enable secure cookies and real client IPs once HTTPS is in place:
+#       NEOFORUM_COOKIE_SECURE=1 NEOFORUM_TRUST_PROXY=1 docker compose up -d --build
+#    (or put both values in a .env file next to this file)
+# 3. For a subpath mount such as https://example.com/social, set
+#    NEOFORUM_BASE_PATH=/social and mount the proxy at the same prefix.
+
+services:
+  neoforum:
+    build: .
+    image: neoforum:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      NEOFORUM_BIND: "0.0.0.0:8080"
+      NEOFORUM_DB: "/data/neo_forum.db"
+      NEOFORUM_UPLOADS_DIR: "/data/uploads"
+      NEOFORUM_BASE_PATH: "${NEOFORUM_BASE_PATH:-}"
+      NEOFORUM_COOKIE_SECURE: "${NEOFORUM_COOKIE_SECURE:-}"
+      NEOFORUM_TRUST_PROXY: "${NEOFORUM_TRUST_PROXY:-}"
+      NEOFORUM_TURNSTILE_SITE_KEY: "${NEOFORUM_TURNSTILE_SITE_KEY:-}"
+      NEOFORUM_TURNSTILE_SECRET_KEY: "${NEOFORUM_TURNSTILE_SECRET_KEY:-}"
+      RUST_LOG: "${RUST_LOG:-neo_forum=info}"
+    volumes:
+      - neoforum_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  neoforum_data:
