@@ -69,7 +69,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Add recoverable soft deletion for threads and replies: move deleted content to a staff-visible trash, preserve IDs and permalink behavior, and support restoration.
 - [x] Keep thread deletion unavailable to regular members; make their reply deletions recoverable, and reserve permanent purge for admins with an audit trail.
 - [x] Add forum-scoped moderator assignments through the Members & Roles console, backed by the `forum_moderators` table; scoped moderators only see and act on their assigned forums, while global moderators and administrators keep all-forum access.
-- [ ] Add per-action moderation permissions as the community grows.
+- Forum-scoped moderators currently receive the standard moderation action set for their assigned forums. Per-action grants are intentionally deferred to the post-1.0 core work below.
 - [x] Account bans and unbans with immediate session revocation, moderator warnings, and expiring posting mutes with audit logging.
 - [x] Audit log for privileged and moderation actions (`moderation_logs`, visible in `/admin`).
 - [x] Basic anti-spam controls: admin-configurable open/closed registration and new-account posting cooldown (`new_account_cooldown_mins`).
@@ -182,6 +182,21 @@ Potential extensions:
 - [ ] Webhooks, bots, and Discord/Matrix integrations.
 - [ ] Themes and presentation packages.
 - [ ] Membership/payment integrations where a community needs them.
+
+## Deferred core work (post-1.0)
+
+### Per-action moderation permissions
+
+Forum-scoped moderator assignments answer “which forums?”. Per-action permissions answer the next question: “which moderation actions?”. Keep this deferred until a real community needs narrower delegation; when it does, a compact checklist with optional presets is preferable to an overwhelming matrix.
+
+Example: assign Ali to a forum but tick only **view reports**, **resolve reports**, and **hide posts**. Ali then cannot delete threads, pin/lock, edit posts, or restore trash there.
+
+- [ ] Define a compact action set: view reports, resolve/dismiss reports, hide/restore posts, edit posts, delete posts, pin/lock/move/delete threads, and restore trash items.
+- [ ] Let admins tick individual actions per member and forum under Members & Roles, with optional presets such as **Report handler**, **Content moderator**, **Thread moderator**, and **Full moderator**.
+- [ ] Store per-action grants separately from forum scope and keep global moderators/administrators as all-action actors.
+- [ ] Enforce the grants in report, trash, thread, and post handlers, including cross-forum and cross-action denial.
+- [ ] Audit permission changes and add HTTP lifecycle coverage for allowed and denied actions.
+- [ ] Keep the UI legible: show the effective action summary for each member/forum and avoid exposing actions that the role cannot use.
 
 ## Phase 5 — Official NeoForum community
 
