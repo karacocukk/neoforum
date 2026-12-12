@@ -3,6 +3,7 @@ mod migrations;
 mod moderation;
 mod nodes;
 mod notifications;
+mod tags;
 mod threads;
 mod users;
 

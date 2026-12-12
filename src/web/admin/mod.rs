@@ -2,6 +2,7 @@ pub mod email;
 pub mod forums;
 pub mod members;
 pub mod moderation;
+pub mod tags;
 
 use crate::{
     db::SessionContext,
@@ -89,6 +90,7 @@ pub(super) fn resolve_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("mail_test_sent") => ui.admin_notice_mail_test_sent.clone(),
         Some("mail_template_saved") => ui.admin_notice_mail_template_saved.clone(),
         Some("mail_template_reset") => ui.admin_notice_mail_template_reset.clone(),
+        Some("tag_saved") => ui.admin_notice_tag_saved.clone(),
         _ => String::new(),
     }
 }
@@ -110,6 +112,7 @@ pub(super) fn resolve_error_text(ui: &UiText, code: Option<&str>) -> String {
         Some("invalid_social_links") => ui.admin_social_links_invalid.clone(),
         Some("invalid_turnstile") => ui.admin_turnstile_invalid.clone(),
         Some("restore_thread_first") => ui.admin_err_restore_thread_first.clone(),
+        Some("tag_invalid") => ui.error_tag_invalid.clone(),
         _ => String::new(),
     }
 }

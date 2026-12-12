@@ -1,0 +1,46 @@
+{% extends "admin/layout.html" %}
+
+{% block title %}{{ site_name }} · {{ ui.admin_tags_title }} · {{ ui.administration }}{% endblock %}
+{% block page_heading %}{{ ui.admin_tags_title }}{% endblock %}
+
+{% block content %}
+<div class="adm-stack">
+  <section class="adm-card">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_tags_title }}</h2>
+        <p>{{ ui.admin_tags_hint }}</p>
+      </div>
+    </div>
+
+    {% if tags.is_empty() %}
+    <div class="empty-state">
+      <p>{{ ui.tags_page_empty }}</p>
+    </div>
+    {% else %}
+    <div class="tag-admin-list">
+      {% for tag in tags %}
+      <form method="post" action="{{ base_path }}/admin/settings/tags" class="tag-admin-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="tag" value="{{ tag.name }}" />
+
+        <div class="tag-admin-head">
+          <span class="nf-prefix nf-prefix-{{ tag.tone }}">{{ tag.name }}</span>
+          <span class="tag-admin-count">{{ tag.count }} {% if tag.count == 1 %}{{ ui.tags_page_thread }}{% else %}{{ ui.tags_page_threads }}{% endif %}</span>
+        </div>
+
+        <label class="adm-field">
+          <span>{{ ui.admin_tag_description_label }} <span class="field-optional">{{ ui.optional }}</span></span>
+          <input name="description" value="{{ tag.description }}" maxlength="500" placeholder="{{ ui.admin_tag_description_placeholder }}" />
+        </label>
+
+        <div class="tag-admin-actions">
+          <button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button>
+        </div>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

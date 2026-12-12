@@ -45,6 +45,8 @@ pub(crate) struct TagIndexSection {
     pub(crate) name: String,
     pub(crate) url: String,
     pub(crate) count: usize,
+    pub(crate) tone: String,
+    pub(crate) description: String,
     pub(crate) threads: Vec<ThreadSummary>,
     pub(crate) has_more: bool,
 }
@@ -67,6 +69,7 @@ pub(crate) struct TrendingTemplate {
     pub(crate) active_category: Option<Category>,
     pub(crate) category_path: Vec<Category>,
     pub(crate) tag_filter: Option<String>,
+    pub(crate) tag_description: String,
     pub(crate) can_post_in_category: bool,
     pub(crate) child_nodes: Vec<Category>,
     pub(crate) forum_filter: ForumFilterPanel,
@@ -386,6 +389,29 @@ pub(crate) struct AdminDashboardTemplate {
     pub(crate) audit_logs: Vec<AdminAuditRow>,
     pub(crate) cookie_secure: bool,
     pub(crate) has_custom_logo: bool,
+}
+
+pub(crate) struct AdminTagRow {
+    pub(crate) name: String,
+    pub(crate) count: usize,
+    pub(crate) tone: String,
+    pub(crate) description: String,
+}
+
+#[derive(Template)]
+#[template(path = "admin/tags.html")]
+pub(crate) struct AdminTagsTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) section: String,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) admin_name: String,
+    pub(crate) csrf_token: String,
+    pub(crate) open_reports_count: i64,
+    pub(crate) notice_text: String,
+    pub(crate) error_text: String,
+    pub(crate) tags: Vec<AdminTagRow>,
 }
 
 #[derive(Template)]

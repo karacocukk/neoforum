@@ -6,7 +6,8 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ### Added
 
-- Add a real `/tags` index page that groups tags alphabetically and shows up to eight recent threads under each tag, with a link to the full filtered list. The page reuses the existing forum board design and keeps `/tags?tag=...` serving the filtered thread list.
+- Add a real `/tags` index that groups tags alphabetically, renders each tag header in its own tone, shows up to five recent threads per tag, and links to the full filtered list.
+- Add tag descriptions managed from **Admin → Settings → Tags**, with a migration-backed metadata table, and display each description on the tags index and tag filter pages.
 
 ### Fixed
 

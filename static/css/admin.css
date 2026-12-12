@@ -1969,3 +1969,36 @@ html[data-theme="dark"] .adm-status-pill.is-disabled {
     margin-left: 12px;
   }
 }
+
+.tag-admin-list {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.tag-admin-form {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--adm-border, #d9e1ec);
+  border-radius: 6px;
+  background: var(--adm-surface, #ffffff);
+}
+
+.tag-admin-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tag-admin-count {
+  color: var(--adm-muted, #64748b);
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-admin-actions {
+  display: flex;
+  justify-content: flex-end;
+}

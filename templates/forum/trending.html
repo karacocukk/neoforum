@@ -84,6 +84,10 @@
   {% endmatch %}
 </div>
 
+{% if active_tab == "tags" && !tag_description.is_empty() %}
+<p class="tag-page-description">{{ tag_description }}</p>
+{% endif %}
+
 <!-- Page navigation tabs (hidden on forum/category pages, /followed and tag pages) -->
 {% if active_category.is_none() && active_tab != "followed" && active_tab != "tags" %}
 <div class="nf-tabs-wrap">

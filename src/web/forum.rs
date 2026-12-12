@@ -16,7 +16,7 @@ use std::time::Instant;
 pub(crate) const THREADS_PER_PAGE: usize = 25;
 pub(crate) const POSTS_PER_PAGE: usize = 20;
 const MAX_TAG_CHARS: usize = 32;
-const TAG_INDEX_THREAD_LIMIT: usize = 8;
+const TAG_INDEX_THREAD_LIMIT: usize = 5;
 const FORUM_SECTION_THREAD_LIMIT: usize = 8;
 
 fn build_forum_thread_sections(
@@ -479,6 +479,7 @@ async fn index_trending_with_title(
         active_category: None,
         category_path: Vec::new(),
         tag_filter: None,
+        tag_description: String::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -554,6 +555,7 @@ pub(crate) async fn new_posts_page(
         active_category: None,
         category_path: Vec::new(),
         tag_filter: None,
+        tag_description: String::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -582,6 +584,7 @@ fn tags_index_page(
         Ok(v) => v,
         Err(err) => return db_error_response(state, err, "list_tags_index"),
     };
+    let descriptions = state.db.tag_descriptions().unwrap_or_default();
 
     let mut buckets: HashMap<String, (String, usize, Vec<ThreadSummary>)> = HashMap::new();
     for thread in &all_threads {
@@ -617,6 +620,11 @@ fn tags_index_page(
                 &chrome.base_path,
                 &format!("/tags?tag={}", crate::models::encode_tag_component(&name)),
             ),
+            tone: classify_prefix_tone(&name).to_string(),
+            description: descriptions
+                .get(&name.to_lowercase())
+                .cloned()
+                .unwrap_or_default(),
             has_more: count > threads.len(),
             name,
             count,
@@ -723,6 +731,12 @@ pub(crate) async fn tag_page(
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
+    let tag_description = state
+        .db
+        .tag_descriptions()
+        .ok()
+        .and_then(|descriptions| descriptions.get(&tag.to_lowercase()).cloned())
+        .unwrap_or_default();
     let page_title = format!("{}: {}", chrome.ui.tags_page_title, tag);
     let document_title = compose_paginated_document_title(
         &page_title,
@@ -735,7 +749,7 @@ pub(crate) async fn tag_page(
         &headers,
         PageSeoInput {
             page_url: &pagination.page_url(pagination.current_page),
-            description: "",
+            description: &tag_description,
             fallback_description: &stats.site_tagline,
             logo_url: &chrome.logo_url,
             category: None,
@@ -777,6 +791,7 @@ pub(crate) async fn tag_page(
         active_category: None,
         category_path: Vec::new(),
         tag_filter: Some(tag),
+        tag_description,
         can_post_in_category: false,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -852,6 +867,7 @@ pub(crate) async fn unanswered_page(
         active_category: None,
         category_path: Vec::new(),
         tag_filter: None,
+        tag_description: String::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -930,6 +946,7 @@ pub(crate) async fn followed_threads_page(
         active_category: None,
         category_path: Vec::new(),
         tag_filter: None,
+        tag_description: String::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -1005,6 +1022,7 @@ pub(crate) async fn popular_threads_page(
         active_category: None,
         category_path: Vec::new(),
         tag_filter: None,
+        tag_description: String::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -1098,6 +1116,7 @@ pub(crate) async fn guides_page(
         active_category: None,
         category_path: Vec::new(),
         tag_filter: None,
+        tag_description: String::new(),
         can_post_in_category: true,
         child_nodes: Vec::new(),
         forum_filter: ForumFilterPanel::default(),
@@ -1695,6 +1714,7 @@ pub(crate) async fn category_page(
         active_category: Some(cat),
         category_path,
         tag_filter: None,
+        tag_description: String::new(),
         can_post_in_category,
         child_nodes,
         forum_filter,

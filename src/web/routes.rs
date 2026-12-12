@@ -250,6 +250,10 @@ fn admin_routes() -> Router<AppState> {
         .route("/admin/", get(admin::admin_dashboard))
         .route("/admin/settings", get(admin::admin_settings_index))
         .route(
+            "/admin/settings/tags",
+            get(admin::tags::admin_tags_page).post(admin::tags::admin_tags_action),
+        )
+        .route(
             "/admin/settings/general/{group}",
             get(admin::admin_settings_page),
         )

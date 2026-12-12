@@ -994,7 +994,7 @@ fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(schema_version, 19);
+    assert_eq!(schema_version, 20);
     let forum_moderators_exists: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'forum_moderators'",

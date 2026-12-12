@@ -5776,6 +5776,45 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
 
 /* ---------- Tag index ---------- */
 
+.tag-tone-slate {
+  --tag-header-bg: #284160;
+}
+
+.tag-tone-sky {
+  --tag-header-bg: #184a7c;
+}
+
+.tag-tone-indigo {
+  --tag-header-bg: #293e88;
+}
+
+.tag-tone-teal {
+  --tag-header-bg: #145543;
+}
+
+.tag-tone-amber {
+  --tag-header-bg: #7a4809;
+}
+
+.tag-tone-rose {
+  --tag-header-bg: #882533;
+}
+
+.tag-index-section .nf-cat-header {
+  background: var(--tag-header-bg, var(--navy));
+}
+
+.tag-index-section .nf-cat-header p {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.tag-page-description {
+  margin: -6px 0 18px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
 .tag-index-summary {
   margin: -10px 0 18px;
   font-size: 0.82rem;

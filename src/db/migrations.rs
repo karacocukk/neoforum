@@ -380,6 +380,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (17, "followed_thread_email_notifications"),
         (18, "forum_scoped_moderators"),
         (19, "thread_tags"),
+        (20, "tag_descriptions"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -557,6 +558,16 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                    AND TRIM(prefix) <> ''
                    AND LENGTH(TRIM(prefix)) <= 32",
                 [],
+            )?;
+        }
+        if version == 20 && !already_applied {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS tag_metadata (
+                    tag TEXT PRIMARY KEY COLLATE NOCASE,
+                    description TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL,
+                    updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+                );",
             )?;
         }
         conn.execute(

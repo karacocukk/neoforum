@@ -42,10 +42,13 @@
 {% else %}
 <div class="nf-forum-blocks category-forum-sections">
   {% for section in tags %}
-  <section class="nf-board nf-cat-block category-forum-section tag-index-section">
+  <section class="nf-board nf-cat-block category-forum-section tag-index-section tag-tone-{{ section.tone }}">
     <header class="nf-cat-header">
       <h2><a href="{{ section.url }}">{{ section.name }}</a></h2>
-      <p>{{ section.count }} {{ ui.tags_page_threads }}</p>
+      <p>
+        {% if section.description != "" %}{{ section.description }} &middot; {% endif %}
+        {{ section.count }} {% if section.count == 1 %}{{ ui.tags_page_thread }}{% else %}{{ ui.tags_page_threads }}{% endif %}
+      </p>
     </header>
     <div class="thread-list">
       {% for t in section.threads %}
