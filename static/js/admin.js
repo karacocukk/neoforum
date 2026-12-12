@@ -10,6 +10,21 @@
     });
   });
 
+  // The Forums parent row navigates to its page; its caret toggles the Tags sub-menu.
+  document.querySelectorAll('[data-adm-nav-href]').forEach(function (summary) {
+    summary.addEventListener('click', function (ev) {
+      if (ev.detail === 0) return;
+      if (ev.target && ev.target.closest && ev.target.closest('.adm-nav-caret')) return;
+      ev.preventDefault();
+      window.location.assign(summary.getAttribute('data-adm-nav-href'));
+    });
+    summary.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter') return;
+      ev.preventDefault();
+      window.location.assign(summary.getAttribute('data-adm-nav-href'));
+    });
+  });
+
   var memberSearchForm = document.querySelector('[data-adm-member-search]');
   if (memberSearchForm) {
     var memberSearchInput = memberSearchForm.querySelector('[data-adm-member-search-input]');
