@@ -11,6 +11,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 ### Fixed
 
 - Autolink bare `http(s)` URLs in post Markdown and the composer preview, and give content links a blue color that underlines on hover in both themes.
+- Make the per-post share button open the native share sheet when available, fall back to a resilient clipboard copy, and show a visible copied state instead of failing silently.
 
 ### Documentation
 

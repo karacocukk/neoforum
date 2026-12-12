@@ -17,6 +17,7 @@
     if (!control) return;
     switch (control.dataset.action) {
       case 'copy-post-link': window.copyPostLink(control.dataset.postUrl, control); break;
+      case 'share-post': window.sharePost(control); break;
       case 'toggle-post-quote': window.togglePostQuote(control); break;
       case 'quote-post': window.quotePost(control); break;
       case 'insert-selected-quotes': window.insertSelectedQuotes(); break;
@@ -564,15 +565,53 @@
   };
 
   window.copyPostLink = function (hash, btn) {
-    if (!navigator.clipboard) return;
     var url = hash && hash.charAt(0) === '/'
       ? (window.location.origin + hash)
       : (window.location.origin + window.location.pathname + (hash || ''));
-    navigator.clipboard.writeText(url).then(function () {
+    var notify = function () {
       if (!btn) return;
       btn.classList.add('is-copied');
-      setTimeout(function () { btn.classList.remove('is-copied'); }, 1400);
-    });
+      if (btn._copiedTimer) clearTimeout(btn._copiedTimer);
+      btn._copiedTimer = setTimeout(function () {
+        btn.classList.remove('is-copied');
+        btn._copiedTimer = null;
+      }, 1600);
+    };
+    var legacyCopy = function (text) {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+      document.body.removeChild(area);
+      if (ok) notify();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(notify).catch(function () { legacyCopy(url); });
+    } else {
+      legacyCopy(url);
+    }
+  };
+
+  window.sharePost = function (btn) {
+    var hash = btn.getAttribute('data-post-url') || '';
+    var url = hash && hash.charAt(0) === '/'
+      ? (window.location.origin + hash)
+      : (hash || window.location.href);
+    var title = btn.getAttribute('data-share-title') || document.title;
+    if (navigator.share) {
+      navigator.share({ title: title, url: url }).catch(function (error) {
+        if (error && error.name === 'AbortError') return;
+        window.copyPostLink(hash, btn);
+      });
+      return;
+    }
+    window.copyPostLink(hash, btn);
   };
 
   window.copyPageLink = function (btn) {

@@ -38,7 +38,7 @@
         {% if post.is_recent %}
         <span class="post-new-badge">{{ ui.new_badge }}</span>
         {% endif %}
-        <button type="button" class="post-util-btn" data-action="copy-post-link" data-post-url="{{ base_path }}/posts/{{ post.id }}" aria-label="{{ ui.share_post }}" title="{{ ui.copy_link }}">
+        <button type="button" class="post-util-btn" data-action="share-post" data-post-url="{{ base_path }}/posts/{{ post.id }}" data-copied-label="{{ ui.copied }}" aria-label="{{ ui.share_post }}" title="{{ ui.share_post }}">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="18" cy="5" r="3"></circle>
             <circle cx="6" cy="12" r="3"></circle>
