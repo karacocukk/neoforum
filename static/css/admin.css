@@ -515,17 +515,25 @@ details.adm-acc > summary.adm-acc-summary:hover h2 {
 }
 .adm-nav-group > summary.adm-nav-parent::-webkit-details-marker { display: none; }
 .adm-nav-group > summary.adm-nav-parent .adm-nav-caret {
-  margin: -6px -6px -6px auto;
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  padding: 6px;
-  box-sizing: content-box;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
+  position: relative;
+  margin-left: auto;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
   transform: rotate(45deg);
   opacity: 0.55;
   transition: transform 0.16s ease;
+}
+.adm-nav-group > summary.adm-nav-parent .adm-nav-caret::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
 }
 .adm-nav-group[open] > summary.adm-nav-parent .adm-nav-caret {
   transform: rotate(225deg);
