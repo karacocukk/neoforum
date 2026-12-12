@@ -8,6 +8,10 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 - Enforce the 80-megapixel attachment guard even when WebP conversion is disabled, so oversized images are rejected on default installations instead of only when admins enable conversion.
 
+### Fixed
+
+- Autolink bare `http(s)` URLs in post Markdown and the composer preview, and give content links a blue color that underlines on hover in both themes.
+
 ### Documentation
 
 - Add a "Deploy it" README section with minimum hardware guidance and ready-to-run deployment files: `docker-compose.yml`, `deploy/neoforum.service`, `deploy/Caddyfile.example`, and `deploy/nginx.conf.example`.

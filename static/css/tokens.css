@@ -96,6 +96,8 @@
   --text-muted: #5d656f;
   --link: #2c435f;
   --link-hover: #142942;
+  --content-link: #1a5fb4;
+  --content-link-hover: #134a8a;
 
   --new-bg: #71a437;
   --guide-bg: #f7ffed;
@@ -141,6 +143,8 @@ html[data-theme="dark"] {
   --text-muted: #7e8a9c;
   --link: #7db0ea;
   --link-hover: #9ec6f3;
+  --content-link: #7db0ea;
+  --content-link-hover: #9ec6f3;
 
   --guide-bg: #1a2d24;
   --guide-border: #2a4c3b;

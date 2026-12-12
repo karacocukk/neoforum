@@ -1,5 +1,126 @@
-use pulldown_cmark::{html, Options, Parser};
+use pulldown_cmark::{html, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 use std::collections::HashSet;
+
+/// Converts bare `http(s)://` URLs in text events into autolinks without
+/// touching code blocks, inline code, existing links, images, or raw HTML.
+fn autolink_events<'a>(parser: Parser<'a>) -> Vec<Event<'a>> {
+    let mut events = Vec::new();
+    let mut pending = String::new();
+    let mut in_link = 0usize;
+    let mut in_image = 0usize;
+    let mut in_code_block = 0usize;
+    for event in parser {
+        if let Event::Text(text) = &event {
+            if in_link == 0 && in_image == 0 && in_code_block == 0 {
+                pending.push_str(text);
+                continue;
+            }
+        }
+        if !pending.is_empty() {
+            push_autolinked_text(&pending, &mut events);
+            pending.clear();
+        }
+        match &event {
+            Event::Start(Tag::Link { .. }) => in_link += 1,
+            Event::End(TagEnd::Link) => in_link = in_link.saturating_sub(1),
+            Event::Start(Tag::Image { .. }) => in_image += 1,
+            Event::End(TagEnd::Image) => in_image = in_image.saturating_sub(1),
+            Event::Start(Tag::CodeBlock(_)) => in_code_block += 1,
+            Event::End(TagEnd::CodeBlock) => in_code_block = in_code_block.saturating_sub(1),
+            _ => {}
+        }
+        events.push(event);
+    }
+    if !pending.is_empty() {
+        push_autolinked_text(&pending, &mut events);
+    }
+    events
+}
+
+fn push_autolinked_text<'a>(text: &str, out: &mut Vec<Event<'a>>) {
+    let mut remaining = text;
+    while let Some((start, scheme_len)) = find_bare_url(remaining) {
+        let (before, candidate) = remaining.split_at(start);
+        if !before.is_empty() {
+            out.push(Event::Text(CowStr::from(before.to_string())));
+        }
+        let url_len = bare_url_len(candidate);
+        if url_len == 0 {
+            out.push(Event::Text(CowStr::from(candidate.to_string())));
+            return;
+        }
+        let (url, rest) = candidate.split_at(url_len);
+        if url.len() > scheme_len {
+            out.push(Event::Start(Tag::Link {
+                link_type: LinkType::Autolink,
+                dest_url: CowStr::from(url.to_string()),
+                title: CowStr::from(""),
+                id: CowStr::from(""),
+            }));
+            out.push(Event::Text(CowStr::from(url.to_string())));
+            out.push(Event::End(TagEnd::Link));
+        } else {
+            out.push(Event::Text(CowStr::from(url.to_string())));
+        }
+        remaining = rest;
+    }
+    if !remaining.is_empty() {
+        out.push(Event::Text(CowStr::from(remaining.to_string())));
+    }
+}
+
+fn find_bare_url(text: &str) -> Option<(usize, usize)> {
+    let mut best: Option<(usize, usize)> = None;
+    for scheme in ["https://", "http://"] {
+        let mut from = 0;
+        while let Some(offset) = text[from..].find(scheme) {
+            let index = from + offset;
+            let boundary_ok = match text[..index].chars().next_back() {
+                Some(ch) => !(ch.is_alphanumeric() || matches!(ch, '@' | '/' | '.')),
+                None => true,
+            };
+            if boundary_ok {
+                let earlier = match best {
+                    None => true,
+                    Some((best_index, _)) => index < best_index,
+                };
+                if earlier {
+                    best = Some((index, scheme.len()));
+                }
+                break;
+            }
+            from = index + scheme.len();
+        }
+    }
+    best
+}
+
+fn bare_url_len(text: &str) -> usize {
+    let mut len = 0usize;
+    for (index, ch) in text.char_indices() {
+        if ch.is_whitespace() || matches!(ch, '<' | '>' | '"' | '`') {
+            break;
+        }
+        len = index + ch.len_utf8();
+    }
+    loop {
+        let current = &text[..len];
+        let Some(last) = current.chars().next_back() else {
+            break;
+        };
+        let trim = match last {
+            '.' | ',' | ';' | ':' | '!' | '?' | '\'' => true,
+            ')' => current.matches('(').count() < current.matches(')').count(),
+            ']' => current.matches('[').count() < current.matches(']').count(),
+            _ => false,
+        };
+        if !trim {
+            break;
+        }
+        len -= last.len_utf8();
+    }
+    len
+}
 
 /// Renders GitHub-flavored Markdown into XSS-safe HTML using pulldown-cmark + ammonia.
 pub fn render_safe_markdown(input: &str) -> String {
@@ -9,8 +130,9 @@ pub fn render_safe_markdown(input: &str) -> String {
     options.insert(Options::ENABLE_TASKLISTS);
 
     let parser = Parser::new_ext(input, options);
+    let events = autolink_events(parser);
     let mut raw_html = String::with_capacity(input.len() + 128);
-    html::push_html(&mut raw_html, parser);
+    html::push_html(&mut raw_html, events.into_iter());
 
     let allowed_schemes: HashSet<&str> = ["http", "https", "mailto"].into_iter().collect();
     let clean = ammonia::Builder::default()
@@ -468,5 +590,32 @@ mod tests {
         assert!(text.contains("karacocukk said:"));
         assert!(text.contains("First line"));
         assert!(text.contains("Reply body"));
+    }
+
+    #[test]
+    fn autolinks_bare_urls_and_trims_trailing_punctuation() {
+        let html = render_safe_markdown(
+            "See https://getneotiler.com/#pricing and https://example.com/a_(b).",
+        );
+        assert!(html.contains("href=\"https://getneotiler.com/#pricing\""));
+        assert!(html.contains(">https://getneotiler.com/#pricing</a>"));
+        assert!(
+            html.contains("href=\"https://example.com/a_(b)\""),
+            "balanced parentheses href missing: {html}"
+        );
+        assert!(html.contains(">https://example.com/a_(b)</a>."));
+    }
+
+    #[test]
+    fn does_not_autolink_code_or_existing_links() {
+        let html = render_safe_markdown(
+            "`https://code.example` and [docs](https://docs.example) and <https://angle.example>",
+        );
+        assert!(html.contains("<code>https://code.example</code>"));
+        assert_eq!(html.matches("href=\"https://docs.example\"").count(), 1);
+        assert_eq!(html.matches("href=\"https://angle.example\"").count(), 1);
+        assert!(!html.contains("href=\"https://code.example\""));
+        let fenced = render_safe_markdown("```\nhttps://fenced.example\n```");
+        assert!(!fenced.contains("href=\"https://fenced.example\""));
     }
 }

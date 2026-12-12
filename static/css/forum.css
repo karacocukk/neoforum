@@ -1605,6 +1605,21 @@ html[data-theme="dark"] .thread-header h1 {
   padding-left: 22px;
 }
 
+.prose a,
+.markdown-preview a {
+  color: var(--content-link);
+  text-decoration: none;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.prose a:hover,
+.markdown-preview a:hover {
+  color: var(--content-link-hover);
+  text-decoration: underline;
+}
+
 /* Attribution Quote Block with Separate Header Strip */
 .prose .nf-quote {
   margin: 0 0 14px;
