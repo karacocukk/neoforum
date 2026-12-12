@@ -6,7 +6,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ### Added
 
-- Add a real `/tags` index page that lists every visible tag and prefix with thread counts, search-engine metadata, and breadcrumb structured data. The page reuses the existing forum board design, and `/tags?tag=...` keeps serving the filtered thread list.
+- Add a real `/tags` index page that groups tags alphabetically and shows up to eight recent threads under each tag, with a link to the full filtered list. The page reuses the existing forum board design and keeps `/tags?tag=...` serving the filtered thread list.
 
 ### Fixed
 

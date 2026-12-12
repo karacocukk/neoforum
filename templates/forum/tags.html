@@ -31,6 +31,7 @@
   <h1>{{ ui.tags_page_title }}</h1>
 </div>
 <p class="category-page-intro">{{ ui.tags_page_subtitle }}</p>
+<p class="tag-index-summary">{{ tag_count }} {{ ui.tags_page_tags }} &middot; {{ thread_count }} {{ ui.tags_page_threads }}</p>
 
 {% if tags.is_empty() %}
 <div class="nf-board">
@@ -39,19 +40,25 @@
   </div>
 </div>
 {% else %}
-<section class="nf-board tag-index-board">
-  <header class="nf-cat-header">
-    <h2>{{ ui.tags_page_all }}</h2>
-    <p>{{ tag_count }} {{ ui.tags_page_tags }} &middot; {{ thread_count }} {{ ui.tags_page_threads }}</p>
-  </header>
-  <div class="tag-index-grid">
-    {% for tag in tags %}
-    <a class="tag-index-item" href="{{ tag.url }}">
-      <span class="nf-prefix nf-prefix-{{ tag.tone }}">{{ tag.name }}</span>
-      <span class="tag-index-count" aria-label="{{ tag.count }} {{ ui.tags_page_threads }}">{{ tag.count }}</span>
-    </a>
-    {% endfor %}
-  </div>
-</section>
+<div class="nf-forum-blocks category-forum-sections">
+  {% for section in tags %}
+  <section class="nf-board nf-cat-block category-forum-section tag-index-section">
+    <header class="nf-cat-header">
+      <h2><a href="{{ section.url }}">{{ section.name }}</a></h2>
+      <p>{{ section.count }} {{ ui.tags_page_threads }}</p>
+    </header>
+    <div class="thread-list">
+      {% for t in section.threads %}
+      {% include "partials/thread_row.html" %}
+      {% endfor %}
+    </div>
+    {% if section.has_more %}
+    <div class="tag-index-more">
+      <a href="{{ section.url }}">{{ ui.tags_page_view_all }} {{ section.count }} {{ ui.tags_page_threads }}</a>
+    </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
 {% endif %}
 {% endblock %}

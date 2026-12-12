@@ -1,0 +1,82 @@
+<article class="thread-row{% if t.is_pinned %} is-pinned{% endif %}{% if account_name != ui.sign_in %}{% if t.is_unread %} is-unread{% else %} is-read{% endif %}{% endif %}">
+  {% if t.author_avatar_url != "" %}
+  <img class="thread-avatar" src="{{ t.author_avatar_href(base_path) }}" alt="{{ t.author_name }}" loading="lazy" />
+  {% else %}
+  <div class="thread-avatar" style="background: {{ t.author_color }};" aria-hidden="true">{{ t.author_initials }}</div>
+  {% endif %}
+
+  <div class="thread-main">
+    <div class="thread-title-line">
+      {% if t.is_pinned %}
+      <span class="pin-mark" title="{{ ui.sticky_thread }}" aria-label="{{ ui.sticky_thread }}">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="17" x2="12" y2="22"></line>
+          <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"></path>
+        </svg>
+      </span>
+      {% endif %}
+
+      {% match t.primary_tag() %}
+      {% when Some with (pfx) %}
+      <a href="{{ t.tag_href(base_path, pfx) }}" class="nf-prefix nf-prefix-{{ t.tag_tone(pfx) }}">{{ pfx }}</a>
+      {% when None %}
+      {% endmatch %}
+
+      <a href="{{ t.href(base_path) }}" class="thread-title" data-preview-id="{{ t.id }}">{{ t.title }}</a>
+    </div>
+
+    <div class="thread-meta">
+      <span class="thread-meta-primary-group">
+        <a href="{{ base_path }}/u/{{ t.author_name }}" class="meta-author">{{ t.author_name }}</a>
+        <span class="meta-dot">&middot;</span>
+        <span>{{ t.created_ago }}</span>
+      </span>
+      {% if !t.extra_tags().is_empty() %}
+      <span class="thread-meta-tags">
+        {% for tag in t.extra_tags() %}
+        <a href="{{ t.tag_href(base_path, tag) }}" class="nf-prefix nf-prefix-{{ t.tag_tone(tag) }}">{{ tag }}</a>
+        {% endfor %}
+      </span>
+      {% endif %}
+      {% if t.is_locked %}
+      <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
+      {% endif %}
+      {% if t.is_wiki %}
+      <span class="nf-guide-badge">{{ ui.nav_guides }}</span>
+      {% endif %}
+      {% if t.needs_reply_slot %}
+      <span class="meta-pill-unanswered">{{ ui.nav_unanswered }}</span>
+      {% endif %}
+      {% if t.is_unread %}<button type="button" class="meta-pill-btn" hx-post="{{ base_path }}/threads/{{ t.id }}/read" data-action="mark-row-read">{{ ui.mark_read }}</button>{% endif %}
+    </div>
+    <div class="thread-mobile-meta" aria-label="{{ ui.replies }} {{ t.reply_count }}, {{ t.last_post_ago }}, {{ t.last_poster_name }}">
+      <span>{{ ui.replies }} {{ t.reply_count }}</span>
+      <span aria-hidden="true">&middot;</span>
+      <span>{{ t.last_post_ago }}</span>
+      {% if t.last_poster_name != "" %}<span aria-hidden="true">&middot;</span><span>{{ t.last_poster_name }}</span>{% endif %}
+    </div>
+  </div>
+
+  <div class="thread-stats">
+    <div class="stat-row">
+      <span class="stat-label">{{ ui.replies }}</span>
+      <span class="stat-num">{{ t.reply_count }}</span>
+    </div>
+    <div class="stat-row">
+      <span class="stat-label">{{ ui.views }}</span>
+      <span class="stat-num stat-muted">{{ t.view_count }}</span>
+    </div>
+  </div>
+
+  <div class="thread-latest">
+    <div class="latest-text">
+      <a href="{{ t.href(base_path) }}" class="latest-time">{{ t.last_post_ago }}</a>
+      <span class="latest-user">{{ t.last_poster_name }}</span>
+    </div>
+    {% if t.last_poster_avatar_url != "" %}
+    <img class="mini-avatar" src="{{ t.last_poster_avatar_href(base_path) }}" alt="{{ t.last_poster_name }}" loading="lazy" />
+    {% else %}
+    <div class="mini-avatar" style="background: {{ t.last_poster_color }};" aria-hidden="true">{{ t.last_poster_initials }}</div>
+    {% endif %}
+  </div>
+</article>

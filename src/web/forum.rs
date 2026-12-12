@@ -16,6 +16,7 @@ use std::time::Instant;
 pub(crate) const THREADS_PER_PAGE: usize = 25;
 pub(crate) const POSTS_PER_PAGE: usize = 20;
 const MAX_TAG_CHARS: usize = 32;
+const TAG_INDEX_THREAD_LIMIT: usize = 8;
 const FORUM_SECTION_THREAD_LIMIT: usize = 8;
 
 fn build_forum_thread_sections(
@@ -582,7 +583,7 @@ fn tags_index_page(
         Err(err) => return db_error_response(state, err, "list_tags_index"),
     };
 
-    let mut counts: HashMap<String, (String, usize)> = HashMap::new();
+    let mut buckets: HashMap<String, (String, usize, Vec<ThreadSummary>)> = HashMap::new();
     for thread in &all_threads {
         let mut seen = HashSet::new();
         for tag in thread
@@ -599,27 +600,30 @@ fn tags_index_page(
             if !seen.insert(key.clone()) {
                 continue;
             }
-            counts.entry(key).or_insert_with(|| (tag.to_string(), 0)).1 += 1;
+            let bucket = buckets
+                .entry(key)
+                .or_insert_with(|| (tag.to_string(), 0, Vec::new()));
+            bucket.1 += 1;
+            if bucket.2.len() < TAG_INDEX_THREAD_LIMIT {
+                bucket.2.push(thread.clone());
+            }
         }
     }
 
-    let mut tags: Vec<TagIndexItem> = counts
+    let mut tags: Vec<TagIndexSection> = buckets
         .into_values()
-        .map(|(name, count)| TagIndexItem {
+        .map(|(name, count, threads)| TagIndexSection {
             url: crate::prefix_url(
                 &chrome.base_path,
                 &format!("/tags?tag={}", crate::models::encode_tag_component(&name)),
             ),
-            tone: classify_prefix_tone(&name).to_string(),
+            has_more: count > threads.len(),
             name,
             count,
+            threads,
         })
         .collect();
-    tags.sort_by(|a, b| {
-        b.count
-            .cmp(&a.count)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    tags.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
 
     let stats = default_stats(&state.db);
     let page_title = chrome.ui.tags_page_title.clone();

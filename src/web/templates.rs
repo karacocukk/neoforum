@@ -41,11 +41,12 @@ pub(crate) struct ForumThreadSection {
     pub(crate) threads: Vec<ThreadSummary>,
 }
 
-pub(crate) struct TagIndexItem {
+pub(crate) struct TagIndexSection {
     pub(crate) name: String,
     pub(crate) url: String,
     pub(crate) count: usize,
-    pub(crate) tone: String,
+    pub(crate) threads: Vec<ThreadSummary>,
+    pub(crate) has_more: bool,
 }
 
 #[derive(Template)]
@@ -101,7 +102,7 @@ pub(crate) struct TagsIndexTemplate {
     pub(crate) meta_description: String,
     pub(crate) og_image_url: String,
     pub(crate) breadcrumb_schema_json: String,
-    pub(crate) tags: Vec<TagIndexItem>,
+    pub(crate) tags: Vec<TagIndexSection>,
     pub(crate) tag_count: usize,
     pub(crate) thread_count: usize,
     pub(crate) stats: ForumStats,

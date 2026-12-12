@@ -917,6 +917,7 @@ pub struct UiText {
     pub tags_page_tags: String,
     pub tags_page_threads: String,
     pub tags_page_empty: String,
+    pub tags_page_view_all: String,
     pub filter_all_prefixes: String,
     pub filter_status_title: String,
     pub filter_all_threads: String,

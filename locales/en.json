@@ -871,6 +871,7 @@
   "tags_page_tags": "tags",
   "tags_page_threads": "threads",
   "tags_page_empty": "No tags yet.",
+  "tags_page_view_all": "View all",
   "filter_all_prefixes": "All prefixes",
   "filter_status_title": "Show",
   "filter_all_threads": "All threads",
