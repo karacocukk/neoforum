@@ -3339,3 +3339,103 @@ async fn forum_scoped_moderators_only_see_and_act_on_assigned_forums() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn moderators_assign_thread_prefixes_and_members_cannot() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    db.register_user("member", "member@example.test", "strong-pass-5678")
+        .unwrap();
+    let forum_id = create_test_forum(&db, "General", "members", "members");
+    db.set_tag_metadata(1, "Announcement", "", "#123456")
+        .unwrap();
+    let (thread_id, slug) = db
+        .create_thread_with_tags(
+            forum_id,
+            1,
+            "Prefix assignment test",
+            &["Guide".to_string()],
+            "Opening post",
+            false,
+        )
+        .unwrap();
+    let (admin_cookie, admin_csrf, _) = login_session(&db, "admin", "strong-pass-1234");
+    let (member_cookie, member_csrf, _) = login_session(&db, "member", "strong-pass-5678");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+    let path = format!("/threads/{slug}.{thread_id}/");
+
+    let admin_page = send_http(addr, "GET", &path, Some(&admin_cookie), &[], None).await;
+    assert_eq!(admin_page.status, 200);
+    assert!(admin_page.body.contains("/prefix"));
+    assert!(admin_page.body.contains("option value=\"Announcement\""));
+    assert!(admin_page.body.contains("option value=\"Guide\""));
+
+    let member_page = send_http(addr, "GET", &path, Some(&member_cookie), &[], None).await;
+    assert_eq!(member_page.status, 200);
+    assert!(!member_page
+        .body
+        .contains(&format!("/threads/{thread_id}/prefix")));
+
+    let assigned = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_id}/prefix"),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&prefix=Announcement")),
+    )
+    .await;
+    assert_eq!(assigned.status, 303);
+    let (thread, _) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert_eq!(thread.prefix.as_deref(), Some("Announcement"));
+    assert_eq!(thread.prefix_color, "#123456");
+
+    let member_attempt = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_id}/prefix"),
+        Some(&member_cookie),
+        &[],
+        Some(&format!("csrf_token={member_csrf}&prefix=Announcement")),
+    )
+    .await;
+    assert_eq!(member_attempt.status, 403);
+
+    let invalid = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_id}/prefix"),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&prefix=NotManaged")),
+    )
+    .await;
+    assert_eq!(invalid.status, 400);
+
+    let cleared = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_id}/prefix"),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&prefix=")),
+    )
+    .await;
+    assert_eq!(cleared.status, 303);
+    let (thread, _) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert_eq!(thread.prefix, None);
+
+    let ordinary_tag = send_http(
+        addr,
+        "POST",
+        &format!("/threads/{thread_id}/prefix"),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&prefix=Guide")),
+    )
+    .await;
+    assert_eq!(ordinary_tag.status, 303);
+    let (thread, _) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert_eq!(thread.prefix.as_deref(), Some("Guide"));
+}

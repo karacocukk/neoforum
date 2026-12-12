@@ -234,6 +234,44 @@ impl Db {
         Ok(changed > 0)
     }
 
+    pub fn set_thread_prefix(
+        &self,
+        thread_id: i64,
+        prefix: Option<&str>,
+        prefix_color: &str,
+        actor_id: i64,
+    ) -> Result<Option<(String, String)>> {
+        let prefix = prefix.map(str::trim).filter(|value| !value.is_empty());
+        let conn = self.conn.lock().unwrap();
+        let row: rusqlite::Result<(String, String)> = conn.query_row(
+            "SELECT slug, title FROM threads WHERE id = ?1 AND deleted_at IS NULL",
+            params![thread_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        );
+        let (slug, title) = match row {
+            Ok(value) => value,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        conn.execute(
+            "UPDATE threads SET prefix = ?1, prefix_color = ?2 WHERE id = ?3",
+            params![prefix, prefix_color, thread_id],
+        )?;
+        let (action, detail) = match prefix {
+            Some(value) => ("set_thread_prefix", format!("Prefix set to {value}.")),
+            None => ("clear_thread_prefix", "Prefix cleared.".to_string()),
+        };
+        record_audit_log(
+            &conn,
+            actor_id,
+            action,
+            "thread",
+            thread_id,
+            &format!("{title} — {detail}"),
+        )?;
+        Ok(Some((slug, title)))
+    }
+
     pub fn toggle_thread_pin(
         &self,
         thread_id: i64,
@@ -592,7 +630,7 @@ impl Db {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
         let where_clause = match filter {
-            "moderation" => "WHERE m.action IN ('pin_thread','unpin_thread','lock_thread','unlock_thread','move_thread','delete_thread','restore_thread','purge_thread','delete_post','restore_post','purge_post','edit_post','hide_post','restore_hidden_post','resolve_report','dismiss_report')",
+            "moderation" => "WHERE m.action IN ('pin_thread','unpin_thread','lock_thread','unlock_thread','set_thread_prefix','clear_thread_prefix','move_thread','delete_thread','restore_thread','purge_thread','delete_post','restore_post','purge_post','edit_post','hide_post','restore_hidden_post','resolve_report','dismiss_report')",
             "members" => "WHERE m.action IN ('grant_moderator','revoke_moderator','update_forum_moderator_scopes','ban_user','unban_user','revoke_sessions')",
             "settings" => "WHERE m.action IN ('update_settings','create_category','update_category','reorder_category','delete_category','purge_sessions')",
             _ => "",

@@ -114,6 +114,10 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         )
         .route("/threads/{id}/pin", post(actions::toggle_pin_action))
         .route("/threads/{id}/lock", post(actions::toggle_lock_action))
+        .route(
+            "/threads/{id}/prefix",
+            post(actions::set_thread_prefix_action),
+        )
         .route("/threads/{id}/move", post(actions::move_thread_action))
         .route("/threads/{id}/delete", post(actions::delete_thread_action))
         .route("/d/{id_slug}", get(forum::legacy_thread_redirect))

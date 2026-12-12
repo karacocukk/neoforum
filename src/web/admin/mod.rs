@@ -147,6 +147,8 @@ pub(super) fn format_audit_rows(entries: Vec<AuditLogEntry>, ui: &UiText) -> Vec
                 "unpin_thread" => (ui.audit_act_unpin_thread.clone(), "info"),
                 "lock_thread" => (ui.audit_act_lock_thread.clone(), "warn"),
                 "unlock_thread" => (ui.audit_act_unlock_thread.clone(), "ok"),
+                "set_thread_prefix" => (ui.audit_act_set_thread_prefix.clone(), "info"),
+                "clear_thread_prefix" => (ui.audit_act_clear_thread_prefix.clone(), "warn"),
                 "delete_thread" => (ui.audit_act_delete_thread.clone(), "danger"),
                 "restore_thread" => (ui.audit_act_restore_thread.clone(), "ok"),
                 "purge_thread" => (ui.audit_act_purge_thread.clone(), "danger"),

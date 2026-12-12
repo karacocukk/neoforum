@@ -861,6 +861,10 @@ html[data-theme="dark"] .nf-prefix-rose {
   vertical-align: 2px;
 }
 
+.thread-header-title .nf-prefix-lg {
+  vertical-align: 5px;
+}
+
 .thread-title {
   font-size: 14px;
   font-weight: 700;
@@ -1298,8 +1302,56 @@ html[data-theme="dark"] .thread-header h1 {
 .moderation-menu-panel {
   right: 0;
   left: auto;
-  width: min(290px, calc(100vw - 32px));
+  width: min(280px, calc(100vw - 32px));
+  max-height: min(72vh, 560px);
+  overflow-y: auto;
   box-sizing: border-box;
+  padding: 8px;
+  border-radius: 10px;
+}
+
+.mod-section {
+  padding: 8px;
+}
+
+.mod-section + .mod-section {
+  border-top: 1px solid var(--border-btn);
+}
+
+.mod-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mod-action-grid .thread-menu-form,
+.mod-action-grid .thread-menu-form + .thread-menu-form {
+  padding: 0;
+  border-top: 0;
+}
+
+.mod-action-btn {
+  border: 1px solid var(--border-btn);
+  background: var(--bg-surface);
+  text-align: center;
+}
+
+.mod-action-btn:hover,
+.mod-action-btn:focus-visible {
+  background: var(--bg-ice);
+  border-color: var(--steel-top);
+}
+
+.mod-prefix-form {
+  padding: 0;
+}
+
+.mod-prefix-form label {
+  padding: 0 2px 4px;
+}
+
+.mod-danger-zone .thread-menu-item {
+  color: #b42318;
 }
 
 .thread-menu-form {

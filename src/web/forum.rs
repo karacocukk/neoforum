@@ -1979,6 +1979,36 @@ pub(crate) async fn thread_page(
                 .db
                 .user_moderates_thread(chrome.session.user_id.unwrap_or_default(), thread.id)
                 .unwrap_or(false));
+    let prefix_options = if can_moderate_this_thread {
+        let mut options: Vec<PrefixOption> = state
+            .db
+            .list_tag_names()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|name| PrefixOption {
+                selected: thread
+                    .prefix
+                    .as_deref()
+                    .is_some_and(|current| current.eq_ignore_ascii_case(&name)),
+                name,
+            })
+            .collect();
+        if let Some(current) = thread.prefix.as_deref() {
+            if !options
+                .iter()
+                .any(|option| option.name.eq_ignore_ascii_case(current))
+            {
+                options.push(PrefixOption {
+                    name: current.to_string(),
+                    selected: true,
+                });
+            }
+        }
+        options.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+        options
+    } else {
+        Vec::new()
+    };
     for post in &mut posts {
         post.is_bookmarked = bookmarked.contains(&post.id);
         post.is_reported = reported.contains(&post.id);
@@ -2210,6 +2240,7 @@ pub(crate) async fn thread_page(
         pagination,
         sort_by_reactions,
         move_forums,
+        prefix_options,
         share_links,
         is_following,
         stats,

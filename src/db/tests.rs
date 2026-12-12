@@ -38,6 +38,38 @@ fn moderation_pin_lock_delete_and_audit_log_work() {
 }
 
 #[test]
+fn thread_prefix_assignment_updates_thread_and_audit_log() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let cat_id = db.create_category("General", "General talk").unwrap();
+    let (thread_id, slug) = db
+        .create_thread(cat_id, 1, "Prefix test thread", None, "Hello world", false)
+        .unwrap();
+
+    let set = db
+        .set_thread_prefix(thread_id, Some("Announcement"), "#123456", 1)
+        .unwrap()
+        .expect("thread exists");
+    assert_eq!(set.0, slug);
+    let (thread, _) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert_eq!(thread.prefix.as_deref(), Some("Announcement"));
+    assert_eq!(thread.prefix_color, "#123456");
+
+    let clear = db
+        .set_thread_prefix(thread_id, None, "#1d5fa7", 1)
+        .unwrap()
+        .expect("thread exists");
+    assert_eq!(clear.0, slug);
+    let (thread, _) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
+    assert_eq!(thread.prefix, None);
+
+    let logs = db.list_recent_audit_logs(10).unwrap();
+    assert_eq!(logs[0].action, "clear_thread_prefix");
+    assert_eq!(logs[1].action, "set_thread_prefix");
+}
+
+#[test]
 fn recoverable_soft_delete_restore_and_purge_work() {
     let db = Db::open(":memory:").expect("in-memory db");
     db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")

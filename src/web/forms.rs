@@ -31,6 +31,12 @@ pub(crate) struct MoveThreadForm {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct SetThreadPrefixForm {
+    pub(crate) prefix: Option<String>,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct InstallQuery {
     pub(crate) lang: Option<String>,
 }

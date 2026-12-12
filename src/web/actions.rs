@@ -1135,6 +1135,61 @@ pub(crate) async fn toggle_lock_action(
     }
 }
 
+pub(crate) async fn set_thread_prefix_action(
+    State(state): State<AppState>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<SetThreadPrefixForm>,
+) -> Response {
+    let ctx = match require_moderator_csrf(&state, &headers, &form.csrf_token) {
+        Ok(ctx) => ctx,
+        Err(resp) => return *resp,
+    };
+    if !can_moderate_thread(&state, &ctx, thread_id) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let requested = form.prefix.unwrap_or_default();
+    let requested = requested.trim();
+    if requested.chars().count() > MAX_PREFIX_CHARS || requested.chars().any(|c| c.is_control()) {
+        return (StatusCode::BAD_REQUEST, ui_text(&state).mod_prefix_invalid).into_response();
+    }
+    let (prefix, prefix_color) = if requested.is_empty() {
+        (None, "#1d5fa7".to_string())
+    } else {
+        let names = state.db.list_tag_names().unwrap_or_default();
+        let Some(name) = names
+            .iter()
+            .find(|name| name.eq_ignore_ascii_case(requested))
+            .cloned()
+        else {
+            return (StatusCode::BAD_REQUEST, ui_text(&state).mod_prefix_invalid).into_response();
+        };
+        let color = state
+            .db
+            .tag_metadata()
+            .unwrap_or_default()
+            .get(&name.to_lowercase())
+            .map(|tag| tag.color.trim().to_string())
+            .filter(|color| !color.is_empty())
+            .unwrap_or_else(|| "#1d5fa7".to_string());
+        (Some(name), color)
+    };
+    match state
+        .db
+        .set_thread_prefix(thread_id, prefix.as_deref(), &prefix_color, ctx.user_id)
+    {
+        Ok(Some((slug, _))) => {
+            Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, thread_id))).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "set_thread_prefix"),
+    }
+}
+
 pub(crate) async fn delete_thread_action(
     State(state): State<AppState>,
     Path(thread_id): Path<i64>,

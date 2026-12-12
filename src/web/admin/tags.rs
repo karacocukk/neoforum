@@ -34,6 +34,28 @@ fn tone_hex(tone: &str) -> &'static str {
     }
 }
 
+fn contrast_text(color: &str) -> &'static str {
+    let value = color.trim().trim_start_matches('#');
+    if value.len() != 6 {
+        return "#142942";
+    }
+    let Ok(red) = u8::from_str_radix(&value[0..2], 16) else {
+        return "#142942";
+    };
+    let Ok(green) = u8::from_str_radix(&value[2..4], 16) else {
+        return "#142942";
+    };
+    let Ok(blue) = u8::from_str_radix(&value[4..6], 16) else {
+        return "#142942";
+    };
+    let luminance = (u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000;
+    if luminance > 155 {
+        "#142942"
+    } else {
+        "#ffffff"
+    }
+}
+
 fn build_rows(
     threads: &[ThreadSummary],
     metadata: &HashMap<String, TagMetadata>,
@@ -82,8 +104,8 @@ fn build_rows(
             AdminTagRow {
                 name,
                 count,
-                tone,
-                color,
+                color: color.clone(),
+                text_color: contrast_text(&color).to_string(),
                 description,
             }
         })

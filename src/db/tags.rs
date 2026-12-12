@@ -27,6 +27,34 @@ impl Db {
         rows.collect()
     }
 
+    pub fn list_tag_names(&self) -> Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap();
+        let mut statement = conn.prepare(
+            "SELECT MIN(name) AS name
+             FROM (
+                 SELECT tag AS name FROM tag_metadata
+                 UNION
+                 SELECT TRIM(prefix) AS name FROM threads
+                 WHERE deleted_at IS NULL
+                   AND prefix IS NOT NULL
+                   AND TRIM(prefix) <> ''
+                   AND LENGTH(TRIM(prefix)) <= 32
+                 UNION
+                 SELECT TRIM(tt.tag) AS name
+                 FROM thread_tags tt
+                 JOIN threads t ON t.id = tt.thread_id
+                 WHERE t.deleted_at IS NULL
+                   AND TRIM(tt.tag) <> ''
+                   AND LENGTH(TRIM(tt.tag)) <= 32
+             )
+             WHERE TRIM(name) <> ''
+             GROUP BY LOWER(TRIM(name))
+             ORDER BY LOWER(TRIM(name)) ASC",
+        )?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        rows.collect()
+    }
+
     pub fn tag_exists(&self, tag: &str) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
         conn.query_row(

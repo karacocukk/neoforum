@@ -98,36 +98,65 @@
         </svg>
       </summary>
       <div class="thread-menu-panel moderation-menu-panel">
-        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="thread-menu-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button type="submit" class="thread-menu-item">{% if thread.is_pinned %}{{ ui.mod_unpin }}{% else %}{{ ui.mod_pin }}{% endif %}</button>
-        </form>
-        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/lock" class="thread-menu-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button type="submit" class="thread-menu-item">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
-        </form>
-        {% if !move_forums.is_empty() %}
-        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="thread-menu-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <label for="move-thread-category">{{ ui.move_thread_category }}</label>
-          <div class="thread-select-wrap">
-            <select id="move-thread-category" name="category_id" required>
-              <option value="" selected disabled>{{ ui.choose_destination_forum }}</option>
-              {% for forum in move_forums %}
-              <option value="{{ forum.id }}">{{ forum.label }}</option>
-              {% endfor %}
-            </select>
-            <svg class="thread-select-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="m4 6 4 4 4-4" />
-            </svg>
+        <div class="mod-section">
+          <div class="mod-action-grid">
+            <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/pin" class="thread-menu-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="thread-menu-item mod-action-btn">{% if thread.is_pinned %}{{ ui.mod_unpin }}{% else %}{{ ui.mod_pin }}{% endif %}</button>
+            </form>
+            <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/lock" class="thread-menu-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="thread-menu-item mod-action-btn">{% if thread.is_locked %}{{ ui.mod_unlock }}{% else %}{{ ui.mod_lock }}{% endif %}</button>
+            </form>
           </div>
-          <button type="submit" class="thread-menu-item">{{ ui.move_thread }}</button>
-        </form>
+        </div>
+
+        <div class="mod-section">
+          <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/prefix" class="thread-menu-form mod-prefix-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <label for="thread-prefix">{{ ui.mod_prefix_label }}</label>
+            <div class="thread-select-wrap">
+              <select id="thread-prefix" name="prefix">
+                <option value="">{{ ui.mod_prefix_none }}</option>
+                {% for option in prefix_options %}
+                <option value="{{ option.name }}"{% if option.selected %} selected{% endif %}>{{ option.name }}</option>
+                {% endfor %}
+              </select>
+              <svg class="thread-select-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </div>
+            <button type="submit" class="thread-menu-item mod-action-btn">{{ ui.mod_prefix_apply }}</button>
+          </form>
+        </div>
+
+        {% if !move_forums.is_empty() %}
+        <div class="mod-section">
+          <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/move" class="thread-menu-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <label for="move-thread-category">{{ ui.move_thread_category }}</label>
+            <div class="thread-select-wrap">
+              <select id="move-thread-category" name="category_id" required>
+                <option value="" selected disabled>{{ ui.choose_destination_forum }}</option>
+                {% for forum in move_forums %}
+                <option value="{{ forum.id }}">{{ forum.label }}</option>
+                {% endfor %}
+              </select>
+              <svg class="thread-select-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </div>
+            <button type="submit" class="thread-menu-item mod-action-btn">{{ ui.move_thread }}</button>
+          </form>
+        </div>
         {% endif %}
-        <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="thread-menu-form thread-menu-danger" data-confirm-submit="{{ ui.mod_confirm_delete_thread }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button type="submit" class="thread-menu-item">{{ ui.mod_delete_thread }}</button>
-        </form>
+
+        <div class="mod-section mod-danger-zone">
+          <form method="post" action="{{ base_path }}/threads/{{ thread.id }}/delete" class="thread-menu-form thread-menu-danger" data-confirm-submit="{{ ui.mod_confirm_delete_thread }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="thread-menu-item">{{ ui.mod_delete_thread }}</button>
+          </form>
+        </div>
       </div>
     </details>
     {% endif %}

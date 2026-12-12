@@ -2,15 +2,22 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
-## [Unreleased]
+## [1.0.6] - 2026-12-12
 
 ### Added
 
+- Add moderator and admin thread-prefix assignment from the thread moderation menu. Official prefixes come from the tags managed under **Admin → Forums → Tags**; regular members can keep adding ordinary tags but cannot assign a prefix, and prefix changes are recorded in the audit log.
 - Add a real `/tags` index that groups tags alphabetically, renders each tag header in its own tone or custom color, shows up to five recent threads per tag, and links to the full filtered list.
 - Add a **Tags** manager under **Admin → Forums** with create, rename, delete, description, and header color controls. Tag descriptions appear on the tags index and tag filter pages.
 - Add tag descriptions backed by a migration-managed metadata table, and surface them in the tags index, tag filter pages, and their meta descriptions.
 
+### Changed
+
+- Redesign the **Admin → Forums → Tags** content area as a compact single-line list with color badges, truncated descriptions, thread counts, and inline edit/delete actions. Editing opens beneath one row at a time; adding tags uses a compact panel opened from the page heading, with color-code entry and a live badge preview.
+
 ### Fixed
+
+- Align the official prefix badge with the thread title line in the thread header.
 
 - Highlight the active admin sidebar sub-item, keep Forums a collapsible group that opens on Forums/Tags pages and closes on other pages, make its parent row navigate to Forums while the caret toggles Tags, and align active card edges inside the sidebar width.
 

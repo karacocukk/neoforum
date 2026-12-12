@@ -637,6 +637,119 @@
     });
   }
 
+  var tagAddPanel = document.getElementById('tag-add-panel');
+  var tagAddToggle = document.querySelector('[data-tag-add-toggle]');
+
+  function closeTagEditPanels(except) {
+    document.querySelectorAll('[data-tag-edit-panel]').forEach(function (panel) {
+      if (panel === except) return;
+      panel.hidden = true;
+      var button = document.querySelector('[data-tag-edit-toggle][aria-controls="' + panel.id + '"]');
+      if (button) button.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function setTagAddOpen(open) {
+    if (!tagAddPanel) return;
+    tagAddPanel.hidden = !open;
+    if (tagAddToggle) tagAddToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) closeTagEditPanels(null);
+  }
+
+  if (tagAddToggle && tagAddPanel) {
+    tagAddToggle.addEventListener('click', function () {
+      setTagAddOpen(tagAddPanel.hidden);
+    });
+  }
+
+  document.querySelectorAll('[data-tag-add-cancel]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      setTagAddOpen(false);
+    });
+  });
+
+  document.querySelectorAll('[data-tag-edit-toggle]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var panelId = button.getAttribute('aria-controls');
+      var panel = panelId && document.getElementById(panelId);
+      if (!panel) return;
+      var open = panel.hidden;
+      closeTagEditPanels(panel);
+      setTagAddOpen(false);
+      panel.hidden = !open;
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        var nameInput = panel.querySelector('[data-tag-name]');
+        if (nameInput) nameInput.focus();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-tag-edit-cancel]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var panel = button.closest('[data-tag-edit-panel]');
+      if (!panel) return;
+      panel.hidden = true;
+      var toggle = document.querySelector('[data-tag-edit-toggle][aria-controls="' + panel.id + '"]');
+      if (toggle) toggle.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  function normalizeTagColor(value) {
+    var color = String(value || '').trim().toLowerCase();
+    if (!color) return null;
+    if (color.charAt(0) !== '#') color = '#' + color;
+    return /^#[0-9a-f]{6}$/.test(color) ? color : null;
+  }
+
+  function tagBadgeTextColor(color) {
+    var hex = color.replace('#', '');
+    var red = parseInt(hex.slice(0, 2), 16);
+    var green = parseInt(hex.slice(2, 4), 16);
+    var blue = parseInt(hex.slice(4, 6), 16);
+    var luminance = (red * 299 + green * 587 + blue * 114) / 1000;
+    return luminance > 155 ? '#142942' : '#ffffff';
+  }
+
+  function updateTagPreview(form) {
+    var picker = form.querySelector('[data-tag-color-picker]');
+    var code = form.querySelector('[data-tag-color-code]');
+    var preview = form.querySelector('[data-tag-preview]');
+    var name = form.querySelector('[data-tag-name]');
+    if (!preview) return;
+    var typed = code ? normalizeTagColor(code.value) : null;
+    var picked = picker ? normalizeTagColor(picker.value) : null;
+    var color = typed || picked || '#4d6b99';
+    if (typed && picker) picker.value = typed;
+    preview.style.background = color;
+    preview.style.borderColor = color;
+    preview.style.color = tagBadgeTextColor(color);
+    preview.textContent = (name && name.value.trim()) || preview.getAttribute('data-preview-empty') || '';
+  }
+
+  document.querySelectorAll('[data-tag-editor]').forEach(function (form) {
+    var picker = form.querySelector('[data-tag-color-picker]');
+    var code = form.querySelector('[data-tag-color-code]');
+    var name = form.querySelector('[data-tag-name]');
+    if (picker && code) {
+      picker.addEventListener('input', function () {
+        code.value = picker.value;
+        updateTagPreview(form);
+      });
+    }
+    if (code) {
+      code.addEventListener('input', function () {
+        updateTagPreview(form);
+      });
+    }
+    if (name) {
+      name.addEventListener('input', function () {
+        updateTagPreview(form);
+      });
+    }
+    updateTagPreview(form);
+  });
+
   document.querySelectorAll('.adm-nav-subitem').forEach(function (link) {
     try {
       var url = new URL(link.getAttribute('href'), window.location.origin);

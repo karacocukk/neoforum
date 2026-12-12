@@ -185,6 +185,7 @@ pub(crate) struct ThreadTemplate {
     pub(crate) pagination: Pagination,
     pub(crate) sort_by_reactions: bool,
     pub(crate) move_forums: Vec<MoveForumOption>,
+    pub(crate) prefix_options: Vec<PrefixOption>,
     pub(crate) share_links: Vec<ThreadShareLink>,
     pub(crate) is_following: bool,
     pub(crate) stats: ForumStats,
@@ -215,6 +216,11 @@ pub(crate) struct ThreadShareLink {
 pub(crate) struct MoveForumOption {
     pub(crate) id: i64,
     pub(crate) label: String,
+}
+
+pub(crate) struct PrefixOption {
+    pub(crate) name: String,
+    pub(crate) selected: bool,
 }
 
 pub(crate) struct ForumPickerNode {
@@ -395,8 +401,8 @@ pub(crate) struct AdminDashboardTemplate {
 pub(crate) struct AdminTagRow {
     pub(crate) name: String,
     pub(crate) count: usize,
-    pub(crate) tone: String,
     pub(crate) color: String,
+    pub(crate) text_color: String,
     pub(crate) description: String,
 }
 
