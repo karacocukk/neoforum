@@ -78,6 +78,7 @@ html[data-theme="dark"] body.admin-shell-body {
   padding: 16px 12px 14px;
   box-sizing: border-box;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: none;
 }
 
@@ -531,6 +532,9 @@ details.adm-acc > summary.adm-acc-summary:hover h2 {
   margin: 2px 0 8px 18px;
   padding-left: 10px;
   border-left: 1px solid var(--adm-border);
+  min-width: 0;
+  max-width: calc(100% - 18px);
+  box-sizing: border-box;
 }
 .adm-nav-subitem {
   display: block;
@@ -539,6 +543,10 @@ details.adm-acc > summary.adm-acc-summary:hover h2 {
   color: var(--adm-text-sec);
   font-size: 0.82rem;
   text-decoration: none;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 .adm-nav-subitem:hover {
   background: var(--adm-sidebar-hover);

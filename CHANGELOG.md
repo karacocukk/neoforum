@@ -12,7 +12,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ### Fixed
 
-- Highlight the active admin sidebar sub-item, including the new Tags screen under Forums.
+- Highlight the active admin sidebar sub-item, keep Forums a direct navigation link with Tags always visible beneath it, and clamp sub-menu backgrounds inside the sidebar width.
 
 - Render read thread titles at normal weight and keep unread thread titles bold, based on the server-side read state instead of a client-only toggle.
 
