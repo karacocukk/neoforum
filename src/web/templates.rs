@@ -107,8 +107,6 @@ pub(crate) struct TagsIndexTemplate {
     pub(crate) og_image_url: String,
     pub(crate) breadcrumb_schema_json: String,
     pub(crate) tags: Vec<TagIndexSection>,
-    pub(crate) tag_count: usize,
-    pub(crate) thread_count: usize,
     pub(crate) stats: ForumStats,
     pub(crate) site_name: String,
     pub(crate) logo_url: String,

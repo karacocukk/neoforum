@@ -699,8 +699,6 @@ fn tags_index_page(
         meta_description: seo.meta_description,
         og_image_url: seo.og_image_url,
         breadcrumb_schema_json,
-        tag_count: tags.len(),
-        thread_count: all_threads.len(),
         tags,
         stats,
         site_name: chrome.site_name,

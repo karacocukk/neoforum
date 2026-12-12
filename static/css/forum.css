@@ -5867,12 +5867,6 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   line-height: 1.5;
 }
 
-.tag-index-summary {
-  margin: -10px 0 18px;
-  font-size: 0.82rem;
-  color: var(--text-muted);
-}
-
 .tag-index-more {
   padding: 10px 16px;
   border-top: 1px solid var(--border-soft);

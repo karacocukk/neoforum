@@ -17,6 +17,8 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ### Fixed
 
+- Remove the tag/thread count summary from the `/tags` heading and show each tag's thread count before its description.
+
 - Align the official prefix badge with the thread title line in the thread header.
 
 - Highlight the active admin sidebar sub-item, keep Forums a collapsible group that opens on Forums/Tags pages and closes on other pages, make its parent row navigate to Forums while the caret toggles Tags, and align active card edges inside the sidebar width.
