@@ -46,7 +46,7 @@
       <h2><a href="{{ section.url }}">{{ section.name }}</a></h2>
       <p>
         {{ section.count }} {% if section.count == 1 %}{{ ui.tags_page_thread }}{% else %}{{ ui.tags_page_threads }}{% endif %}
-        {% if section.description != "" %} - {{ section.description }}{% endif %}
+        {% if section.description != "" %} &middot; {{ section.description }}{% endif %}
       </p>
     </header>
     {% if section.threads.is_empty() %}
