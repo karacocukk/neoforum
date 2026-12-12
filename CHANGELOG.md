@@ -2,6 +2,16 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [Unreleased]
+
+### Added
+
+- Add a real `/tags` index page that lists every visible tag and prefix with thread counts, search-engine metadata, and breadcrumb structured data. The page reuses the existing forum board design, and `/tags?tag=...` keeps serving the filtered thread list.
+
+### Fixed
+
+- Render read thread titles at normal weight and keep unread thread titles bold, based on the server-side read state instead of a client-only toggle.
+
 ## [1.0.5] - 2026-12-12
 
 ### Security

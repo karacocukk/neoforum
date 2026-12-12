@@ -351,8 +351,10 @@
 
   window.markRowRead = function (btn) {
     var row = btn.closest('.thread-row');
-    if (row) row.classList.toggle('is-read');
-    btn.textContent = row && row.classList.contains('is-read') ? 'Read' : 'Mark as read';
+    if (!row) return;
+    row.classList.remove('is-unread');
+    row.classList.add('is-read');
+    btn.textContent = 'Read';
   };
 
   // Collapsible long quotes

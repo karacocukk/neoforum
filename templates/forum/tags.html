@@ -1,0 +1,57 @@
+{% extends "forum/layout.html" %}
+
+{% block title %}{{ document_title }}{% endblock %}
+
+{% block meta_description %}<meta name="description" content="{{ meta_description }}" />{% endblock %}
+
+{% block head %}
+<link rel="canonical" href="{{ canonical_url }}" />
+<meta name="robots" content="index, follow, max-image-preview:large" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="{{ document_title }}" />
+<meta property="og:description" content="{{ meta_description }}" />
+<meta property="og:url" content="{{ canonical_url }}" />
+<meta property="og:site_name" content="{{ site_name }}" />
+<meta property="og:image" content="{{ og_image_url }}" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="{{ document_title }}" />
+<meta name="twitter:description" content="{{ meta_description }}" />
+<meta name="twitter:image" content="{{ og_image_url }}" />
+{% if !breadcrumb_schema_json.is_empty() %}<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
+{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
+  <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
+  <span class="crumb-sep">&rsaquo;</span>
+  <span>{{ ui.tags_page_title }}</span>
+</nav>
+
+<div class="page-head">
+  <h1>{{ ui.tags_page_title }}</h1>
+</div>
+<p class="category-page-intro">{{ ui.tags_page_subtitle }}</p>
+
+{% if tags.is_empty() %}
+<div class="nf-board">
+  <div class="empty-state">
+    <p>{{ ui.tags_page_empty }}</p>
+  </div>
+</div>
+{% else %}
+<section class="nf-board tag-index-board">
+  <header class="nf-cat-header">
+    <h2>{{ ui.tags_page_all }}</h2>
+    <p>{{ tag_count }} {{ ui.tags_page_tags }} &middot; {{ thread_count }} {{ ui.tags_page_threads }}</p>
+  </header>
+  <div class="tag-index-grid">
+    {% for tag in tags %}
+    <a class="tag-index-item" href="{{ tag.url }}">
+      <span class="nf-prefix nf-prefix-{{ tag.tone }}">{{ tag.name }}</span>
+      <span class="tag-index-count" aria-label="{{ tag.count }} {{ ui.tags_page_threads }}">{{ tag.count }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

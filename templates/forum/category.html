@@ -65,7 +65,7 @@
     <div class="thread-list">
 
       {% for t in section.threads %}
-      <article class="thread-row{% if t.is_pinned %} is-pinned{% endif %}">
+      <article class="thread-row{% if t.is_pinned %} is-pinned{% endif %}{% if account_name != ui.sign_in %}{% if t.is_unread %} is-unread{% else %} is-read{% endif %}{% endif %}">
         {% if t.author_avatar_url != "" %}
         <img class="thread-avatar" src="{{ t.author_avatar_href(base_path) }}" alt="{{ t.author_name }}"
           loading="lazy" />

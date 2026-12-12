@@ -41,6 +41,13 @@ pub(crate) struct ForumThreadSection {
     pub(crate) threads: Vec<ThreadSummary>,
 }
 
+pub(crate) struct TagIndexItem {
+    pub(crate) name: String,
+    pub(crate) url: String,
+    pub(crate) count: usize,
+    pub(crate) tone: String,
+}
+
 #[derive(Template)]
 #[template(path = "forum/trending.html")]
 pub(crate) struct TrendingTemplate {
@@ -81,6 +88,30 @@ impl TrendingTemplate {
             .as_ref()
             .is_none_or(|c| !c.is_category())
     }
+}
+
+#[derive(Template)]
+#[template(path = "forum/tags.html")]
+pub(crate) struct TagsIndexTemplate {
+    pub(crate) ui: UiText,
+    pub(crate) base_path: String,
+    pub(crate) active_tab: String,
+    pub(crate) document_title: String,
+    pub(crate) canonical_url: String,
+    pub(crate) meta_description: String,
+    pub(crate) og_image_url: String,
+    pub(crate) breadcrumb_schema_json: String,
+    pub(crate) tags: Vec<TagIndexItem>,
+    pub(crate) tag_count: usize,
+    pub(crate) thread_count: usize,
+    pub(crate) stats: ForumStats,
+    pub(crate) site_name: String,
+    pub(crate) logo_url: String,
+    pub(crate) is_admin: bool,
+    pub(crate) account_name: String,
+    pub(crate) account_avatar_url: String,
+    pub(crate) csrf_token: String,
+    pub(crate) render_us: u128,
 }
 
 #[derive(Template)]

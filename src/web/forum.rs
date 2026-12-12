@@ -10,6 +10,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use chrono::Utc;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 pub(crate) const THREADS_PER_PAGE: usize = 25;
@@ -569,6 +570,109 @@ pub(crate) async fn new_posts_page(
     })
 }
 
+fn tags_index_page(
+    state: &AppState,
+    chrome: PageChrome,
+    headers: HeaderMap,
+    start: Instant,
+) -> Response {
+    let actor = chrome.session.actor();
+    let all_threads = match state.db.list_new_posts_for(actor) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(state, err, "list_tags_index"),
+    };
+
+    let mut counts: HashMap<String, (String, usize)> = HashMap::new();
+    for thread in &all_threads {
+        let mut seen = HashSet::new();
+        for tag in thread
+            .prefix
+            .as_deref()
+            .into_iter()
+            .chain(thread.tags.iter().map(String::as_str))
+        {
+            let tag = tag.trim();
+            if tag.is_empty() {
+                continue;
+            }
+            let key = tag.to_lowercase();
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            counts.entry(key).or_insert_with(|| (tag.to_string(), 0)).1 += 1;
+        }
+    }
+
+    let mut tags: Vec<TagIndexItem> = counts
+        .into_values()
+        .map(|(name, count)| TagIndexItem {
+            url: crate::prefix_url(
+                &chrome.base_path,
+                &format!("/tags?tag={}", crate::models::encode_tag_component(&name)),
+            ),
+            tone: classify_prefix_tone(&name).to_string(),
+            name,
+            count,
+        })
+        .collect();
+    tags.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+
+    let stats = default_stats(&state.db);
+    let page_title = chrome.ui.tags_page_title.clone();
+    let document_title = compose_document_title(&page_title, &chrome.site_name);
+    let page_subtitle = chrome.ui.tags_page_subtitle.clone();
+    let seo = page_seo(
+        state,
+        &headers,
+        PageSeoInput {
+            page_url: &state.url("/tags"),
+            description: &page_subtitle,
+            fallback_description: &stats.site_tagline,
+            logo_url: &chrome.logo_url,
+            category: None,
+            homepage: false,
+            site_name: &chrome.site_name,
+            ui: &chrome.ui,
+        },
+    );
+    let breadcrumb_schema_json = breadcrumb_schema(vec![
+        (
+            chrome.ui.nav_forums.clone(),
+            canonical_page_url(state, &headers, &state.url("/")),
+        ),
+        (
+            chrome.ui.tags_page_title.clone(),
+            canonical_page_url(state, &headers, &state.url("/tags")),
+        ),
+    ]);
+
+    render_html(TagsIndexTemplate {
+        ui: chrome.ui,
+        base_path: chrome.base_path,
+        active_tab: "tags".into(),
+        document_title,
+        canonical_url: seo.canonical_url,
+        meta_description: seo.meta_description,
+        og_image_url: seo.og_image_url,
+        breadcrumb_schema_json,
+        tag_count: tags.len(),
+        thread_count: all_threads.len(),
+        tags,
+        stats,
+        site_name: chrome.site_name,
+        logo_url: chrome.logo_url,
+        is_admin: chrome.session.is_admin,
+        account_name: chrome.session.account_name,
+        account_avatar_url: chrome.session.account_avatar_url,
+        csrf_token: chrome.session.csrf_token,
+        render_us: start.elapsed().as_micros(),
+    })
+}
+
 pub(crate) async fn tag_page(
     State(state): State<AppState>,
     Query(q): Query<TagPageQuery>,
@@ -583,8 +687,7 @@ pub(crate) async fn tag_page(
         .map(str::trim)
         .filter(|tag| !tag.is_empty() && tag.chars().count() <= MAX_TAG_CHARS)
     else {
-        let heading = chrome.ui.error_discussion_not_found.clone();
-        return not_found_response(&state, chrome, heading, start);
+        return tags_index_page(&state, chrome, headers, start);
     };
     let tag = tag.to_string();
 
@@ -616,7 +719,7 @@ pub(crate) async fn tag_page(
         Err(err) => return db_error_response(&state, err, "list_categories"),
     };
     let stats = default_stats(&state.db);
-    let page_title = format!("{}: {}", chrome.ui.filter_prefix_title, tag);
+    let page_title = format!("{}: {}", chrome.ui.tags_page_title, tag);
     let document_title = compose_paginated_document_title(
         &page_title,
         &chrome.site_name,
@@ -648,7 +751,7 @@ pub(crate) async fn tag_page(
             canonical_page_url(&state, &headers, &state.url("/")),
         ),
         (
-            chrome.ui.filter_prefix_title.clone(),
+            chrome.ui.tags_page_title.clone(),
             canonical_page_url(&state, &headers, &state.url("/tags")),
         ),
         (tag.clone(), canonical_page_url(&state, &headers, &tag_url)),

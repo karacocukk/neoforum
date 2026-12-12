@@ -37,7 +37,7 @@
 <nav class="breadcrumbs" aria-label="{{ ui.aria_breadcrumb }}">
   <a href="{{ base_path }}/">{{ ui.nav_forums }}</a>
   <span class="crumb-sep">&rsaquo;</span>
-  <a href="{{ base_path }}/tags">{{ ui.filter_prefix_title }}</a>
+  <a href="{{ base_path }}/tags">{{ ui.tags_page_title }}</a>
   <span class="crumb-sep">&rsaquo;</span>
   <span>{{ tag }}</span>
 </nav>
@@ -285,7 +285,7 @@
   {% else %}
   <div class="thread-list">
     {% for t in threads %}
-    <article class="thread-row{% if t.is_pinned %} is-pinned{% endif %}">
+    <article class="thread-row{% if t.is_pinned %} is-pinned{% endif %}{% if account_name != ui.sign_in %}{% if t.is_unread %} is-unread{% else %} is-read{% endif %}{% endif %}">
       {% if t.author_avatar_url != "" %}
       <img class="thread-avatar" src="{{ t.author_avatar_href(base_path) }}" alt="{{ t.author_name }}" loading="lazy" />
       {% else %}

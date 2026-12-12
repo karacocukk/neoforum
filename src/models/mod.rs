@@ -9,9 +9,9 @@ pub use admin::{
     TrashedThreadItem, TurnstileSettings,
 };
 pub use forum::{
-    classify_prefix_tone, BookmarkItem, Category, EditablePost, ForumGroup, ForumStats,
-    NewReplyForm, NewThreadForm, NotificationItem, PostView, ReactForm, ReactionCount, SearchHit,
-    SubforumLink, SubnavShortcut, ThreadDetail, ThreadPreview, ThreadSummary,
+    classify_prefix_tone, encode_tag_component, BookmarkItem, Category, EditablePost, ForumGroup,
+    ForumStats, NewReplyForm, NewThreadForm, NotificationItem, PostView, ReactForm, ReactionCount,
+    SearchHit, SubforumLink, SubnavShortcut, ThreadDetail, ThreadPreview, ThreadSummary,
 };
 pub use user::{ProfilePostSummary, UserProfile};
 

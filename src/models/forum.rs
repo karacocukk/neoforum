@@ -109,7 +109,7 @@ pub struct ForumGroup {
     pub forums: Vec<Category>,
 }
 
-fn encode_tag_component(value: &str) -> String {
+pub fn encode_tag_component(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.as_bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
