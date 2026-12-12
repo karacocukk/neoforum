@@ -2,7 +2,7 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
-## [Unreleased]
+## [1.0.5] - 2026-12-12
 
 ### Security
 
@@ -16,7 +16,7 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 ### Documentation
 
 - Add a "Deploy it" README section with minimum hardware guidance and ready-to-run deployment files: `docker-compose.yml`, `deploy/neoforum.service`, `deploy/Caddyfile.example`, and `deploy/nginx.conf.example`.
-- Add a `docs/README.md` documentation index, align the deployment guide with the shipped files, and record the 1.0.4 ASVS preflight in the review log.
+- Add a `docs/README.md` documentation index, align the deployment guide with the shipped files, and record the 1.0.4 and 1.0.5 ASVS preflights in the review log.
 
 ## [1.0.4] - 2026-12-11
 

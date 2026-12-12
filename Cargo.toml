@@ -1,7 +1,7 @@
 
 [package]
 name = "neo_forum"
-version = "1.0.4"
+version = "1.0.5"
 edition = "2021"
 description = "A fast, single-binary classic high-density forum engine built in Rust, Axum, Askama, and SQLite FTS5."
 license = "MIT"

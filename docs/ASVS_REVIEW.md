@@ -118,6 +118,7 @@ N/A decisions must be revisited if an API, SSO, importer, real-time feature, or 
 | 2026-12-11 | 1.0.3 release preflight | Format, Clippy, all 56 unit and 13 HTTP lifecycle tests passed; `cargo audit` reports no vulnerabilities and six allowed maintenance/yanked warnings. Release adds forum-scoped moderation plus the moderator-access editor, live admin member search and localized roles, the desktop forum tree and multi-tag editor with schema v19 `thread_tags`, clickable tag pages, and hierarchy-aware breadcrumbs. |
 | 2026-12-11 | 1.0.4 release preflight | Format, Clippy, all 56 unit and 14 HTTP lifecycle tests passed. Release adds dedicated category pages with per-forum thread sections and keeps composer-added tags in the thread meta row; the extra HTTP lifecycle test covers the category page that lists child-forum threads without tabs. |
 | 2026-12-11 | Attachment resolution guard | `oversized_images_are_rejected_even_without_webp_conversion` passed. The 80 MP guard now reads PNG/JPEG/WebP headers through a fallback parser and runs whether or not WebP conversion is enabled; a header-only 90 MP JPEG is rejected before decoding. Full suite: Format, Clippy, all 57 unit and 14 HTTP lifecycle tests passed. |
+| 2026-12-12 | 1.0.5 release preflight | Format, Clippy, all 59 unit and 14 HTTP lifecycle tests passed. Release adds bare-URL autolinking with hover link styling and a native post share with clipboard fallback. |
 
 ## Updating this tracker
 
