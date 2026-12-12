@@ -659,7 +659,7 @@ fn tags_index_page(
             threads: Vec::new(),
         });
     }
-    tags.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    tags.sort_by_key(|tag| tag.name.to_lowercase());
 
     let stats = default_stats(&state.db);
     let page_title = chrome.ui.tags_page_title.clone();
@@ -2004,7 +2004,7 @@ pub(crate) async fn thread_page(
                 });
             }
         }
-        options.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+        options.sort_by_key(|option| option.name.to_lowercase());
         options
     } else {
         Vec::new()

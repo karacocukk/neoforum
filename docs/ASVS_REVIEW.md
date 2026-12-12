@@ -119,6 +119,7 @@ N/A decisions must be revisited if an API, SSO, importer, real-time feature, or 
 | 2026-12-11 | 1.0.4 release preflight | Format, Clippy, all 56 unit and 14 HTTP lifecycle tests passed. Release adds dedicated category pages with per-forum thread sections and keeps composer-added tags in the thread meta row; the extra HTTP lifecycle test covers the category page that lists child-forum threads without tabs. |
 | 2026-12-11 | Attachment resolution guard | `oversized_images_are_rejected_even_without_webp_conversion` passed. The 80 MP guard now reads PNG/JPEG/WebP headers through a fallback parser and runs whether or not WebP conversion is enabled; a header-only 90 MP JPEG is rejected before decoding. Full suite: Format, Clippy, all 57 unit and 14 HTTP lifecycle tests passed. |
 | 2026-12-12 | 1.0.5 release preflight | Format, Clippy, all 59 unit and 14 HTTP lifecycle tests passed. Release adds bare-URL autolinking with hover link styling and a native post share with clipboard fallback. |
+| 2026-12-12 | 1.0.6 local preflight | Format, Clippy, all 60 unit and 15 HTTP lifecycle tests passed. Release adds the real `/tags` index, tag metadata/color management, the compact Admin Tags editor, and moderator/admin official prefix assignment with audit logging and denial coverage. Local only; production reverse proxy, mail provider, and live deploy evidence remain separate. |
 
 ## Updating this tracker
 

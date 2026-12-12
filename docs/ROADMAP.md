@@ -83,6 +83,10 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 
 ### Daily forum use
 
+- [x] Multi-tag thread composer with chip suggestions (up to three), clickable tag filters, and `/tags?tag=...` results. Evidence: `src/web/actions.rs` (`parse_thread_tags`, `create_thread_action`), `src/db/threads.rs`, `templates/forum/new_thread.html`, `static/js/prefix_tags.js`, and `thread_creation_accepts_multiple_tags_and_filters_by_any_tag`.
+- [x] Real `/tags` index with alphabetical grouping, per-tag colors/descriptions, recent threads, and tag-filter pages. Evidence: `src/web/forum.rs` (`tags_index_page`, `tag_page`), `templates/forum/tags.html`, and `thread_creation_accepts_multiple_tags_and_filters_by_any_tag`.
+- [x] Admin **Tags** manager with create, rename, delete, description, color, and compact inline row editing. Evidence: `src/web/admin/tags.rs`, `src/db/tags.rs`, `templates/admin/tags.html`, `static/js/admin.js`, `static/css/admin.css`, migrations `v20`/`v21`.
+- [x] Moderator/admin official thread-prefix assignment from the moderation menu, with permission checks, audit logging, and clear/apply support. Evidence: `src/web/routes.rs` (`/threads/{id}/prefix`), `src/web/actions.rs` (`set_thread_prefix_action`), `src/db/moderation.rs` (`set_thread_prefix`), `src/web/forum.rs` (`prefix_options`), and `moderators_assign_thread_prefixes_and_members_cannot`.
 - [x] Pagination for thread lists and long discussions (`25` threads/page, `20` posts/page).
 - [x] Direct links to posts (`/posts/{id}`) and automatic page-aware jump to a requested post.
 - [x] Per-user toggleable post reactions (`Like`, `Love`, `Haha`, `Wow`, `Helpful`) with vector SVG icons and schema `v7` tracking (`post_user_reactions`).
@@ -123,7 +127,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
 - [x] Upgrade and rollback guidance; `restore` creates an automatic pre-restore backup (`docs/DEPLOYMENT.md`).
 - [x] Add migration fixtures for schema v16 to v17 and recovery of missing v17 columns when the migration marker already exists.
-- [x] Add the forward-only v17 to v18 migration for forum-scoped moderator assignments and the v18 to v19 migration for multi-tag thread storage.
+- [x] Add the forward-only v17 to v18 migration for forum-scoped moderator assignments, v18 to v19 for multi-tag thread storage, and v19 to v20/v21 for tag metadata and colors.
 - [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`) plus coordinated `.tar.gz` full-archive backup and restore bundling both SQLite and the persistent `uploads/` directory (CLI + Admin System & Backup download).
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
@@ -138,7 +142,7 @@ No importer is included in 1.0. Each adapter needs a named source platform, fiel
 
 ### Stable platform and release contract
 
-- [x] Stabilize the core data model at SQLite schema v17 for 1.0 and add the forward-only v18 `forum_moderators` and v19 `thread_tags` migrations.
+- [x] Keep the 1.0 baseline at SQLite schema v17 and ship forward-only v18 `forum_moderators`, v19 `thread_tags`, v20 `tag_metadata`, and v21 metadata-color migrations.
 - [x] Define compatibility guarantees and supported upgrade paths in `docs/DEPLOYMENT.md`.
 - [x] Configure tagged Linux and Docker release artifacts with checksums, version metadata, and checks against reusing existing version tags.
 - [x] Add the project changelog.
@@ -224,12 +228,29 @@ Good extension candidates:
 - [x] Exercise a fresh install and administrator setup through the HTTP lifecycle tests.
 - [x] Exercise account, permission, moderation, and recovery paths through the HTTP and database test suites.
 - [x] Exercise SQLite and full backup/restore, including uploaded files, through tests and the local Docker CLI.
-- [x] Exercise the supported schema v16 to v19 upgrade path and document rollback using a full pre-upgrade backup.
+- [x] Exercise the supported schema v16 to v21 upgrade path and document rollback using a full pre-upgrade backup.
 - [x] Log unexpected database and template failures while returning generic user-facing errors; keep secret values out of responses.
 - [x] Maintain the ASVS 5.0.0 review as an internal checklist, record open and deployment-only evidence, and make no certification claim.
 - [x] Document the v1.0 compatibility boundary, supported versions, and upgrade path.
 
 The ASVS tracker continues to list controls that need separate browser or deployment evidence. Local release checks do not verify the live reverse proxy, mail provider, or production host.
+
+## Implementation snapshot — 2026-12-12
+
+Checklist status: **105 done / 38 open / 143 total**. The remaining open items are intentionally post-1.0 or conditional: additional locales beyond English/Turkish, an optional separate data-directory setting, the extension manifest/runtime/catalog, per-action moderation grants, and the official NeoForum community.
+
+### Verified v1.0.6 work
+
+| Area | Code evidence | Verification |
+| --- | --- | --- |
+| Multi-tag threads and tag filters | `src/web/actions.rs` (`parse_thread_tags`, `create_thread_action`), `src/db/threads.rs`, `templates/forum/new_thread.html`, `static/js/prefix_tags.js` | `thread_creation_accepts_multiple_tags_and_filters_by_any_tag` |
+| Real `/tags` index and tag pages | `src/web/forum.rs` (`tags_index_page`, `tag_page`), `templates/forum/tags.html` | Tag-page assertions in `thread_creation_accepts_multiple_tags_and_filters_by_any_tag` |
+| Admin tag CRUD and compact editor | `src/web/admin/tags.rs`, `src/db/tags.rs`, `templates/admin/tags.html`, `static/js/admin.js`, `static/css/admin.css` | Tag create/update/delete exercised against the local server; headless browser checks for add/edit panels, single-open editing, color sync, and live badge preview |
+| Moderator/admin official prefix assignment | `src/web/routes.rs` (`/threads/{id}/prefix`), `src/web/actions.rs` (`set_thread_prefix_action`), `src/db/moderation.rs` (`set_thread_prefix`), `src/web/forum.rs` (`prefix_options`) | `moderators_assign_thread_prefixes_and_members_cannot`, plus DB test `thread_prefix_assignment_updates_thread_and_audit_log` |
+| Schema v20/v21 tag metadata | `src/db/migrations.rs`, `src/db/tags.rs` | Full suite and schema upgrade tests |
+| Test suite | — | `cargo test`: **60 unit + 15 HTTP lifecycle tests passed**; `node --check static/js/admin.js` passed |
+
+Local verification does not include a production deploy, live reverse-proxy validation, or mail-provider delivery.
 
 ## Security references
 

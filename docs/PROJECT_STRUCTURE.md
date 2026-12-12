@@ -8,11 +8,12 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 - `src/lib.rs` exports the core library modules (`db`, `mail`, `models`, `web`, `ops`, `security`, `permissions`, `i18n`, `markdown`) and subpath URL helpers (`normalize_base_path`, `prefix_url`) for both the binary and integration tests in `tests/`.
 - `src/db/` owns SQLite schema setup and persistence queries, split by domain behind a single `Db` type:
   - `src/db/mod.rs` (`Db` core, settings, backup/doctor, shared helpers)
-  - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`, `v1`..`v19`)
+  - `src/db/migrations.rs` (schema creation and versioned `schema_migrations`, `v1`..`v21`)
   - `src/db/users.rs` (authentication, sessions, profiles, account security)
   - `src/db/nodes.rs` (category/forum tree hierarchy and access-permission queries)
   - `src/db/threads.rs` (feeds, discussions, posts, FTS5 search, reactions, bookmarks)
-  - `src/db/moderation.rs` (pin/lock/soft-delete/restore/purge, Staff Trash, report queue, warnings/mutes, bans, roles, audit logs, metrics)
+  - `src/db/tags.rs` (tag metadata, tag-name discovery, rename/delete, tag filtering support)
+  - `src/db/moderation.rs` (pin/lock/soft-delete/restore/purge, thread prefixes, Staff Trash, report queue, warnings/mutes, bans, roles, audit logs, metrics)
   - `src/db/notifications.rs` (personal notifications, unread state, thread follows, forum read markers, reply drafts)
   - `src/db/mail.rs` (mail settings, custom templates, followed-thread email targeting & unsubscribe tokens, auth tokens, delivery logs)
   - `src/db/tests.rs` (database unit tests)
@@ -29,7 +30,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
   - `src/web/account.rs` (`/account/*` profile, JSON data export, account deletion, security, email verification resend, notifications, sessions, `/email/unsubscribe`)
   - `src/web/auth.rs` (`/login`, `/register`, `/logout`, `/forgot-password`, `/reset-password`, `/verify-email`)
   - `src/web/install.rs` (`/install` first-run setup wizard)
-  - `src/web/admin/` (`mod.rs` dashboard, settings groups, security, system, and shared admin helpers; `forums.rs`, `members.rs`, `moderation.rs`, `email.rs`)
+  - `src/web/admin/` (`mod.rs` dashboard, settings groups, security, system, and shared admin helpers; `forums.rs`, `members.rs`, `moderation.rs`, `email.rs`, `tags.rs`)
   - `src/web/forms.rs` and `src/web/templates.rs` (request payloads and Askama template structs)
 - `src/markdown.rs` converts and sanitizes user-authored Markdown.
 - `src/permissions.rs` owns the centralized `Actor` role and authorization helpers.
@@ -47,7 +48,7 @@ NeoForum is one Rust package (a library crate `src/lib.rs` plus a thin binary CL
 ## Templates, locales, and static assets
 
 - `templates/forum/` holds public forum layouts and pages (`layout.html`, `trending.html`, `category.html`, `forums.html`, `thread.html`, `new_thread.html`, `edit_post.html`, `profile.html`, `not_found.html`).
-- `templates/admin/` holds the 8-section administration console: `layout.html` (expandable sidebar groups with deep links), `dashboard.html`, one shell per area (`settings.html`, `security.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`), `member_forum_moderation.html` for the per-member forum-scope editor, and `templates/admin/settings/` where every screen lives in its own partial:
+- `templates/admin/` holds the 8-section administration console: `layout.html` (expandable sidebar groups with deep links), `dashboard.html`, one shell per area (`settings.html`, `security.html`, `email.html`, `forums.html`, `members.html`, `moderation.html`, `system.html`, `tags.html` for the tag manager), `member_forum_moderation.html` for the per-member forum-scope editor, and `templates/admin/settings/` where every screen lives in its own partial:
   - `settings/general/` → `identity.html`, `navigation.html`, `policies.html`, `marketing.html`
   - `settings/security/` → `overview.html`, `turnstile.html`
   - `settings/email/` → `provider.html`, `test.html`, `templates.html`, `logs.html`
