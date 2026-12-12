@@ -8,6 +8,34 @@
   <section class="adm-card">
     <div class="adm-card-head">
       <div>
+        <h2>{{ ui.admin_tags_add_title }}</h2>
+        <p>{{ ui.admin_tags_add_hint }}</p>
+      </div>
+    </div>
+    <form method="post" action="{{ base_path }}/admin/settings/tags" class="adm-form-grid tag-admin-add">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="action" value="create" />
+      <div class="adm-field">
+        <label for="new-tag-name">{{ ui.admin_tag_name_label }}</label>
+        <input id="new-tag-name" name="tag" maxlength="32" required placeholder="{{ ui.admin_tag_name_placeholder }}" />
+      </div>
+      <div class="adm-field">
+        <label for="new-tag-color">{{ ui.admin_tag_color_label }}</label>
+        <input id="new-tag-color" name="color" type="color" value="#4d6b99" />
+      </div>
+      <div class="adm-field adm-field-full">
+        <label for="new-tag-description">{{ ui.admin_tag_description_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+        <input id="new-tag-description" name="description" maxlength="500" placeholder="{{ ui.admin_tag_description_placeholder }}" />
+      </div>
+      <div class="tag-admin-actions adm-field-full">
+        <button type="submit" class="adm-btn adm-btn-primary">{{ ui.admin_tags_add_title }}</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="adm-card">
+    <div class="adm-card-head">
+      <div>
         <h2>{{ ui.admin_tags_title }}</h2>
         <p>{{ ui.admin_tags_hint }}</p>
       </div>
@@ -20,24 +48,43 @@
     {% else %}
     <div class="tag-admin-list">
       {% for tag in tags %}
-      <form method="post" action="{{ base_path }}/admin/settings/tags" class="tag-admin-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="hidden" name="tag" value="{{ tag.name }}" />
-
+      <div class="tag-admin-form">
         <div class="tag-admin-head">
           <span class="nf-prefix nf-prefix-{{ tag.tone }}">{{ tag.name }}</span>
           <span class="tag-admin-count">{{ tag.count }} {% if tag.count == 1 %}{{ ui.tags_page_thread }}{% else %}{{ ui.tags_page_threads }}{% endif %}</span>
         </div>
 
-        <label class="adm-field">
-          <span>{{ ui.admin_tag_description_label }} <span class="field-optional">{{ ui.optional }}</span></span>
-          <input name="description" value="{{ tag.description }}" maxlength="500" placeholder="{{ ui.admin_tag_description_placeholder }}" />
-        </label>
+        <form method="post" action="{{ base_path }}/admin/settings/tags" class="tag-admin-edit">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="action" value="update" />
+          <input type="hidden" name="original_tag" value="{{ tag.name }}" />
+          <div class="adm-form-grid">
+            <div class="adm-field">
+              <label for="tag-name-{{ loop.index0 }}">{{ ui.admin_tag_name_label }}</label>
+              <input id="tag-name-{{ loop.index0 }}" name="tag" value="{{ tag.name }}" maxlength="32" required />
+            </div>
+            <div class="adm-field">
+              <label for="tag-color-{{ loop.index0 }}">{{ ui.admin_tag_color_label }}</label>
+              <input id="tag-color-{{ loop.index0 }}" name="color" type="color" value="{{ tag.color }}" />
+            </div>
+            <div class="adm-field adm-field-full">
+              <label for="tag-description-{{ loop.index0 }}">{{ ui.admin_tag_description_label }} <span class="field-optional">{{ ui.optional }}</span></label>
+              <input id="tag-description-{{ loop.index0 }}" name="description" value="{{ tag.description }}" maxlength="500" placeholder="{{ ui.admin_tag_description_placeholder }}" />
+            </div>
+          </div>
+          <div class="tag-admin-actions">
+            <button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button>
+          </div>
+        </form>
 
-        <div class="tag-admin-actions">
-          <button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button>
-        </div>
-      </form>
+        <form method="post" action="{{ base_path }}/admin/settings/tags" class="tag-admin-delete">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="action" value="delete" />
+          <input type="hidden" name="tag" value="{{ tag.name }}" />
+          <input type="hidden" name="original_tag" value="{{ tag.name }}" />
+          <button type="submit" class="adm-btn adm-btn-danger" data-confirm-click="{{ ui.admin_tag_delete_confirm }}">{{ ui.admin_tag_delete }}</button>
+        </form>
+      </div>
       {% endfor %}
     </div>
     {% endif %}

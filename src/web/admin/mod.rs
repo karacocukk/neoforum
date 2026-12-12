@@ -91,6 +91,7 @@ pub(super) fn resolve_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("mail_template_saved") => ui.admin_notice_mail_template_saved.clone(),
         Some("mail_template_reset") => ui.admin_notice_mail_template_reset.clone(),
         Some("tag_saved") => ui.admin_notice_tag_saved.clone(),
+        Some("tag_deleted") => ui.admin_notice_tag_deleted.clone(),
         _ => String::new(),
     }
 }
@@ -113,6 +114,7 @@ pub(super) fn resolve_error_text(ui: &UiText, code: Option<&str>) -> String {
         Some("invalid_turnstile") => ui.admin_turnstile_invalid.clone(),
         Some("restore_thread_first") => ui.admin_err_restore_thread_first.clone(),
         Some("tag_invalid") => ui.error_tag_invalid.clone(),
+        Some("tag_exists") => ui.error_tag_exists.clone(),
         _ => String::new(),
     }
 }

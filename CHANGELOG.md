@@ -6,10 +6,13 @@ NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.
 
 ### Added
 
-- Add a real `/tags` index that groups tags alphabetically, renders each tag header in its own tone, shows up to five recent threads per tag, and links to the full filtered list.
-- Add tag descriptions managed from **Admin → Settings → Tags**, with a migration-backed metadata table, and display each description on the tags index and tag filter pages.
+- Add a real `/tags` index that groups tags alphabetically, renders each tag header in its own tone or custom color, shows up to five recent threads per tag, and links to the full filtered list.
+- Add a **Tags** manager under **Admin → Forums** with create, rename, delete, description, and header color controls. Tag descriptions appear on the tags index and tag filter pages.
+- Add tag descriptions backed by a migration-managed metadata table, and surface them in the tags index, tag filter pages, and their meta descriptions.
 
 ### Fixed
+
+- Highlight the active admin sidebar sub-item, including the new Tags screen under Forums.
 
 - Render read thread titles at normal weight and keep unread thread titles bold, based on the server-side read state instead of a client-only toggle.
 

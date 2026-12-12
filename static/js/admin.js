@@ -621,4 +621,11 @@
       });
     });
   }
+
+  document.querySelectorAll('.adm-nav-subitem').forEach(function (link) {
+    try {
+      var url = new URL(link.getAttribute('href'), window.location.origin);
+      if (url.pathname === window.location.pathname) link.classList.add('is-active');
+    } catch (_) {}
+  });
 })();

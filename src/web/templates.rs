@@ -46,6 +46,7 @@ pub(crate) struct TagIndexSection {
     pub(crate) url: String,
     pub(crate) count: usize,
     pub(crate) tone: String,
+    pub(crate) color: String,
     pub(crate) description: String,
     pub(crate) threads: Vec<ThreadSummary>,
     pub(crate) has_more: bool,
@@ -395,6 +396,7 @@ pub(crate) struct AdminTagRow {
     pub(crate) name: String,
     pub(crate) count: usize,
     pub(crate) tone: String,
+    pub(crate) color: String,
     pub(crate) description: String,
 }
 

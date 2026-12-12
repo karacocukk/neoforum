@@ -43,18 +43,24 @@
 <div class="nf-forum-blocks category-forum-sections">
   {% for section in tags %}
   <section class="nf-board nf-cat-block category-forum-section tag-index-section tag-tone-{{ section.tone }}">
-    <header class="nf-cat-header">
+    <header class="nf-cat-header"{% if section.color != "" %} style="background: {{ section.color }};"{% endif %}>
       <h2><a href="{{ section.url }}">{{ section.name }}</a></h2>
       <p>
         {% if section.description != "" %}{{ section.description }} &middot; {% endif %}
         {{ section.count }} {% if section.count == 1 %}{{ ui.tags_page_thread }}{% else %}{{ ui.tags_page_threads }}{% endif %}
       </p>
     </header>
+    {% if section.threads.is_empty() %}
+    <div class="empty-state">
+      <p>{{ ui.no_posts }}</p>
+    </div>
+    {% else %}
     <div class="thread-list">
       {% for t in section.threads %}
       {% include "partials/thread_row.html" %}
       {% endfor %}
     </div>
+    {% endif %}
     {% if section.has_more %}
     <div class="tag-index-more">
       <a href="{{ section.url }}">{{ ui.tags_page_view_all }} {{ section.count }} {{ ui.tags_page_threads }}</a>

@@ -381,6 +381,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (18, "forum_scoped_moderators"),
         (19, "thread_tags"),
         (20, "tag_descriptions"),
+        (21, "tag_colors"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -565,10 +566,17 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                 "CREATE TABLE IF NOT EXISTS tag_metadata (
                     tag TEXT PRIMARY KEY COLLATE NOCASE,
                     description TEXT NOT NULL DEFAULT '',
+                    color TEXT NOT NULL DEFAULT '',
                     updated_at TEXT NOT NULL,
                     updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
                 );",
             )?;
+        }
+        if version == 21 && !already_applied {
+            let _ = conn.execute(
+                "ALTER TABLE tag_metadata ADD COLUMN color TEXT NOT NULL DEFAULT ''",
+                [],
+            );
         }
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",

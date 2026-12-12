@@ -1976,6 +1976,10 @@ html[data-theme="dark"] .adm-status-pill.is-disabled {
   padding: 16px;
 }
 
+.tag-admin-add {
+  padding: 16px;
+}
+
 .tag-admin-form {
   display: grid;
   gap: 10px;
@@ -1983,6 +1987,16 @@ html[data-theme="dark"] .adm-status-pill.is-disabled {
   border: 1px solid var(--adm-border, #d9e1ec);
   border-radius: 6px;
   background: var(--adm-surface, #ffffff);
+}
+
+.tag-admin-edit {
+  display: grid;
+  gap: 10px;
+}
+
+.tag-admin-delete {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .tag-admin-head {

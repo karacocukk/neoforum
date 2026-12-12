@@ -584,7 +584,7 @@ fn tags_index_page(
         Ok(v) => v,
         Err(err) => return db_error_response(state, err, "list_tags_index"),
     };
-    let descriptions = state.db.tag_descriptions().unwrap_or_default();
+    let descriptions = state.db.tag_metadata().unwrap_or_default();
 
     let mut buckets: HashMap<String, (String, usize, Vec<ThreadSummary>)> = HashMap::new();
     for thread in &all_threads {
@@ -621,9 +621,13 @@ fn tags_index_page(
                 &format!("/tags?tag={}", crate::models::encode_tag_component(&name)),
             ),
             tone: classify_prefix_tone(&name).to_string(),
+            color: descriptions
+                .get(&name.to_lowercase())
+                .map(|metadata| metadata.color.clone())
+                .unwrap_or_default(),
             description: descriptions
                 .get(&name.to_lowercase())
-                .cloned()
+                .map(|metadata| metadata.description.clone())
                 .unwrap_or_default(),
             has_more: count > threads.len(),
             name,
@@ -631,6 +635,30 @@ fn tags_index_page(
             threads,
         })
         .collect();
+    for (key, metadata) in &descriptions {
+        if tags
+            .iter()
+            .any(|section| section.name.eq_ignore_ascii_case(key))
+        {
+            continue;
+        }
+        tags.push(TagIndexSection {
+            url: crate::prefix_url(
+                &chrome.base_path,
+                &format!(
+                    "/tags?tag={}",
+                    crate::models::encode_tag_component(&metadata.name)
+                ),
+            ),
+            tone: classify_prefix_tone(&metadata.name).to_string(),
+            color: metadata.color.clone(),
+            description: metadata.description.clone(),
+            has_more: false,
+            name: metadata.name.clone(),
+            count: 0,
+            threads: Vec::new(),
+        });
+    }
     tags.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
 
     let stats = default_stats(&state.db);
@@ -733,9 +761,10 @@ pub(crate) async fn tag_page(
     let stats = default_stats(&state.db);
     let tag_description = state
         .db
-        .tag_descriptions()
+        .tag_metadata()
         .ok()
-        .and_then(|descriptions| descriptions.get(&tag.to_lowercase()).cloned())
+        .and_then(|metadata| metadata.get(&tag.to_lowercase()).cloned())
+        .map(|metadata| metadata.description)
         .unwrap_or_default();
     let page_title = format!("{}: {}", chrome.ui.tags_page_title, tag);
     let document_title = compose_paginated_document_title(
