@@ -573,7 +573,41 @@ impl Db {
             })?
             .collect::<Result<Vec<_>>>()?;
 
+        let mut reaction_counts: HashMap<i64, HashMap<String, i64>> = HashMap::new();
+        {
+            let mut r_stmt = conn.prepare(
+                "SELECT pr.post_id, pr.kind, pr.count
+                 FROM post_reactions pr
+                 JOIN posts p ON p.id = pr.post_id
+                 WHERE p.thread_id = ?1 AND p.deleted_at IS NULL",
+            )?;
+            let r_rows = r_stmt.query_map(params![thread_id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })?;
+            for row in r_rows {
+                let (pid, kind, count) = row?;
+                reaction_counts.entry(pid).or_default().insert(kind, count);
+            }
+        }
+        // Release the SQLite lock before running Markdown plain-text extraction.
+        drop(p_stmt);
+        drop(conn);
+
+        let ui = UiText::new(&language);
+        let reaction_defs = [
+            ("like", "like", ui.reaction_like),
+            ("love", "love", ui.reaction_love),
+            ("haha", "haha", ui.reaction_haha),
+            ("wow", "wow", ui.reaction_wow),
+            ("insight", "insight", ui.reaction_helpful),
+        ];
+
         let mut posts = Vec::with_capacity(raw_posts.len());
+        let now = Utc::now();
         for RawPostRow {
             id: pid,
             thread_id: tid,
@@ -594,9 +628,20 @@ impl Db {
             is_hidden,
         } in raw_posts
         {
-            let reactions = load_post_reactions(&conn, pid)?;
+            let post_counts = reaction_counts.get(&pid);
+            let reactions: Vec<ReactionCount> = reaction_defs
+                .iter()
+                .map(|(kind, emoji, label)| ReactionCount {
+                    kind: (*kind).to_string(),
+                    emoji: (*emoji).to_string(),
+                    label: label.clone(),
+                    count: post_counts.and_then(|m| m.get(*kind)).copied().unwrap_or(0),
+                })
+                .collect();
             let total_reactions: i64 = reactions.iter().map(|r| r.count).sum();
-            let is_recent = parse_age_hours(&created_at, Utc::now()) <= 3.0;
+            let is_recent = parse_age_hours(&created_at, now) <= 3.0;
+            let body_text = crate::markdown::plain_text(&body_md);
+            let quote_text = crate::markdown::truncate_plain_text(&body_text, 180);
             thread.last_post_id = pid;
             posts.push(PostView {
                 id: pid,
@@ -614,8 +659,8 @@ impl Db {
                 is_op: uid == op_user_id,
                 is_first_post: pnum == 1,
                 body_html,
-                body_text: crate::markdown::plain_text(&body_md),
-                quote_text: plain_snippet(&body_md, 180),
+                body_text,
+                quote_text,
                 created_ago: format_relative_time(&created_at, &language),
                 created_exact: format_exact_date(&created_at, &language),
                 created_at_raw: created_at.clone(),
@@ -656,7 +701,7 @@ impl Db {
             FROM threads t
             JOIN users u ON t.author_id = u.id
             JOIN categories c ON t.category_id = c.id
-            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1 AND p.deleted_at IS NULL
+            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1 AND p.is_hidden = 0 AND p.deleted_at IS NULL
             WHERE t.id = ?1 AND t.deleted_at IS NULL
             ",
         )?;
@@ -794,22 +839,28 @@ impl Db {
              WHERE f.thread_id=?3 AND f.user_id<>?1",
             params![user_id, post_id, thread_id, now],
         )?;
-        let targets = {
-            let mut people = conn.prepare("SELECT id, username FROM users WHERE id<>?1")?;
-            let rows = people
-                .query_map(params![user_id], |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-                })?
-                .collect::<Result<Vec<_>>>()?;
-            rows
-        };
-        let body_lower = body_md.to_lowercase();
-        for (target_id, username) in targets {
-            let username_lower = username.to_lowercase();
-            if body_lower.contains(&format!("@{username_lower}")) {
+        let (mentioned_names, quoted_names) = extract_reply_target_usernames(body_md);
+        for name in mentioned_names {
+            if let Some(target_id) = conn
+                .query_row(
+                    "SELECT id FROM users WHERE id<>?1 AND username=?2 COLLATE NOCASE",
+                    params![user_id, name],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()?
+            {
                 conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'mention',?5)", params![target_id,user_id,post_id,thread_id,now])?;
             }
-            if body_lower.contains(&format!("{username_lower} said:")) {
+        }
+        for name in quoted_names {
+            if let Some(target_id) = conn
+                .query_row(
+                    "SELECT id FROM users WHERE id<>?1 AND username=?2 COLLATE NOCASE",
+                    params![user_id, name],
+                    |r| r.get::<_, i64>(0),
+                )
+                .optional()?
+            {
                 // A direct quote is more specific than the thread-follow reply alert.
                 // Replace it so the same post does not create duplicate notifications.
                 conn.execute(
@@ -1046,7 +1097,7 @@ impl Db {
                     .collect::<String>()
             })
             .filter(|s| !s.is_empty())
-            .map(|s| format!("{}*", s))
+            .map(|s| format!("\"{s}\"*"))
             .collect();
 
         if cleaned.is_empty() {
@@ -1061,7 +1112,7 @@ impl Db {
             FROM threads_fts f
             JOIN threads t ON t.id = f.thread_id
             JOIN categories c ON c.id = t.category_id
-            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1 AND p.deleted_at IS NULL
+            JOIN posts p ON p.thread_id = t.id AND p.post_number = 1 AND p.is_hidden = 0 AND p.deleted_at IS NULL
             WHERE threads_fts MATCH ?1 AND t.deleted_at IS NULL
             ORDER BY bm25(threads_fts)
             LIMIT 24
@@ -1182,10 +1233,17 @@ impl Db {
     }
 
     pub fn list_user_bookmarks(&self, user_id: i64) -> Result<Vec<BookmarkItem>> {
+        let actor = self.actor_for_user(user_id)?;
+        self.list_user_bookmarks_for(user_id, actor)
+    }
+
+    pub fn list_user_bookmarks_for(&self, user_id: i64, actor: Actor) -> Result<Vec<BookmarkItem>> {
+        let visible_cats = self.visible_category_ids_for(actor)?;
+        let can_see_hidden = actor.can_moderate();
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
         let mut stmt = conn.prepare(
-            "SELECT b.post_id, p.thread_id, t.title, u.username, p.body_md, b.created_at
+            "SELECT b.post_id, p.thread_id, t.title, u.username, p.body_md, b.created_at, t.category_id, COALESCE(p.is_hidden, 0)
              FROM post_bookmarks b
              JOIN posts p ON p.id = b.post_id
              JOIN threads t ON t.id = p.thread_id
@@ -1194,25 +1252,39 @@ impl Db {
              ORDER BY b.created_at DESC
              LIMIT 100",
         )?;
-        let rows = stmt.query_map(params![user_id], |r| {
-            let md: String = r.get(4)?;
-            let saved_raw: String = r.get(5)?;
-            Ok(BookmarkItem {
-                post_id: r.get(0)?,
-                thread_id: r.get(1)?,
-                thread_title: r.get(2)?,
-                author_name: r.get(3)?,
-                snippet: plain_snippet(&md, 140),
-                saved_ago: format_relative_time(&saved_raw, &language),
+        let rows = stmt
+            .query_map(params![user_id], |r| {
+                let md: String = r.get(4)?;
+                let saved_raw: String = r.get(5)?;
+                let cat_id: i64 = r.get(6)?;
+                let is_hidden = r.get::<_, i64>(7)? == 1;
+                Ok((
+                    cat_id,
+                    is_hidden,
+                    BookmarkItem {
+                        post_id: r.get(0)?,
+                        thread_id: r.get(1)?,
+                        thread_title: r.get(2)?,
+                        author_name: r.get(3)?,
+                        snippet: plain_snippet(&md, 140),
+                        saved_ago: format_relative_time(&saved_raw, &language),
+                    },
+                ))
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(cat_id, is_hidden, _)| {
+                visible_cats.contains(cat_id) && (can_see_hidden || !is_hidden)
             })
-        })?;
-        rows.collect()
+            .map(|(_, _, item)| item)
+            .collect();
+        Ok(rows)
     }
 
     pub fn get_post_for_edit(&self, post_id: i64) -> Result<Option<EditablePost>> {
         let conn = self.conn.lock().unwrap();
         let row: rusqlite::Result<EditablePost> = conn.query_row(
-            "SELECT p.id, p.thread_id, t.title, t.slug, t.is_locked, p.author_id, p.body_md
+            "SELECT p.id, p.thread_id, t.title, t.slug, t.is_locked, COALESCE(p.is_hidden, 0), p.author_id, p.body_md
              FROM posts p JOIN threads t ON t.id = p.thread_id
              WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
@@ -1223,8 +1295,9 @@ impl Db {
                     thread_title: r.get(2)?,
                     thread_slug: r.get(3)?,
                     thread_locked: r.get::<_, i64>(4)? == 1,
-                    author_id: r.get(5)?,
-                    body_md: r.get(6)?,
+                    is_hidden: r.get::<_, i64>(5)? == 1,
+                    author_id: r.get(6)?,
+                    body_md: r.get(7)?,
                 })
             },
         );
@@ -1266,8 +1339,9 @@ impl Db {
             "DELETE FROM threads_fts WHERE thread_id = ?1",
             params![thread_id],
         )?;
-        let mut p_stmt =
-            conn.prepare("SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL")?;
+        let mut p_stmt = conn.prepare(
+            "SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND is_hidden = 0",
+        )?;
         let bodies: Vec<String> = p_stmt
             .query_map(params![thread_id], |r| r.get(0))?
             .collect::<Result<Vec<_>>>()?;
@@ -1339,6 +1413,59 @@ fn rank_trending_threads(all: Vec<ThreadSummary>) -> Vec<ThreadSummary> {
     }
 
     feed
+}
+
+fn extract_reply_target_usernames(body_md: &str) -> (HashSet<String>, HashSet<String>) {
+    let mut mentions = HashSet::new();
+    let mut quotes = HashSet::new();
+    let bytes = body_md.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'@' {
+            let prev_ok = i == 0
+                || !(bytes[i - 1].is_ascii_alphanumeric()
+                    || bytes[i - 1] == b'_'
+                    || bytes[i - 1] == b'-');
+            if prev_ok {
+                let start = i + 1;
+                let mut end = start;
+                while end < bytes.len()
+                    && (bytes[end].is_ascii_alphanumeric()
+                        || bytes[end] == b'_'
+                        || bytes[end] == b'-')
+                {
+                    end += 1;
+                }
+                let candidate = &body_md[start..end];
+                if (3..=32).contains(&candidate.len()) {
+                    mentions.insert(candidate.to_ascii_lowercase());
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+
+    let lower = body_md.to_ascii_lowercase();
+    let mut rest = lower.as_str();
+    while let Some(pos) = rest.find(" said:") {
+        let prefix = rest[..pos].trim_end_matches(['*', ' ', '\t']);
+        let name: String = prefix
+            .chars()
+            .rev()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        if (3..=32).contains(&name.len()) {
+            quotes.insert(name);
+        }
+        rest = &rest[pos + " said:".len()..];
+    }
+
+    (mentions, quotes)
 }
 
 fn load_post_reactions(conn: &Connection, post_id: i64) -> Result<Vec<ReactionCount>> {

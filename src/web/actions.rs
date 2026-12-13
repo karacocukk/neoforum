@@ -673,24 +673,38 @@ pub(crate) async fn upload_attachment(
         convert_webp: settings.upload_webp_enabled,
         max_dimension: settings.upload_max_dimension.max(0) as u32,
     };
-    match crate::security::save_post_attachment(&state.uploads_dir, &form.data_url, &options) {
-        Ok(saved) => axum::Json(serde_json::json!({
+    let uploads_dir = state.uploads_dir.clone();
+    let data_url = form.data_url;
+    let save_result = tokio::task::spawn_blocking(move || {
+        crate::security::save_post_attachment(&uploads_dir, &data_url, &options)
+    })
+    .await;
+    match save_result {
+        Ok(Ok(saved)) => axum::Json(serde_json::json!({
             "url": state.url(&saved.short_url),
             "file_url": state.url(&saved.file_url),
             "user_id": ctx.user_id
         }))
         .into_response(),
-        Err("image resolution too large") => (
+        Ok(Err("image resolution too large")) => (
             StatusCode::PAYLOAD_TOO_LARGE,
             ui_text(&state).attachment_resolution_too_large,
         )
             .into_response(),
-        Err("image exceeds max size") => (
+        Ok(Err("image exceeds max size")) => (
             StatusCode::PAYLOAD_TOO_LARGE,
             ui_text(&state).attachment_too_large,
         )
             .into_response(),
-        Err(_) => (StatusCode::BAD_REQUEST, "Unsupported or invalid image").into_response(),
+        Ok(Err(_)) => (StatusCode::BAD_REQUEST, "Unsupported or invalid image").into_response(),
+        Err(err) => {
+            tracing::error!(?err, "attachment save task failed");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -960,25 +974,89 @@ pub(crate) async fn preview_htmx(
     }
 }
 
-pub(crate) async fn preview_body_htmx(
-    State(state): State<AppState>,
-    Path(thread_id): Path<i64>,
-    Query(query): Query<PreviewBodyQuery>,
-    headers: HeaderMap,
-) -> Response {
-    let actor = load_page_chrome(&state, &headers).session.actor();
-    if !state.db.can_view_thread(thread_id, actor).unwrap_or(false) {
-        return StatusCode::NOT_FOUND.into_response();
-    }
-    let body = query.body.unwrap_or_default();
-    let body: String = body.chars().take(MAX_REPLY_BODY_CHARS).collect();
-    axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response()
+fn render_preview_html_fragment(body: &str, max_chars: usize) -> Response {
+    let body: String = body.chars().take(max_chars).collect();
+    let mut res =
+        axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response();
+    res.headers_mut().insert(
+        axum::http::HeaderName::from_static("x-robots-tag"),
+        axum::http::HeaderValue::from_static("noindex, nofollow"),
+    );
+    res
 }
 
-pub(crate) async fn preview_body_generic(Query(query): Query<PreviewBodyQuery>) -> Response {
-    let body = query.body.unwrap_or_default();
-    let body: String = body.chars().take(MAX_REPLY_BODY_CHARS).collect();
-    axum::response::Html(crate::markdown::render_safe_markdown(&body)).into_response()
+pub(crate) async fn preview_body_htmx(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(thread_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<PreviewBodyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "preview", SEARCH_RATE_LIMIT, SEARCH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    if !state
+        .db
+        .can_view_thread(thread_id, ctx.actor())
+        .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    render_preview_html_fragment(
+        form.body.as_deref().unwrap_or_default(),
+        MAX_REPLY_BODY_CHARS,
+    )
+}
+
+pub(crate) async fn preview_body_generic(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Form(form): Form<PreviewBodyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if state.db.session_context(&token).ok().flatten().is_none() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "preview", SEARCH_RATE_LIMIT, SEARCH_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    render_preview_html_fragment(
+        form.body.as_deref().unwrap_or_default(),
+        MAX_THREAD_BODY_CHARS,
+    )
 }
 
 pub(crate) async fn search_htmx(
@@ -1248,8 +1326,17 @@ pub(crate) async fn delete_post_action(
     };
     let actor = ctx.actor();
     let can_moderate = can_moderate_post(&state, &ctx, post_id);
-    if !can_moderate && !actor.can_edit_post(post.author_id, post.thread_locked) {
-        return StatusCode::FORBIDDEN.into_response();
+    if !can_moderate {
+        if !state
+            .db
+            .can_view_thread(post.thread_id, actor)
+            .unwrap_or(false)
+        {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        if post.is_hidden || !actor.can_edit_post(post.author_id, post.thread_locked) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
     }
     match state.db.delete_post(post_id, ctx.user_id) {
         Ok(Some((thread_id, slug))) => {
@@ -1293,8 +1380,17 @@ pub(crate) async fn edit_post_form(
                 .db
                 .user_moderates_post(chrome.session.user_id.unwrap_or_default(), post_id)
                 .unwrap_or(false));
-    if !can_moderate && !actor.can_edit_post(editable.author_id, editable.thread_locked) {
-        return StatusCode::FORBIDDEN.into_response();
+    if !can_moderate {
+        if !state
+            .db
+            .can_view_thread(editable.thread_id, actor)
+            .unwrap_or(false)
+        {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        if editable.is_hidden || !actor.can_edit_post(editable.author_id, editable.thread_locked) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
     }
     let stats = default_stats(&state.db);
     let attachment_max_kb = state.db.forum_extended_settings().upload_max_kb;
@@ -1365,8 +1461,23 @@ pub(crate) async fn edit_post_action(
     };
     let actor = ctx.actor();
     let can_moderate = can_moderate_post(&state, &ctx, post_id);
-    if !can_moderate && !actor.can_edit_post(editable.author_id, editable.thread_locked) {
-        return StatusCode::FORBIDDEN.into_response();
+    if !can_moderate {
+        if !state
+            .db
+            .can_view_thread(editable.thread_id, actor)
+            .unwrap_or(false)
+        {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        if editable.is_hidden || !actor.can_edit_post(editable.author_id, editable.thread_locked) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        if let Some(remaining_secs) = state.db.posting_mute_remaining_secs(ctx.user_id) {
+            return rate_limited_response(
+                remaining_secs.max(1) as u64,
+                ui_text(&state).error_posting_muted,
+            );
+        }
     }
     let body = form.body.trim();
     if body.chars().count() < 2 {

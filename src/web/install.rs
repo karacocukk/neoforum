@@ -1,8 +1,9 @@
 use crate::{
     i18n::UiText,
     security::{
-        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, password_meets_policy,
-        pre_auth_csrf_token, rate_limited_response, save_uploaded_logo, verify_pre_auth_csrf,
+        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, is_valid_username,
+        password_meets_policy, pre_auth_csrf_token, rate_limited_response, save_uploaded_logo,
+        verify_pre_auth_csrf,
     },
     web::{auth::valid_email, context::*, forms::*, templates::*},
 };
@@ -69,6 +70,9 @@ pub(crate) async fn install_action(
     headers: HeaderMap,
     Form(form): Form<AdminSetupForm>,
 ) -> Response {
+    if state.db.has_admin().unwrap_or(true) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let install_ui = UiText::new(&form.language);
     let ip = client_ip(&headers, Some(peer));
     if let Err(retry_after) =
@@ -89,17 +93,7 @@ pub(crate) async fn install_action(
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let resolved_logo = if let Some(data_url) = uploaded_logo {
-        match save_uploaded_logo(&state.uploads_dir, data_url) {
-            Ok(path) => path,
-            Err(_) => {
-                return (StatusCode::BAD_REQUEST, install_ui.logo_upload_too_large).into_response();
-            }
-        }
-    } else {
-        form.forum_logo_url.trim().to_string()
-    };
-    let logo_url = resolved_logo.as_str();
+    let fallback_logo_url = form.forum_logo_url.trim();
     if form.language != "en" && form.language != "tr" {
         return (
             StatusCode::BAD_REQUEST,
@@ -107,12 +101,7 @@ pub(crate) async fn install_action(
         )
             .into_response();
     }
-    if username.len() < 3
-        || username.len() > 32
-        || !username
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
-    {
+    if !is_valid_username(username) {
         return (StatusCode::BAD_REQUEST, install_ui.error_username_invalid).into_response();
     }
     if !valid_email(email) {
@@ -125,11 +114,12 @@ pub(crate) async fn install_action(
     }
     if forum_name.len() < 2
         || forum_name.len() > 60
-        || logo_url.len() > 500
-        || !(logo_url.is_empty()
-            || logo_url.starts_with("/static/")
-            || logo_url.starts_with("https://"))
-        || logo_url.chars().any(char::is_control)
+        || (uploaded_logo.is_none()
+            && (fallback_logo_url.len() > 500
+                || !(fallback_logo_url.is_empty()
+                    || fallback_logo_url.starts_with("/static/")
+                    || fallback_logo_url.starts_with("https://"))
+                || fallback_logo_url.chars().any(char::is_control)))
     {
         return (
             StatusCode::BAD_REQUEST,
@@ -137,6 +127,20 @@ pub(crate) async fn install_action(
         )
             .into_response();
     }
+    let resolved_logo = if let Some(data_url) = uploaded_logo {
+        if state.db.has_admin().unwrap_or(true) {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        match save_uploaded_logo(&state.uploads_dir, data_url) {
+            Ok(path) => path,
+            Err(_) => {
+                return (StatusCode::BAD_REQUEST, install_ui.logo_upload_too_large).into_response();
+            }
+        }
+    } else {
+        fallback_logo_url.to_string()
+    };
+    let logo_url = resolved_logo.as_str();
     match state.db.create_first_admin(username, email, &form.password) {
         Ok(true) => match state
             .db

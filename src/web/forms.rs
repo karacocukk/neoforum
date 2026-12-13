@@ -6,8 +6,9 @@ pub(crate) struct SearchQuery {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct PreviewBodyQuery {
+pub(crate) struct PreviewBodyForm {
     pub(crate) body: Option<String>,
+    pub(crate) csrf_token: String,
 }
 
 #[derive(Deserialize)]

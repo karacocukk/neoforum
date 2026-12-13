@@ -1,8 +1,8 @@
 use crate::{
     mail::{render_template, resolve_public_base_url, send_email, TemplateVars},
     security::{
-        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, password_meets_policy,
-        pre_auth_csrf_token, rate_limited_response, verify_pre_auth_csrf,
+        attach_pre_auth_csrf_cookie, clear_pre_auth_csrf_cookie, client_ip, is_valid_username,
+        password_meets_policy, pre_auth_csrf_token, rate_limited_response, verify_pre_auth_csrf,
     },
     web::{context::*, forms::*, templates::*},
 };
@@ -89,10 +89,17 @@ pub(crate) async fn admin_login_action(
         form.remember_me.as_deref(),
         Some("1") | Some("on") | Some("true")
     );
-    match state
-        .db
-        .login_user_with_persistence(&form.login, &form.password, remember_me)
-    {
+    let login_res = {
+        let db = state.db.clone();
+        let login = form.login.clone();
+        let password = form.password.clone();
+        tokio::task::spawn_blocking(move || {
+            db.login_user_with_persistence(&login, &password, remember_me)
+        })
+        .await
+        .unwrap_or_else(|_| Err(rusqlite::Error::InvalidQuery))
+    };
+    match login_res {
         Ok(Some(token)) => {
             if let Some(old_token) = session_token(&headers) {
                 let _ = state.db.logout_user(&old_token);
@@ -207,12 +214,7 @@ pub(crate) async fn register_action(
     }
     let username = form.username.trim();
     let email = form.email.trim();
-    if username.len() < 3
-        || username.len() > 32
-        || !username
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
-    {
+    if !is_valid_username(username) {
         return (
             StatusCode::BAD_REQUEST,
             ui_text(&state).error_username_invalid,
@@ -246,7 +248,18 @@ pub(crate) async fn register_action(
     {
         return Redirect::to(&state.url("/register?err=turnstile")).into_response();
     }
-    match state.db.register_user(username, email, &form.password) {
+    let register_res = {
+        let db = state.db.clone();
+        let username_owned = username.to_string();
+        let email_owned = email.to_string();
+        let password_owned = form.password.clone();
+        tokio::task::spawn_blocking(move || {
+            db.register_user(&username_owned, &email_owned, &password_owned)
+        })
+        .await
+        .unwrap_or_else(|_| Err(rusqlite::Error::InvalidQuery))
+    };
+    match register_res {
         Ok(new_user_id) => {
             if let Some(old_token) = session_token(&headers) {
                 let _ = state.db.logout_user(&old_token);
@@ -709,10 +722,17 @@ pub(crate) async fn reset_password_action(
             true,
         );
     }
-    match state
-        .db
-        .consume_password_reset_token(&form.token, &form.new_password)
-    {
+    let reset_res = {
+        let db = state.db.clone();
+        let token_owned = form.token.clone();
+        let password_owned = form.new_password.clone();
+        tokio::task::spawn_blocking(move || {
+            db.consume_password_reset_token(&token_owned, &password_owned)
+        })
+        .await
+        .unwrap_or_else(|_| Err(rusqlite::Error::InvalidQuery))
+    };
+    match reset_res {
         Ok(Some(_)) => clear_pre_auth_csrf_cookie(
             Redirect::to(&state.url("/login?notice=password_reset")).into_response(),
             state.cookie_path(),

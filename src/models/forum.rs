@@ -454,6 +454,7 @@ pub struct EditablePost {
     pub thread_title: String,
     pub thread_slug: String,
     pub thread_locked: bool,
+    pub is_hidden: bool,
     pub author_id: i64,
     pub body_md: String,
 }

@@ -2,6 +2,34 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [1.0.7] - 2026-12-13
+
+### Security
+
+- Block `POST /install` immediately once an administrator exists (returning `404 Not Found` before any form or logo upload processing) and make initial administrator creation atomic with `BEGIN IMMEDIATE`.
+- Harden reverse-proxy client IP extraction to prefer `X-Real-IP` and fall back to the rightmost valid `IpAddr` in `X-Forwarded-For`, preventing client-spoofed rate-limit bypasses; store per-bucket windows and enforce a hard bucket cap in `RateLimiter`.
+- Enforce case-insensitive unique usernames at the schema level (`idx_users_username_nocase`, schema v22) and unify registration, installation, and profile updates on ASCII-only username validation (3–32 characters) to prevent impersonation and homoglyphs.
+- Replace global HTML placeholder substitution with explicit per-template CSP nonces for JSON-LD scripts so user Markdown can never leak or trigger a CSP nonce, and remove the inline `<script>` block from the admin layout.
+- Enforce thread visibility and non-deleted checks on `/email/unsubscribe` token lookups so private or trashed thread titles are never disclosed.
+- Filter hidden posts (`is_hidden = 1`) and inaccessible categories consistently across profiles, hover previews, FTS5 search, bookmarks, notifications, and `/account/export`; refresh FTS immediately when hiding or restoring a post; block muted users from editing posts and authors from editing/deleting hidden or moved-to-private posts.
+- Convert `/preview-body` and `/threads/{id}/preview-body` to authenticated, CSRF-protected, rate-limited `POST` endpoints with `X-Robots-Tag: noindex, nofollow`.
+- Add rate limiting to `/account/email`, `/account/password`, and `/account/delete`; re-encode uploaded logos, avatars, and attachments to strip EXIF/metadata; restrict temporary backup archive permissions to `0600` on Unix.
+
+### Performance
+
+- Move Argon2 password hashing and verification outside the global SQLite mutex and onto `tokio::task::spawn_blocking`, and verify a dummy Argon2 hash for unknown/banned login attempts to mitigate timing enumeration.
+- Batch-load thread post reactions in a single query, release the SQLite mutex before Markdown plain-text extraction, and derive quote snippets without re-parsing Markdown twice per post.
+- Eliminate N+1 category permission queries in `unread_thread_ids`, `list_notifications`, and `unread_notification_count`, batch `forum_extended_settings()` into a single `SELECT`, replace full-table `@mention` scans with exact word-boundary lookups, and configure `PRAGMA busy_timeout = 5000`.
+
+### Fixed
+
+- Fix SQLite FTS5 `500` errors on uppercase boolean tokens (`AND`, `OR`, `NOT`) by quoting search terms as FTS literals.
+- Fix account deletion failing with `500` due to `NULL` writes on `NOT NULL` profile columns (`bio`, `location`, `website`, `avatar_url`), clear `email_unsub_token` and leftover user state rows (`user_drafts`, `forum_moderators`, `user_mutes`, read states), and use `state.cookie_path()` so root-mounted deployments clear session cookies properly.
+- Fix Markdown external link `rel="ugc nofollow noopener noreferrer"` bypass via quoted attribute values and balance nested `<blockquote>` rendering.
+- Fix live notification badge polling stopping after first load (`hx-swap="outerHTML"` → `innerHTML`) and deduplicate mobile/desktop polling into a single request.
+- Fix long-post live preview `414 Request-URI Too Large` errors by submitting previews via `POST`, hide the post delete button for authors on locked threads, guard desktop share-link fallback labels, add delegated confirmation prompts to admin member actions, fix audit log pagination base URL and `"members"` filter, use configured homepage tagline in meta descriptions, and remove a duplicate shutdown flush block in `main.rs`.
+- Expose `/healthz` at the root path even on subpath mounts (`NEOFORUM_BASE_PATH`), set `NEOFORUM_UPLOADS_DIR=/data/uploads` in `Dockerfile`, exclude local upload/asset directories in `.dockerignore`, and run verification checks on `workflow_dispatch` plus update `:latest` on versioned Docker releases.
+
 ## [1.0.6] - 2026-12-12
 
 ### Added

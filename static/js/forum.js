@@ -616,24 +616,34 @@
     window.copyPostLink(hash, btn);
   };
 
+  document.addEventListener('htmx:afterSwap', function (event) {
+    var target = event.target;
+    if (target && target.hasAttribute && target.hasAttribute('data-notif-badge-source')) {
+      document.querySelectorAll('[data-notif-badge-mirror]').forEach(function (mirror) {
+        mirror.innerHTML = target.innerHTML;
+      });
+    }
+  });
+
   window.copyPageLink = function (btn) {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(window.location.href).then(function () {
       var span = btn.querySelector('span');
-      var original = btn.dataset.tooltip;
+      var original = btn.dataset.tooltip || btn.getAttribute('aria-label') || btn.getAttribute('title') || '';
+      var copiedLabel = btn.dataset.copiedLabel || 'Copied';
       if (btn._copiedTimer) clearTimeout(btn._copiedTimer);
-      btn.dataset.tooltip = btn.dataset.copiedLabel;
-      btn.setAttribute('aria-label', btn.dataset.copiedLabel);
+      if (btn.dataset.tooltip !== undefined) btn.dataset.tooltip = copiedLabel;
+      btn.setAttribute('aria-label', copiedLabel);
       btn.classList.add('is-copied');
-      if (span) span.textContent = btn.dataset.copiedLabel;
+      if (span) span.textContent = copiedLabel;
       btn._copiedTimer = setTimeout(function () {
-        btn.dataset.tooltip = original;
+        if (btn.dataset.tooltip !== undefined) btn.dataset.tooltip = original;
         btn.setAttribute('aria-label', original);
         btn.classList.remove('is-copied');
         if (span) span.textContent = original;
         btn._copiedTimer = null;
       }, 1600);
-    });
+    }).catch(function () {});
   };
 
   // Auto-dismiss success banners and strip flash query params from URL

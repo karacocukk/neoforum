@@ -8,3 +8,6 @@ docker-compose.yml
 *.db-shm
 .DS_Store
 AppIcon.png
+static/uploads/
+static/assets/
+uploads/

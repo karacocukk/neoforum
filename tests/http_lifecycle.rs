@@ -3439,3 +3439,611 @@ async fn moderators_assign_thread_prefixes_and_members_cannot() {
     let (thread, _) = db.get_thread_and_posts(thread_id, false).unwrap().unwrap();
     assert_eq!(thread.prefix.as_deref(), Some("Guide"));
 }
+
+#[tokio::test]
+async fn post_install_endpoint_is_blocked_and_does_not_write_uploads() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let uploads_dir = std::env::temp_dir().join(format!(
+        "neoforum-install-guard-{}",
+        neo_forum::security::generate_token()
+    ));
+    std::fs::create_dir_all(&uploads_dir).unwrap();
+    let sentinel = uploads_dir.join("forum-logo.png");
+    std::fs::write(&sentinel, b"original-logo").unwrap();
+
+    let addr = spawn_app(AppState::new(db).with_uploads_dir(&uploads_dir)).await;
+
+    let login_page = send_http(addr, "GET", "/login", None, &[], None).await;
+    assert_eq!(login_page.status, 200);
+    let auth_csrf = login_page
+        .cookie("neoforum_auth_csrf")
+        .expect("pre-auth csrf cookie");
+    let cookie = format!("neoforum_auth_csrf={auth_csrf}");
+    let one_px_png = "data%3Aimage%2Fpng%3Bbase64%2CiVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk%2BM9QDwADhgGAWjR9awAAAABJRU5ErkJggg%3D%3D";
+    let body = format!(
+        "forum_name=Hijacked&forum_logo_url=&logo_upload_data={one_px_png}&language=en&username=newadmin&email=new%40example.com&password=Hawk-River-Lantern-Quartz%2137&password_confirm=Hawk-River-Lantern-Quartz%2137&csrf_token={auth_csrf}"
+    );
+    let res = send_http(addr, "POST", "/install", Some(&cookie), &[], Some(&body)).await;
+    assert_eq!(res.status, 404);
+    assert_eq!(std::fs::read(&sentinel).unwrap(), b"original-logo");
+    let _ = std::fs::remove_dir_all(&uploads_dir);
+}
+
+#[tokio::test]
+async fn registration_enforces_case_insensitive_ascii_usernames() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    let reg_page = send_http(addr, "GET", "/register", None, &[], None).await;
+    let csrf = reg_page
+        .cookie("neoforum_auth_csrf")
+        .expect("pre-auth csrf cookie");
+    let cookie = format!("neoforum_auth_csrf={csrf}");
+
+    // Case variant of existing admin username must fail.
+    let dup_body = format!(
+        "username=Admin&email=impostor%40example.com&password=Hawk-River-Lantern-Quartz%2137&password_confirm=Hawk-River-Lantern-Quartz%2137&csrf_token={csrf}"
+    );
+    let dup = send_http(
+        addr,
+        "POST",
+        "/register",
+        Some(&cookie),
+        &[],
+        Some(&dup_body),
+    )
+    .await;
+    assert_ne!(dup.status, 303);
+    assert!(db
+        .register_user("ADMIN", "dup@example.com", "Hawk-River-Lantern-Quartz!37")
+        .is_err());
+
+    // Cyrillic homoglyph ('а' U+0430) must be rejected with 400.
+    let homo_body = format!(
+        "username=%D0%B0dmin&email=homo%40example.com&password=Hawk-River-Lantern-Quartz%2137&password_confirm=Hawk-River-Lantern-Quartz%2137&csrf_token={csrf}"
+    );
+    let homo = send_http(
+        addr,
+        "POST",
+        "/register",
+        Some(&cookie),
+        &[],
+        Some(&homo_body),
+    )
+    .await;
+    assert_eq!(homo.status, 400);
+}
+
+#[tokio::test]
+async fn csp_nonce_does_not_leak_into_user_markdown_and_admin_has_no_inline_script() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let forum_id = create_test_forum(&db, "Security Forum", "members", "members");
+    let (thread_id, slug) = db
+        .create_thread(
+            forum_id,
+            1,
+            "CSP Nonce Isolation Check",
+            None,
+            "Literal placeholder: ![probe](https://example.test/p?n=__NEOFORUM_CSP_NONCE__)",
+            false,
+        )
+        .unwrap();
+    let (admin_cookie, _, _) = login_session(&db, "admin", "strong-pass-1234");
+    let addr = spawn_app(AppState::new(db)).await;
+
+    let thread_res = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{slug}.{thread_id}/"),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(thread_res.status, 200);
+    let csp = thread_res
+        .header("content-security-policy")
+        .expect("csp header");
+    let nonce_start = csp.find("'nonce-").expect("script nonce in csp") + "'nonce-".len();
+    let nonce_end = csp[nonce_start..].find('\'').expect("closing quote");
+    let nonce = &csp[nonce_start..nonce_start + nonce_end];
+    assert!(nonce.len() >= 32);
+    // JSON-LD tags receive the real nonce.
+    assert!(thread_res
+        .body
+        .contains(&format!("type=\"application/ld+json\" nonce=\"{nonce}\"")));
+    // User markdown keeps the literal string and never leaks the real nonce.
+    assert!(thread_res.body.contains("?n=__NEOFORUM_CSP_NONCE__"));
+    assert!(!thread_res.body.contains(&format!("?n={nonce}")));
+
+    // Admin pages must not embed inline <script> blocks without a src attribute.
+    let admin_res = send_http(addr, "GET", "/admin", Some(&admin_cookie), &[], None).await;
+    assert_eq!(admin_res.status, 200);
+    assert!(admin_res.body.contains("tokens.css?v=30"));
+    for chunk in admin_res.body.split("<script").skip(1) {
+        let attrs = chunk.split('>').next().unwrap_or("");
+        assert!(
+            attrs.contains("src="),
+            "unexpected inline script in admin layout: <script{attrs}>"
+        );
+    }
+}
+
+#[tokio::test]
+async fn unsubscribe_token_does_not_leak_private_or_deleted_thread_titles() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let member_id = db
+        .register_user("member", "member@example.com", "strong-pass-5678")
+        .unwrap();
+    let public_forum = create_test_forum(&db, "Public Forum", "members", "members");
+    let staff_forum = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: None,
+                name: "Staff Only",
+                custom_slug: None,
+                description: "Private staff forum",
+                sort_order: None,
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "staff",
+                post_access: "staff",
+                reply_access: "staff",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+
+    let (pub_tid, _) = db
+        .create_thread(
+            public_forum,
+            member_id,
+            "Public Thread",
+            None,
+            "Hello world",
+            false,
+        )
+        .unwrap();
+    let (staff_tid, _) = db
+        .create_thread(
+            staff_forum,
+            1,
+            "Top Secret Staff Plan",
+            None,
+            "Confidential",
+            false,
+        )
+        .unwrap();
+    let (deleted_tid, _) = db
+        .create_thread(
+            public_forum,
+            1,
+            "Deleted Secret Draft",
+            None,
+            "Removed",
+            false,
+        )
+        .unwrap();
+    db.delete_thread(deleted_tid, 1).unwrap();
+
+    db.toggle_thread_follow(member_id, pub_tid).unwrap();
+    let targets = db
+        .collect_followed_reply_email_targets(pub_tid, 1, false)
+        .unwrap();
+    let token = &targets[0].unsub_token;
+
+    let addr = spawn_app(AppState::new(db)).await;
+    let staff_res = send_http(
+        addr,
+        "GET",
+        &format!("/email/unsubscribe?token={token}&thread={staff_tid}"),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(staff_res.status, 200);
+    assert!(!staff_res.body.contains("Top Secret Staff Plan"));
+
+    let deleted_res = send_http(
+        addr,
+        "GET",
+        &format!("/email/unsubscribe?token={token}&thread={deleted_tid}"),
+        None,
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(deleted_res.status, 200);
+    assert!(!deleted_res.body.contains("Deleted Secret Draft"));
+}
+
+#[tokio::test]
+async fn hidden_posts_muted_edits_and_private_moved_threads_are_blocked() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let member_id = db
+        .register_user("member", "member@example.com", "strong-pass-5678")
+        .unwrap();
+    let public_forum = create_test_forum(&db, "Public", "members", "members");
+    let admin_forum = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: None,
+                name: "Admin Vault",
+                custom_slug: None,
+                description: "Admin only",
+                sort_order: None,
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "admin",
+                post_access: "admin",
+                reply_access: "admin",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+
+    let (tid1, _) = db
+        .create_thread(
+            public_forum,
+            member_id,
+            "Moderation Leak Test",
+            None,
+            "HiddenOpMarkerUniqueToken initial body",
+            false,
+        )
+        .unwrap();
+    let reply_id = db
+        .add_reply(tid1, member_id, "HiddenReplyMarkerUniqueToken reply body")
+        .unwrap()
+        .id;
+    let (_, posts) = db.get_thread_and_posts(tid1, true).unwrap().unwrap();
+    let op_id = posts[0].id;
+    db.toggle_bookmark(member_id, reply_id).unwrap();
+
+    // Hide both OP and reply.
+    db.set_post_hidden(op_id, 1, true).unwrap();
+    db.set_post_hidden(reply_id, 1, true).unwrap();
+
+    let (member_cookie, member_csrf, _) = login_session(&db, "member", "strong-pass-5678");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    // 1. Profile recent posts must not expose hidden posts.
+    let profile = send_http(addr, "GET", "/u/member", Some(&member_cookie), &[], None).await;
+    assert_eq!(profile.status, 200);
+    assert!(!profile.body.contains("HiddenOpMarkerUniqueToken"));
+    assert!(!profile.body.contains("HiddenReplyMarkerUniqueToken"));
+
+    // 2. Hover preview must not expose hidden OP.
+    let preview = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{tid1}/preview"),
+        Some(&member_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert!(!preview.body.contains("HiddenOpMarkerUniqueToken"));
+
+    // 3. FTS search must not match hidden reply or OP.
+    let search = send_http(
+        addr,
+        "GET",
+        "/search?q=HiddenReplyMarkerUniqueToken",
+        Some(&member_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(search.status, 200);
+    assert!(!search.body.contains("Moderation Leak Test"));
+
+    // 4. Bookmarks and account export must not expose hidden posts.
+    let bookmarks = send_http(addr, "GET", "/bookmarks", Some(&member_cookie), &[], None).await;
+    assert!(!bookmarks.body.contains("HiddenReplyMarkerUniqueToken"));
+    let export = send_http(
+        addr,
+        "GET",
+        "/account/export",
+        Some(&member_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(export.status, 200);
+    assert!(!export.body.contains("HiddenOpMarkerUniqueToken"));
+    assert!(!export.body.contains("HiddenReplyMarkerUniqueToken"));
+
+    // 5. Author cannot edit or delete their hidden post.
+    let edit_hidden = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{reply_id}/edit"),
+        Some(&member_cookie),
+        &[],
+        Some(&format!("csrf_token={member_csrf}&body=Sneaky+update")),
+    )
+    .await;
+    assert_eq!(edit_hidden.status, 403);
+    let del_hidden = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{reply_id}/delete"),
+        Some(&member_cookie),
+        &[],
+        Some(&format!("csrf_token={member_csrf}")),
+    )
+    .await;
+    assert_eq!(del_hidden.status, 403);
+
+    // 6. Unhide reply, mute member -> muted author cannot edit.
+    db.set_post_hidden(reply_id, 1, false).unwrap();
+    db.mute_user(member_id, 1, 1, "spam").unwrap();
+    let muted_edit = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{reply_id}/edit"),
+        Some(&member_cookie),
+        &[],
+        Some(&format!("csrf_token={member_csrf}&body=Muted+spam+edit")),
+    )
+    .await;
+    assert_eq!(muted_edit.status, 429);
+
+    // 7. Unmute, move thread to admin-only vault -> bookmarks, export, and edit/delete blocked.
+    db.unmute_user(member_id, 1).unwrap();
+    db.move_thread(tid1, admin_forum, 1).unwrap();
+    let moved_bookmarks =
+        send_http(addr, "GET", "/bookmarks", Some(&member_cookie), &[], None).await;
+    assert!(!moved_bookmarks
+        .body
+        .contains("HiddenReplyMarkerUniqueToken"));
+    let moved_export = send_http(
+        addr,
+        "GET",
+        "/account/export",
+        Some(&member_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert!(!moved_export.body.contains("HiddenReplyMarkerUniqueToken"));
+    let moved_edit = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{reply_id}/edit"),
+        Some(&member_cookie),
+        &[],
+        Some(&format!("csrf_token={member_csrf}&body=Moved+thread+edit")),
+    )
+    .await;
+    assert_eq!(moved_edit.status, 404);
+}
+
+#[tokio::test]
+async fn fts5_search_handles_uppercase_boolean_operators_without_500() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let forum_id = create_test_forum(&db, "Apple Silicon", "members", "members");
+    db.create_thread(
+        forum_id,
+        1,
+        "M5 or M6 MacBook Pro Comparison",
+        None,
+        "Testing M5 and M6 chips side by side.",
+        false,
+    )
+    .unwrap();
+    let addr = spawn_app(AppState::new(db)).await;
+
+    for q in ["M5+OR+M6", "mac+NOT", "AND", "OR", "NOT"] {
+        let res = send_http(addr, "GET", &format!("/search?q={q}"), None, &[], None).await;
+        assert_eq!(res.status, 200, "search crashed on query {q}");
+    }
+}
+
+#[tokio::test]
+async fn preview_body_requires_auth_csrf_and_supports_long_post_bodies() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let (admin_cookie, admin_csrf, _) = login_session(&db, "admin", "strong-pass-1234");
+    let addr = spawn_app(AppState::new(db)).await;
+
+    // GET /preview-body is no longer accepted.
+    let get_res = send_http(addr, "GET", "/preview-body?body=hello", None, &[], None).await;
+    assert_eq!(get_res.status, 405);
+
+    // Unauthenticated POST is rejected with 401.
+    let unauth = send_http(
+        addr,
+        "POST",
+        "/preview-body",
+        None,
+        &[],
+        Some("csrf_token=fake&body=hello"),
+    )
+    .await;
+    assert_eq!(unauth.status, 401);
+
+    // Invalid CSRF is rejected with 403.
+    let bad_csrf = send_http(
+        addr,
+        "POST",
+        "/preview-body",
+        Some(&admin_cookie),
+        &[],
+        Some("csrf_token=wrong&body=hello"),
+    )
+    .await;
+    assert_eq!(bad_csrf.status, 403);
+
+    // Authenticated POST handles >10 KB Markdown bodies cleanly with noindex.
+    let long_chunk = "LongMarkdownWord ".repeat(650);
+    let body = format!("csrf_token={admin_csrf}&body=**PreviewTitle**+{long_chunk}");
+    let ok = send_http(
+        addr,
+        "POST",
+        "/preview-body",
+        Some(&admin_cookie),
+        &[],
+        Some(&body),
+    )
+    .await;
+    assert_eq!(ok.status, 200);
+    assert_eq!(ok.header("x-robots-tag"), Some("noindex, nofollow"));
+    assert!(ok.body.contains("<strong>PreviewTitle</strong>"));
+}
+
+#[tokio::test]
+async fn account_security_rate_limits_and_root_delete_clears_cookie_and_drafts() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let member_id = db
+        .register_user(
+            "member",
+            "member@example.com",
+            "Hawk-River-Lantern-Quartz!37",
+        )
+        .unwrap();
+    let forum_id = create_test_forum(&db, "General", "members", "members");
+    let (tid, _) = db
+        .create_thread(forum_id, 1, "Draft Thread", None, "Opening text", false)
+        .unwrap();
+    db.save_reply_draft(member_id, tid, "Unsaved member draft")
+        .unwrap();
+    db.mark_thread_read(member_id, tid).unwrap();
+
+    let (member_cookie, member_csrf, _) =
+        login_session(&db, "member", "Hawk-River-Lantern-Quartz!37");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    // 6th email update attempt within 15m triggers 429 rate limit.
+    let mut saw_429 = false;
+    for i in 0..6 {
+        let res = send_http(
+            addr,
+            "POST",
+            "/account/email",
+            Some(&member_cookie),
+            &[],
+            Some(&format!(
+                "csrf_token={member_csrf}&current_password=wrong&email=user{i}%40example.com"
+            )),
+        )
+        .await;
+        if res.status == 429 {
+            saw_429 = true;
+            break;
+        }
+    }
+    assert!(
+        saw_429,
+        "expected /account/email to rate-limit after 5 attempts"
+    );
+
+    // Account deletion at root deploy emits Path=/ cookie clear and removes drafts.
+    let del = send_http(
+        addr,
+        "POST",
+        "/account/delete",
+        Some(&member_cookie),
+        &[],
+        Some(&format!(
+            "csrf_token={member_csrf}&current_password=Hawk-River-Lantern-Quartz%2137"
+        )),
+    )
+    .await;
+    assert_eq!(del.status, 303);
+    let set_cookie = del
+        .headers
+        .iter()
+        .find(|(k, v)| k.eq_ignore_ascii_case("set-cookie") && v.contains("neoforum_session="))
+        .map(|(_, v)| v.as_str())
+        .expect("session clear cookie");
+    assert!(
+        set_cookie.contains("Path=/;"),
+        "expected root Path=/ on session clear cookie, got: {set_cookie}"
+    );
+    assert_eq!(db.get_reply_draft(member_id, tid).unwrap(), None);
+}
+
+#[tokio::test]
+async fn subpath_root_healthz_htmx_polling_and_mention_word_boundaries_work() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let al_id = db
+        .register_user("ali", "ali@example.com", "strong-pass-1111")
+        .unwrap();
+    let alice_id = db
+        .register_user("alice", "alice@example.com", "strong-pass-2222")
+        .unwrap();
+    let forum_id = create_test_forum(&db, "Community", "members", "members");
+    let (tid, _) = db
+        .create_thread(forum_id, 1, "Mention Test", None, "Hello everyone", false)
+        .unwrap();
+    db.add_reply(tid, 1, "Thanks @alice for the report!")
+        .unwrap();
+
+    // Exact mention boundary: @alice notifies alice, NOT ali.
+    let ali_notifs = db
+        .list_notifications(al_id, db.actor_for_user(al_id).unwrap())
+        .unwrap();
+    let alice_notifs = db
+        .list_notifications(alice_id, db.actor_for_user(alice_id).unwrap())
+        .unwrap();
+    assert!(
+        ali_notifs.is_empty(),
+        "short username prefix falsely notified"
+    );
+    assert_eq!(alice_notifs.len(), 1);
+    assert_eq!(alice_notifs[0].kind, "mention");
+
+    let (admin_cookie, _, _) = login_session(&db, "admin", "strong-pass-1234");
+    let addr = spawn_app(AppState::new(db).with_base_path("/social")).await;
+
+    // Both root /healthz (for Docker HEALTHCHECK) and /social/healthz succeed.
+    let root_health = send_http(addr, "GET", "/healthz", None, &[], None).await;
+    assert_eq!(root_health.status, 200);
+    assert_eq!(root_health.body, "ok");
+    let sub_health = send_http(addr, "GET", "/social/healthz", None, &[], None).await;
+    assert_eq!(sub_health.status, 200);
+    assert_eq!(sub_health.body, "ok");
+
+    // Logged-in page issues only one unread-count poller using innerHTML (not outerHTML).
+    let home = send_http(addr, "GET", "/social/", Some(&admin_cookie), &[], None).await;
+    assert_eq!(home.status, 200);
+    assert_eq!(
+        home.body
+            .matches("hx-get=\"/social/notifications/unread-count\"")
+            .count(),
+        1
+    );
+    assert!(home.body.contains("data-notif-badge-source"));
+    assert!(home.body.contains("hx-swap=\"innerHTML\""));
+    assert!(home.body.contains("data-notif-badge-mirror"));
+}

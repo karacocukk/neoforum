@@ -583,23 +583,31 @@
 
   const toggle = document.getElementById('reply-preview-toggle');
   const preview = document.getElementById('reply-preview');
+  const fetchPreview = async () => {
+    if (!previewUrl) return;
+    const params = new URLSearchParams();
+    params.set('body', editor.value);
+    params.set('csrf_token', csrfValue);
+    const response = await fetch(previewUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+      body: params.toString(),
+    });
+    if (response.ok) preview.innerHTML = await response.text();
+  };
   toggle.addEventListener('click', async () => {
     const show = preview.hidden;
     preview.hidden = !show;
     toggle.setAttribute('aria-expanded', String(show));
     if (show && editor.value.trim()) {
-      const response = await fetch(previewUrl + '?body=' + encodeURIComponent(editor.value));
-      if (response.ok) preview.innerHTML = await response.text();
+      await fetchPreview();
     }
   });
   let previewTimer;
   form.addEventListener('input', () => {
     if (!preview.hidden) {
       clearTimeout(previewTimer);
-      previewTimer = setTimeout(async () => {
-        const response = await fetch(previewUrl + '?body=' + encodeURIComponent(editor.value));
-        if (response.ok) preview.innerHTML = await response.text();
-      }, 180);
+      previewTimer = setTimeout(fetchPreview, 180);
     }
   });
 

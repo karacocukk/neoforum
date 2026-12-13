@@ -73,22 +73,22 @@
             <div class="adm-action-group">
               <a href="{{ base_path }}/admin/members/{{ member.id }}/forum-moderation" class="adm-btn adm-btn-ghost adm-btn-sm">{% if member.is_moderator || member.forum_scope_count > 0 %}{{ ui.admin_member_moderate_edit }}{% else %}{{ ui.admin_member_moderate_make }}{% endif %}</a>
               {% if member.active_sessions > 0 %}
-              <form method="post" action="{{ base_path }}/users/{{ member.id }}/revoke-sessions" class="adm-inline-form">
+              <form method="post" action="{{ base_path }}/users/{{ member.id }}/revoke-sessions" class="adm-inline-form" data-adm-confirm="{{ ui.admin_revoke_sessions_btn }}: {{ member.username }}?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_revoke_sessions_btn }}</button>
               </form>
               {% endif %}
-              <form method="post" action="{{ base_path }}/users/{{ member.id }}/ban" class="adm-inline-form">
+              <form method="post" action="{{ base_path }}/users/{{ member.id }}/ban" class="adm-inline-form" data-adm-confirm="{% if member.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}: {{ member.username }}?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="enable" value="{% if member.is_banned %}0{% else %}1{% endif %}" />
                 <button type="submit" class="adm-btn{% if member.is_banned %} adm-btn-ghost{% else %} adm-btn-danger-ghost{% endif %} adm-btn-sm">{% if member.is_banned %}{{ ui.mod_unban_user }}{% else %}{{ ui.mod_ban_user }}{% endif %}</button>
               </form>
-              <form method="post" action="{{ base_path }}/users/{{ member.id }}/warn" class="adm-inline-form">
+              <form method="post" action="{{ base_path }}/users/{{ member.id }}/warn" class="adm-inline-form" data-adm-confirm="{{ ui.mod_warn_user }}: {{ member.username }}?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="reason" value="Moderator warning" />
                 <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.mod_warn_user }}</button>
               </form>
-              <form method="post" action="{{ base_path }}/users/{{ member.id }}/{% if member.is_muted %}unmute{% else %}mute{% endif %}" class="adm-inline-form">
+              <form method="post" action="{{ base_path }}/users/{{ member.id }}/{% if member.is_muted %}unmute{% else %}mute{% endif %}" class="adm-inline-form" data-adm-confirm="{% if member.is_muted %}{{ ui.mod_unmute_user }}{% else %}{{ ui.mod_mute_user }}{% endif %}: {{ member.username }}?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="days" value="1" />
                 <input type="hidden" name="reason" value="Moderator action" />

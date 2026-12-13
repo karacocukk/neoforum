@@ -183,13 +183,13 @@
     });
   });
 
-  document.querySelectorAll('[data-adm-confirm]').forEach(function (form) {
-    form.addEventListener('submit', function (ev) {
-      var msg = form.getAttribute('data-adm-confirm');
-      if (msg && !window.confirm(msg)) {
-        ev.preventDefault();
-      }
-    });
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (!form || !form.getAttribute) return;
+    var msg = form.getAttribute('data-adm-confirm');
+    if (msg && !window.confirm(msg)) {
+      ev.preventDefault();
+    }
   });
 
   function syncNodeForm(form) {
@@ -750,10 +750,11 @@
     updateTagPreview(form);
   });
 
+  var currentAdminPath = window.location.pathname.replace(/\/+$/, '');
   document.querySelectorAll('.adm-nav-subitem').forEach(function (link) {
     try {
       var url = new URL(link.getAttribute('href'), window.location.origin);
-      if (url.pathname === window.location.pathname) link.classList.add('is-active');
+      if (url.pathname.replace(/\/+$/, '') === currentAdminPath) link.classList.add('is-active');
     } catch (_) {}
   });
 })();

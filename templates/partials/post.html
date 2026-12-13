@@ -94,13 +94,13 @@
       {% endif %}
     </div>
 
-    {% if account_name != ui.sign_in || post.can_edit || (!post.is_first_post && (can_moderate || account_name == post.author_name)) %}
+    {% if account_name != ui.sign_in || post.can_edit || (!post.is_first_post && (can_moderate || (!thread_locked && account_name == post.author_name))) %}
     <footer class="post-footer">
       <div class="post-footer-left">
         {% if post.can_edit %}
         <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="nf-post-btn">{{ ui.edit_post_btn }}</a>
         {% endif %}
-        {% if !post.is_first_post && (can_moderate || account_name == post.author_name) %}
+        {% if !post.is_first_post && (can_moderate || (!thread_locked && account_name == post.author_name)) %}
         <form method="post" action="{{ base_path }}/posts/{{ post.id }}/delete" class="mod-inline-form" data-confirm-submit="{{ ui.mod_confirm_delete_post }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <button type="submit" class="nf-post-btn toolbar-btn-danger">{{ ui.mod_delete_post }}</button>

@@ -426,22 +426,39 @@ pub(crate) fn default_stats(db: &Db) -> ForumStats {
 }
 
 pub(crate) fn render_html<T: Template>(tmpl: T) -> Response {
-    render_html_status(StatusCode::OK, tmpl)
+    render_html_status_with_nonce(StatusCode::OK, tmpl, "")
+}
+
+pub(crate) fn render_html_with_nonce<T: Template, F: FnOnce(String) -> T>(
+    needs_nonce: bool,
+    build: F,
+) -> Response {
+    let nonce = if needs_nonce {
+        generate_token()
+    } else {
+        String::new()
+    };
+    render_html_status_with_nonce(StatusCode::OK, build(nonce.clone()), &nonce)
 }
 
 pub(crate) fn render_html_status<T: Template>(status: StatusCode, tmpl: T) -> Response {
+    render_html_status_with_nonce(status, tmpl, "")
+}
+
+pub(crate) fn render_html_status_with_nonce<T: Template>(
+    status: StatusCode,
+    tmpl: T,
+    csp_nonce: &str,
+) -> Response {
     match tmpl.render() {
         Ok(html) => {
-            const CSP_NONCE_PLACEHOLDER: &str = "__NEOFORUM_CSP_NONCE__";
-            if html.contains(CSP_NONCE_PLACEHOLDER) {
-                let nonce = generate_token();
-                let html = html.replace(CSP_NONCE_PLACEHOLDER, &nonce);
-                let mut response = (status, Html(html)).into_response();
-                response.extensions_mut().insert(CspNonce(nonce));
+            let mut response = (status, Html(html)).into_response();
+            if !csp_nonce.is_empty() {
                 response
-            } else {
-                (status, Html(html)).into_response()
+                    .extensions_mut()
+                    .insert(CspNonce(csp_nonce.to_string()));
             }
+            response
         }
         Err(err) => {
             tracing::error!(?err, "template render failed");

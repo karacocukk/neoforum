@@ -534,6 +534,15 @@ async fn render_system_page(
     })
 }
 
+#[cfg(unix)]
+fn restrict_temp_file_permissions(path: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn restrict_temp_file_permissions(_path: &std::path::Path) {}
+
 pub(crate) async fn admin_download_backup(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -551,19 +560,39 @@ pub(crate) async fn admin_download_backup(
     let tmp_path = std::env::temp_dir().join(format!(
         "neoforum-dl-{}-{}.db",
         stamp,
-        Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        crate::security::generate_token()
     ));
-    let tmp_str = tmp_path.to_string_lossy().to_string();
-    if let Err(err) = ops::backup_database(&state.db_path, &tmp_str) {
-        tracing::error!(%err, "admin online backup failed");
-        let _ = fs::remove_file(&tmp_path);
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            ui_text(&state).error_internal,
-        )
-            .into_response();
+    let db_path = state.db_path.clone();
+    let tmp_for_task = tmp_path.clone();
+    let backup_res = tokio::task::spawn_blocking(move || {
+        let tmp_str = tmp_for_task.to_string_lossy().to_string();
+        ops::backup_database(&db_path, &tmp_str)?;
+        restrict_temp_file_permissions(&tmp_for_task);
+        Ok::<(), String>(())
+    })
+    .await;
+    match backup_res {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => {
+            tracing::error!(%err, "admin online backup failed");
+            let _ = fs::remove_file(&tmp_path);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response();
+        }
+        Err(err) => {
+            tracing::error!(?err, "admin online backup task panicked");
+            let _ = fs::remove_file(&tmp_path);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response();
+        }
     }
-    let bytes = match fs::read(&tmp_path) {
+    let bytes = match tokio::fs::read(&tmp_path).await {
         Ok(b) => b,
         Err(err) => {
             tracing::error!(?err, "failed to read generated backup snapshot");
@@ -604,19 +633,40 @@ pub(crate) async fn admin_download_backup_bundle(
     let tmp_path = std::env::temp_dir().join(format!(
         "neoforum-bundle-{}-{}.tar.gz",
         stamp,
-        Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        crate::security::generate_token()
     ));
-    let tmp_str = tmp_path.to_string_lossy().to_string();
-    if let Err(err) = ops::backup_bundle(&state.db_path, &state.uploads_dir, &tmp_str) {
-        tracing::error!(%err, "admin full backup bundle failed");
-        let _ = fs::remove_file(&tmp_path);
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            ui_text(&state).error_internal,
-        )
-            .into_response();
+    let db_path = state.db_path.clone();
+    let uploads_dir = state.uploads_dir.clone();
+    let tmp_for_task = tmp_path.clone();
+    let backup_res = tokio::task::spawn_blocking(move || {
+        let tmp_str = tmp_for_task.to_string_lossy().to_string();
+        ops::backup_bundle(&db_path, &uploads_dir, &tmp_str)?;
+        restrict_temp_file_permissions(&tmp_for_task);
+        Ok::<(), String>(())
+    })
+    .await;
+    match backup_res {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => {
+            tracing::error!(%err, "admin full backup bundle failed");
+            let _ = fs::remove_file(&tmp_path);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response();
+        }
+        Err(err) => {
+            tracing::error!(?err, "admin full backup bundle task panicked");
+            let _ = fs::remove_file(&tmp_path);
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response();
+        }
     }
-    let bytes = match fs::read(&tmp_path) {
+    let bytes = match tokio::fs::read(&tmp_path).await {
         Ok(b) => b,
         Err(err) => {
             tracing::error!(?err, "failed to read generated backup archive");

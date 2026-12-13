@@ -8,7 +8,7 @@ use rand::{distr::Alphanumeric, RngExt};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
-    net::SocketAddr,
+    net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
@@ -45,6 +45,18 @@ pub fn cookie_name(base_name: &str) -> String {
     } else {
         format!("__Secure-{base_name}")
     }
+}
+
+pub fn is_valid_username(raw: &str) -> bool {
+    let name = raw.trim();
+    (3..=32).contains(&name.len())
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 pub fn password_meets_policy(password: &str, user_inputs: &[&str]) -> bool {
@@ -148,24 +160,37 @@ pub fn verify_pre_auth_csrf(headers: &HeaderMap, submitted: &str) -> bool {
     }
 }
 
+fn parse_forwarded_ip(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    trimmed.parse::<IpAddr>().ok().map(|ip| ip.to_string())
+}
+
 pub fn client_ip(headers: &HeaderMap, peer: Option<SocketAddr>) -> String {
-    if trust_proxy_enabled() {
-        if let Some(xff) = headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.split(',').next())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            return xff.to_string();
-        }
+    client_ip_with_trust(headers, peer, trust_proxy_enabled())
+}
+
+fn client_ip_with_trust(
+    headers: &HeaderMap,
+    peer: Option<SocketAddr>,
+    trust_proxy: bool,
+) -> String {
+    if trust_proxy {
+        // Prefer X-Real-IP overwritten by the trusted reverse proxy (e.g. nginx $remote_addr).
         if let Some(real_ip) = headers
             .get("x-real-ip")
             .and_then(|v| v.to_str().ok())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .and_then(parse_forwarded_ip)
         {
-            return real_ip.to_string();
+            return real_ip;
+        }
+        // Fallback to the rightmost valid IP in X-Forwarded-For (appended by the trusted proxy;
+        // leftmost entries are client-controlled and spoofable).
+        if let Some(xff) = headers
+            .get("x-forwarded-for")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.rsplit(',').find_map(parse_forwarded_ip))
+        {
+            return xff;
         }
     }
     peer.map(|addr| addr.ip().to_string())
@@ -219,7 +244,14 @@ pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
     res
 }
 
-type RateBuckets = HashMap<(String, &'static str), VecDeque<Instant>>;
+struct RateBucket {
+    entries: VecDeque<Instant>,
+    window: Duration,
+    last_seen: Instant,
+}
+
+type RateBuckets = HashMap<(String, &'static str), RateBucket>;
+const MAX_RATE_BUCKETS: usize = 8192;
 
 #[derive(Clone, Default)]
 pub struct RateLimiter {
@@ -251,31 +283,48 @@ impl RateLimiter {
     ) -> Result<(), u64> {
         let mut map = self.buckets.lock().unwrap();
         if map.len() > 4096 {
-            map.retain(|_, entries| {
-                while let Some(&front) = entries.front() {
-                    if now.saturating_duration_since(front) >= window {
-                        entries.pop_front();
+            map.retain(|_, bucket| {
+                while let Some(&front) = bucket.entries.front() {
+                    if now.saturating_duration_since(front) >= bucket.window {
+                        bucket.entries.pop_front();
                     } else {
                         break;
                     }
                 }
-                !entries.is_empty()
+                !bucket.entries.is_empty()
             });
+            if map.len() >= MAX_RATE_BUCKETS {
+                let mut by_age: Vec<((String, &'static str), Instant)> =
+                    map.iter().map(|(k, b)| (k.clone(), b.last_seen)).collect();
+                by_age.sort_by_key(|(_, seen)| *seen);
+                let to_remove = map.len().saturating_sub(MAX_RATE_BUCKETS / 2);
+                for (old_key, _) in by_age.into_iter().take(to_remove) {
+                    map.remove(&old_key);
+                }
+            }
         }
-        let entries = map.entry((key.to_string(), scope)).or_default();
-        while let Some(&front) = entries.front() {
+        let bucket = map
+            .entry((key.to_string(), scope))
+            .or_insert_with(|| RateBucket {
+                entries: VecDeque::new(),
+                window,
+                last_seen: now,
+            });
+        bucket.window = window;
+        bucket.last_seen = now;
+        while let Some(&front) = bucket.entries.front() {
             if now.saturating_duration_since(front) >= window {
-                entries.pop_front();
+                bucket.entries.pop_front();
             } else {
                 break;
             }
         }
-        if entries.len() >= max_requests {
-            let oldest = entries.front().copied().unwrap_or(now);
+        if bucket.entries.len() >= max_requests {
+            let oldest = bucket.entries.front().copied().unwrap_or(now);
             let remaining = window.saturating_sub(now.saturating_duration_since(oldest));
             return Err(remaining.as_secs().max(1));
         }
-        entries.push_back(now);
+        bucket.entries.push_back(now);
         Ok(())
     }
 }
@@ -339,6 +388,33 @@ pub fn detect_safe_image_ext(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+fn reencode_strip_metadata(bytes: &[u8], ext: &str) -> Option<Vec<u8>> {
+    let decoded = image::load_from_memory(bytes).ok()?;
+    if decoded.width() == 0 || decoded.height() == 0 {
+        return None;
+    }
+    match ext {
+        "png" => {
+            let mut out = std::io::Cursor::new(Vec::new());
+            decoded.write_to(&mut out, image::ImageFormat::Png).ok()?;
+            Some(out.into_inner())
+        }
+        "jpg" => {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgb8(decoded.to_rgb8())
+                .write_to(&mut out, image::ImageFormat::Jpeg)
+                .ok()?;
+            Some(out.into_inner())
+        }
+        "webp" => {
+            let rgba = decoded.to_rgba8();
+            let encoder = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
+            Some(encoder.encode(85.0).to_vec())
+        }
+        _ => None,
+    }
+}
+
 fn save_uploaded_image(
     uploads_dir: &std::path::Path,
     data_url: &str,
@@ -354,8 +430,16 @@ fn save_uploaded_image(
     ) {
         return Err("unsupported image mime type");
     }
-    let bytes = decode_base64_standard(b64, MAX_LOGO_BYTES)?;
-    let ext = detect_safe_image_ext(&bytes).ok_or("invalid image signature")?;
+    let raw_bytes = decode_base64_standard(b64, MAX_LOGO_BYTES)?;
+    let ext = detect_safe_image_ext(&raw_bytes).ok_or("invalid image signature")?;
+    if let Some((width, height)) =
+        image_dimensions(&raw_bytes).or_else(|| header_dimensions(&raw_bytes))
+    {
+        if u64::from(width) * u64::from(height) > 80_000_000 {
+            return Err("image resolution too large");
+        }
+    }
+    let bytes = reencode_strip_metadata(&raw_bytes, ext).ok_or("invalid image data")?;
     std::fs::create_dir_all(uploads_dir).map_err(|_| "failed to create uploads directory")?;
     let filename = format!("{stem}.{ext}");
     let dest = uploads_dir.join(&filename);
@@ -530,7 +614,7 @@ pub fn save_post_attachment(
             return Err("image resolution too large");
         }
     }
-    if options.convert_webp && ext != "webp" {
+    if options.convert_webp {
         match convert_to_webp(&bytes, options.max_dimension) {
             Some(converted) if !converted.is_empty() => {
                 bytes = converted;
@@ -538,6 +622,8 @@ pub fn save_post_attachment(
             }
             _ => tracing::warn!("webp conversion failed; keeping the original image"),
         }
+    } else if let Some(cleaned) = reencode_strip_metadata(&bytes, ext) {
+        bytes = cleaned;
     }
     std::fs::create_dir_all(uploads_dir).map_err(|_| "failed to create uploads directory")?;
     let mut short_id = String::new();
@@ -580,10 +666,13 @@ pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        constant_time_eq, cookie_name, cookie_secure_flag, decode_base64_standard,
-        detect_safe_image_ext, generate_token, password_meets_policy, resolve_short_attachment,
-        save_post_attachment, AttachmentSaveOptions, RateLimiter,
+        client_ip_with_trust, constant_time_eq, cookie_name, cookie_secure_flag,
+        decode_base64_standard, detect_safe_image_ext, generate_token, is_valid_username,
+        password_meets_policy, resolve_short_attachment, save_post_attachment, save_uploaded_logo,
+        AttachmentSaveOptions, RateLimiter, MAX_RATE_BUCKETS,
     };
+    use axum::http::{HeaderMap, HeaderValue};
+    use std::net::SocketAddr;
     use std::time::{Duration, Instant};
 
     fn base64_encode(data: &[u8]) -> String {
@@ -836,5 +925,109 @@ mod tests {
                 start + Duration::from_secs(61)
             )
             .is_ok());
+    }
+
+    #[test]
+    fn client_ip_prefers_real_ip_and_rightmost_xff_only_when_proxy_trusted() {
+        let peer: SocketAddr = "127.0.0.1:43210".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("10.0.0.99, 198.51.100.42"),
+        );
+        headers.insert("x-real-ip", HeaderValue::from_static("203.0.113.7"));
+
+        assert_eq!(
+            client_ip_with_trust(&headers, Some(peer), false),
+            "127.0.0.1"
+        );
+        assert_eq!(
+            client_ip_with_trust(&headers, Some(peer), true),
+            "203.0.113.7"
+        );
+
+        headers.remove("x-real-ip");
+        assert_eq!(
+            client_ip_with_trust(&headers, Some(peer), true),
+            "198.51.100.42"
+        );
+
+        headers.insert("x-forwarded-for", HeaderValue::from_static("not-an-ip"));
+        assert_eq!(
+            client_ip_with_trust(&headers, Some(peer), true),
+            "127.0.0.1"
+        );
+    }
+
+    #[test]
+    fn rate_limiter_preserves_long_window_buckets_during_short_window_cleanup() {
+        let limiter = RateLimiter::new();
+        let start = Instant::now();
+        let long_window = Duration::from_secs(900);
+        let short_window = Duration::from_secs(60);
+
+        assert!(limiter
+            .check_at("victim-ip", "forgot_pw", 1, long_window, start)
+            .is_ok());
+        assert!(limiter
+            .check_at(
+                "victim-ip",
+                "forgot_pw",
+                1,
+                long_window,
+                start + Duration::from_secs(1)
+            )
+            .is_err());
+
+        // Trigger cleanup (> 4096 buckets) using a 60s scope at +120s.
+        let later = start + Duration::from_secs(120);
+        for idx in 0..4100 {
+            let key = format!("192.0.2.{}", idx);
+            let _ = limiter.check_at(&key, "search", 60, short_window, later);
+        }
+
+        // The 900s bucket must still be active at +120s.
+        assert!(limiter
+            .check_at("victim-ip", "forgot_pw", 1, long_window, later)
+            .is_err());
+        assert!(limiter.buckets.lock().unwrap().len() <= MAX_RATE_BUCKETS);
+    }
+
+    #[test]
+    fn username_validation_rejects_homoglyphs_and_invalid_shapes() {
+        assert!(is_valid_username("karacocukk"));
+        assert!(is_valid_username("a_b-9"));
+        assert!(!is_valid_username("ab"));
+        assert!(!is_valid_username("_leading"));
+        assert!(!is_valid_username("with space"));
+        // Cyrillic 'а' (U+0430) homoglyph must be rejected
+        assert!(!is_valid_username("k\u{0430}racocukk"));
+        assert!(!is_valid_username(&"a".repeat(33)));
+    }
+
+    #[test]
+    fn uploaded_logo_reencodes_and_strips_trailing_metadata() {
+        let mut png = Vec::new();
+        let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([12, 34, 56, 255]));
+        image::DynamicImage::ImageRgba8(img)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .expect("png encode");
+        // Append non-pixel trailing bytes that a raw passthrough write would retain.
+        png.extend_from_slice(b"GPS_EXIF_SECRET_MARKER");
+        let data_url = format!("data:image/png;base64,{}", base64_encode(&png));
+        let dir = std::env::temp_dir().join(format!("neo-logo-exif-{}", generate_token()));
+        let saved_url = save_uploaded_logo(&dir, &data_url).expect("logo saved");
+        assert!(saved_url.starts_with("/static/uploads/forum-logo.png"));
+        let stored = std::fs::read(dir.join("forum-logo.png")).expect("read saved logo");
+        assert!(
+            !stored
+                .windows(b"GPS_EXIF_SECRET_MARKER".len())
+                .any(|w| w == b"GPS_EXIF_SECRET_MARKER"),
+            "uploaded image retained trailing non-pixel bytes"
+        );
+        let decoded = image::load_from_memory(&stored).expect("valid reencoded png");
+        assert_eq!(decoded.width(), 4);
+        assert_eq!(decoded.height(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

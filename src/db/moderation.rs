@@ -91,8 +91,9 @@ fn recompute_thread_and_fts(conn: &Connection, thread_id: i64) -> Result<()> {
         )?;
     }
     if deleted_at.is_none() {
-        let mut p_stmt =
-            conn.prepare("SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL")?;
+        let mut p_stmt = conn.prepare(
+            "SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND is_hidden = 0",
+        )?;
         let bodies: Vec<String> = p_stmt
             .query_map(params![thread_id], |r| r.get(0))?
             .collect::<Result<Vec<_>>>()?;
@@ -213,11 +214,41 @@ impl Db {
 
     pub fn set_post_hidden(&self, post_id: i64, actor_id: i64, hidden: bool) -> Result<bool> {
         let conn = self.conn.lock().unwrap();
+        let thread_info: Option<(i64, String, Option<String>)> = conn
+            .query_row(
+                "SELECT t.id, t.title, t.deleted_at
+                 FROM posts p JOIN threads t ON t.id = p.thread_id
+                 WHERE p.id = ?1",
+                params![post_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
         let changed = conn.execute(
             "UPDATE posts SET is_hidden=?1 WHERE id=?2",
             params![hidden as i64, post_id],
         )?;
         if changed > 0 {
+            if let Some((thread_id, title, deleted_at)) = thread_info {
+                conn.execute(
+                    "DELETE FROM threads_fts WHERE thread_id = ?1",
+                    params![thread_id],
+                )?;
+                if deleted_at.is_none() {
+                    let mut p_stmt = conn.prepare(
+                        "SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND is_hidden = 0",
+                    )?;
+                    let bodies: Vec<String> = p_stmt
+                        .query_map(params![thread_id], |r| r.get(0))?
+                        .collect::<Result<Vec<_>>>()?;
+                    drop(p_stmt);
+                    for body in bodies {
+                        conn.execute(
+                            "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+                            params![thread_id, title, body],
+                        )?;
+                    }
+                }
+            }
             record_audit_log(
                 &conn,
                 actor_id,
@@ -631,7 +662,7 @@ impl Db {
         let language = db_language(&conn);
         let where_clause = match filter {
             "moderation" => "WHERE m.action IN ('pin_thread','unpin_thread','lock_thread','unlock_thread','set_thread_prefix','clear_thread_prefix','move_thread','delete_thread','restore_thread','purge_thread','delete_post','restore_post','purge_post','edit_post','hide_post','restore_hidden_post','resolve_report','dismiss_report')",
-            "members" => "WHERE m.action IN ('grant_moderator','revoke_moderator','update_forum_moderator_scopes','ban_user','unban_user','revoke_sessions')",
+            "members" => "WHERE m.action IN ('grant_moderator','revoke_moderator','update_forum_moderator_scopes','ban_user','unban_user','mute_user','unmute_user','warn_user','revoke_sessions')",
             "settings" => "WHERE m.action IN ('update_settings','create_category','update_category','reorder_category','delete_category','purge_sessions')",
             _ => "",
         };

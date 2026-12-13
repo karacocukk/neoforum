@@ -119,7 +119,7 @@ async fn render_moderation_page(
             query.page,
             total_logs,
             ADMIN_LOGS_PER_PAGE,
-            state.url("/admin/moderation"),
+            state.url(audit_base),
             extras.join("&"),
         );
         let (raw_logs, _) = state

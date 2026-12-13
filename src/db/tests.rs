@@ -1026,7 +1026,15 @@ fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(schema_version, 21);
+    assert_eq!(schema_version, 22);
+    let username_nocase_idx_exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_users_username_nocase'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(username_nocase_idx_exists, 1);
     let forum_moderators_exists: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'forum_moderators'",

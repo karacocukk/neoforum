@@ -239,14 +239,6 @@ async fn main() {
             "failed final flush of buffered thread views on shutdown"
         );
     }
-
-    view_flusher.abort();
-    if let Err(err) = flush_state.flush_pending_views() {
-        tracing::warn!(
-            ?err,
-            "failed final flush of buffered thread views on shutdown"
-        );
-    }
 }
 
 async fn shutdown_signal() {

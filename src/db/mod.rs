@@ -138,6 +138,7 @@ impl Db {
             PRAGMA journal_mode = WAL;
             PRAGMA foreign_keys = ON;
             PRAGMA synchronous = NORMAL;
+            PRAGMA busy_timeout = 5000;
             ",
         )?;
         let db = Self {
@@ -250,14 +251,25 @@ impl Db {
     }
 
     pub fn forum_extended_settings(&self) -> ForumExtendedSettings {
-        let conn = self.conn.lock().unwrap();
+        let settings_map: std::collections::HashMap<String, String> = {
+            let conn = self.conn.lock().unwrap();
+            let mut map = std::collections::HashMap::new();
+            if let Ok(mut stmt) = conn.prepare("SELECT key, value FROM forum_settings") {
+                if let Ok(rows) =
+                    stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                {
+                    for row in rows.flatten() {
+                        map.insert(row.0, row.1);
+                    }
+                }
+            }
+            map
+        };
         let get_str = |key: &str, default: &str| -> String {
-            conn.query_row(
-                "SELECT value FROM forum_settings WHERE key = ?1",
-                params![key],
-                |r| r.get(0),
-            )
-            .unwrap_or_else(|_| default.to_string())
+            settings_map
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| default.to_string())
         };
         let forum_name = get_str("forum_name", "NeoForum");
         let logo_url = get_str("forum_logo_url", "");

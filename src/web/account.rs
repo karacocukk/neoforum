@@ -25,7 +25,7 @@ pub(crate) async fn export_account_data(
     let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
         return Redirect::to(&state.url("/login")).into_response();
     };
-    match state.db.export_user_data(ctx.user_id) {
+    match state.db.export_user_data_for(ctx.user_id, ctx.actor()) {
         Ok(data) => {
             let filename: String = ctx
                 .username
@@ -48,6 +48,7 @@ pub(crate) async fn export_account_data(
 
 pub(crate) async fn delete_account_action(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Form(form): Form<AccountDeleteForm>,
 ) -> Response {
@@ -64,24 +65,44 @@ pub(crate) async fn delete_account_action(
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match state
-        .db
-        .delete_user_account(ctx.user_id, &form.current_password)
-    {
-        Ok(crate::db::AccountDeletionResult::Deleted) => {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) = state.rate_limiter.check(
+        &format!("{ip}:acct_delete:{}", ctx.user_id),
+        "account_security",
+        5,
+        Duration::from_secs(900),
+    ) {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let db = state.db.clone();
+    let user_id = ctx.user_id;
+    let current_password = form.current_password;
+    let deletion =
+        tokio::task::spawn_blocking(move || db.delete_user_account(user_id, &current_password))
+            .await;
+    match deletion {
+        Ok(Ok(crate::db::AccountDeletionResult::Deleted)) => {
             remove_uploaded_avatar(&state.uploads_dir, ctx.user_id);
             clear_session_cookie(
                 Redirect::to(&state.url("/login")).into_response(),
-                &state.base_path,
+                state.cookie_path(),
             )
         }
-        Ok(crate::db::AccountDeletionResult::InvalidPassword) => {
+        Ok(Ok(crate::db::AccountDeletionResult::InvalidPassword)) => {
             Redirect::to(&state.url("/account/security?err=wrong_password")).into_response()
         }
-        Ok(crate::db::AccountDeletionResult::LastAdmin) => {
+        Ok(Ok(crate::db::AccountDeletionResult::LastAdmin)) => {
             Redirect::to(&state.url("/account/security?err=last_admin")).into_response()
         }
-        Err(err) => db_error_response(&state, err, "delete_user_account"),
+        Ok(Err(err)) => db_error_response(&state, err, "delete_user_account"),
+        Err(err) => {
+            tracing::error!(?err, "delete_user_account task panicked");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -445,6 +466,7 @@ pub(crate) async fn account_security_page(
 
 pub(crate) async fn update_account_email_action(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Form(form): Form<AccountEmailForm>,
 ) -> Response {
@@ -461,15 +483,29 @@ pub(crate) async fn update_account_email_action(
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let email = form.email.trim();
-    if !valid_email(email) {
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) = state.rate_limiter.check(
+        &format!("{ip}:acct_email:{}", ctx.user_id),
+        "account_security",
+        5,
+        Duration::from_secs(900),
+    ) {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let email = form.email.trim().to_string();
+    if !valid_email(&email) {
         return Redirect::to(&state.url("/account/security?err=email_invalid")).into_response();
     }
-    match state
-        .db
-        .update_user_email(ctx.user_id, &form.current_password, email)
-    {
-        Ok(Ok(())) => {
+    let db = state.db.clone();
+    let user_id = ctx.user_id;
+    let current_password = form.current_password;
+    let email_for_db = email.clone();
+    let update_res = tokio::task::spawn_blocking(move || {
+        db.update_user_email(user_id, &current_password, &email_for_db)
+    })
+    .await;
+    match update_res {
+        Ok(Ok(Ok(()))) => {
             let mail_cfg = state.db.mail_settings();
             if mail_cfg.is_enabled() {
                 if let Ok(raw_tok) = state
@@ -485,7 +521,7 @@ pub(crate) async fn update_account_email_action(
                     let (forum_name, _) = branded(&state);
                     let db_clone = state.db.clone();
                     let uname = ctx.username.clone();
-                    let target_email = email.to_string();
+                    let target_email = email;
                     tokio::spawn(async move {
                         if let Ok(tpl) = db_clone.get_email_template("email_verification") {
                             let rendered = render_template(
@@ -521,16 +557,24 @@ pub(crate) async fn update_account_email_action(
             }
             Redirect::to(&state.url("/account/security?notice=email_saved")).into_response()
         }
-        Ok(Err("wrong_password")) => {
+        Ok(Ok(Err("wrong_password"))) => {
             Redirect::to(&state.url("/account/security?err=wrong_password")).into_response()
         }
-        Ok(Err("email_taken")) => {
+        Ok(Ok(Err("email_taken"))) => {
             Redirect::to(&state.url("/account/security?err=email_taken")).into_response()
         }
-        Ok(Err(_)) => {
+        Ok(Ok(Err(_))) => {
             Redirect::to(&state.url("/account/security?err=email_invalid")).into_response()
         }
-        Err(err) => db_error_response(&state, err, "update_user_email"),
+        Ok(Err(err)) => db_error_response(&state, err, "update_user_email"),
+        Err(err) => {
+            tracing::error!(?err, "update_user_email task panicked");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response()
+        }
     }
 }
 
@@ -621,6 +665,7 @@ pub(crate) async fn resend_verification_action(
 
 pub(crate) async fn change_account_password_action(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Form(form): Form<AccountPasswordForm>,
 ) -> Response {
@@ -637,27 +682,47 @@ pub(crate) async fn change_account_password_action(
     {
         return StatusCode::FORBIDDEN.into_response();
     }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) = state.rate_limiter.check(
+        &format!("{ip}:acct_pw:{}", ctx.user_id),
+        "account_security",
+        10,
+        Duration::from_secs(900),
+    ) {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
     if !password_meets_policy(&form.new_password, &[ctx.username.as_str()])
         || form.new_password != form.confirm_password
     {
         return Redirect::to(&state.url("/account/security?err=password_invalid")).into_response();
     }
-    match state.db.change_user_password(
-        ctx.user_id,
-        &token,
-        &form.current_password,
-        &form.new_password,
-    ) {
-        Ok(Ok(())) => {
+    let db = state.db.clone();
+    let user_id = ctx.user_id;
+    let current_password = form.current_password;
+    let new_password = form.new_password;
+    let pw_res = tokio::task::spawn_blocking(move || {
+        db.change_user_password(user_id, &token, &current_password, &new_password)
+    })
+    .await;
+    match pw_res {
+        Ok(Ok(Ok(()))) => {
             Redirect::to(&state.url("/account/security?notice=password_saved")).into_response()
         }
-        Ok(Err("wrong_password")) => {
+        Ok(Ok(Err("wrong_password"))) => {
             Redirect::to(&state.url("/account/security?err=wrong_password")).into_response()
         }
-        Ok(Err(_)) => {
+        Ok(Ok(Err(_))) => {
             Redirect::to(&state.url("/account/security?err=password_invalid")).into_response()
         }
-        Err(err) => db_error_response(&state, err, "change_user_password"),
+        Ok(Err(err)) => db_error_response(&state, err, "change_user_password"),
+        Err(err) => {
+            tracing::error!(?err, "change_user_password task panicked");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                ui_text(&state).error_internal,
+            )
+                .into_response()
+        }
     }
 }
 

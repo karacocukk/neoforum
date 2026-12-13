@@ -17,8 +17,8 @@
 <meta name="twitter:title" content="{{ thread.title }}" />
 <meta name="twitter:description" content="{{ meta_description }}" />
 <meta name="twitter:image" content="{{ og_image_url }}" />
-{% if !schema_json.is_empty() %}<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ schema_json|safe }}</script>{% endif %}
-<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ breadcrumb_schema_json|safe }}</script>
+{% if !schema_json.is_empty() %}<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ schema_json|safe }}</script>{% endif %}
+<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ breadcrumb_schema_json|safe }}</script>
 {% endblock %}
 
 {% block content %}
@@ -229,7 +229,7 @@
   <div class="thread-share-bar">
     <span class="thread-share-label">{{ ui.share_thread }}</span>
     <div class="thread-share-links">
-      <button type="button" class="thread-share-link share-native" data-action="share-thread" data-share-url="{{ canonical_url }}" data-share-title="{{ thread.title }}" aria-label="{{ ui.share_native }}" title="{{ ui.share_native }}">
+      <button type="button" class="thread-share-link share-native" data-action="share-thread" data-share-url="{{ canonical_url }}" data-share-title="{{ thread.title }}" data-tooltip="{{ ui.share_native }}" data-copied-label="{{ ui.copied }}" aria-label="{{ ui.share_native }}" title="{{ ui.share_native }}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="m8.7 10.6 6.6-4.2M8.7 13.4l6.6 4.2"></path></svg><span class="sr-only">{{ ui.share_native }}</span>
       </button>
       {% for share in share_links %}
@@ -246,6 +246,6 @@
     </div>
   </div>
 </div>
-<script src="{{ base_path }}/static/js/thread_editor.js?v=5" defer></script>
+<script src="{{ base_path }}/static/js/thread_editor.js?v=6" defer></script>
 </div>
 {% endblock %}

@@ -187,7 +187,7 @@ pub fn adjust_link_rel_for_origin(html: &str, origin: &str) -> String {
                         " rel=\"noopener noreferrer ugc\"",
                         " rel=\"ugc nofollow noopener noreferrer\"",
                     );
-                } else if !tag.contains(" rel=") {
+                } else if !has_tag_attribute(&tag, "rel") {
                     insert_tag_attribute(&mut tag, " rel=\"ugc nofollow noopener noreferrer\"");
                 }
             }
@@ -338,18 +338,18 @@ fn add_link_rel_and_image_dimensions(html: &str) -> String {
 
         if is_link {
             if let Some(href) = quoted_attribute(&tag, "href") {
-                if is_external_href(href) && !tag.contains(" rel=") {
+                if is_external_href(href) && !has_tag_attribute(&tag, "rel") {
                     insert_tag_attribute(&mut tag, " rel=\"ugc nofollow noopener noreferrer\"");
                 }
             }
         } else {
-            if !tag.contains(" loading=") {
+            if !has_tag_attribute(&tag, "loading") {
                 insert_tag_attribute(&mut tag, " loading=\"lazy\"");
             }
-            if !tag.contains(" width=") {
+            if !has_tag_attribute(&tag, "width") {
                 insert_tag_attribute(&mut tag, " width=\"640\"");
             }
-            if !tag.contains(" height=") {
+            if !has_tag_attribute(&tag, "height") {
                 insert_tag_attribute(&mut tag, " height=\"360\"");
             }
         }
@@ -369,12 +369,110 @@ fn insert_tag_attribute(tag: &mut String, attribute: &str) {
     tag.insert_str(insert_at, attribute);
 }
 
+fn has_tag_attribute(tag: &str, name: &str) -> bool {
+    let inner = tag
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim_end_matches('/');
+    let Some((_, mut rest)) = inner.split_once(char::is_whitespace) else {
+        return false;
+    };
+    while !rest.is_empty() {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            break;
+        }
+        let name_end = rest
+            .find(|c: char| c.is_whitespace() || c == '=')
+            .unwrap_or(rest.len());
+        let attr_name = &rest[..name_end];
+        let matched = attr_name.eq_ignore_ascii_case(name);
+        rest = rest[name_end..].trim_start();
+        if let Some(after_eq) = rest.strip_prefix('=') {
+            let after_eq = after_eq.trim_start();
+            if let Some(quoted) = after_eq.strip_prefix('"') {
+                rest = quoted.split_once('"').map(|(_, r)| r).unwrap_or("");
+            } else if let Some(quoted) = after_eq.strip_prefix('\'') {
+                rest = quoted.split_once('\'').map(|(_, r)| r).unwrap_or("");
+            } else {
+                rest = after_eq
+                    .find(char::is_whitespace)
+                    .map(|idx| &after_eq[idx..])
+                    .unwrap_or("");
+            }
+        }
+        if matched {
+            return true;
+        }
+    }
+    false
+}
+
 fn quoted_attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let needle = format!("{name}=\"");
-    let start = tag.find(&needle)? + needle.len();
-    let value = &tag[start..];
-    let end = value.find('"')?;
-    Some(&value[..end])
+    let inner = tag
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim_end_matches('/');
+    let (_, mut rest) = inner.split_once(char::is_whitespace)?;
+    while !rest.is_empty() {
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            break;
+        }
+        let name_end = rest
+            .find(|c: char| c.is_whitespace() || c == '=')
+            .unwrap_or(rest.len());
+        let attr_name = &rest[..name_end];
+        let matched = attr_name.eq_ignore_ascii_case(name);
+        rest = rest[name_end..].trim_start();
+        if let Some(after_eq) = rest.strip_prefix('=') {
+            let after_eq = after_eq.trim_start();
+            if let Some(quoted) = after_eq.strip_prefix('"') {
+                let (val, remainder) = quoted.split_once('"')?;
+                if matched {
+                    return Some(val);
+                }
+                rest = remainder;
+            } else if let Some(quoted) = after_eq.strip_prefix('\'') {
+                let (val, remainder) = quoted.split_once('\'')?;
+                if matched {
+                    return Some(val);
+                }
+                rest = remainder;
+            } else {
+                let end = after_eq.find(char::is_whitespace).unwrap_or(after_eq.len());
+                if matched {
+                    return Some(&after_eq[..end]);
+                }
+                rest = &after_eq[end..];
+            }
+        }
+    }
+    None
+}
+
+fn find_matching_blockquote_end(s: &str) -> Option<usize> {
+    let mut depth = 1usize;
+    let mut pos = 0usize;
+    while pos < s.len() {
+        let next_open = s[pos..].find("<blockquote>").map(|i| pos + i);
+        let next_close = s[pos..].find("</blockquote>").map(|i| pos + i);
+        match (next_open, next_close) {
+            (Some(o), Some(c)) if o < c => {
+                depth += 1;
+                pos = o + "<blockquote>".len();
+            }
+            (_, Some(c)) => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(c);
+                }
+                pos = c + "</blockquote>".len();
+            }
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// Converts sanitized `<blockquote><p><strong>User said:</strong> ...` blocks into
@@ -386,7 +484,7 @@ fn enhance_attribution_quotes(html: &str) -> String {
     while let Some(bq_start) = rest.find("<blockquote>") {
         out.push_str(&rest[..bq_start]);
         let after_open = &rest[bq_start + "<blockquote>".len()..];
-        let Some(bq_end) = after_open.find("</blockquote>") else {
+        let Some(bq_end) = find_matching_blockquote_end(after_open) else {
             out.push_str("<blockquote>");
             rest = after_open;
             break;
@@ -405,12 +503,13 @@ fn enhance_attribution_quotes(html: &str) -> String {
                         .or_else(|| body_rest.strip_prefix("<br />"))
                         .unwrap_or(body_rest)
                         .trim_start();
+                    let nested_body = enhance_attribution_quotes(body_rest);
                     out.push_str(
                         "<blockquote class=\"nf-quote\" data-nosnippet><div class=\"nf-quote-head\"><span>",
                     );
                     out.push_str(heading);
                     out.push_str("</span><span class=\"nf-quote-up\" aria-hidden=\"true\">&#8593;</span></div><div class=\"nf-quote-body\"><p>");
-                    out.push_str(body_rest);
+                    out.push_str(&nested_body);
                     out.push_str("</div></blockquote>");
                     rest = &after_open[bq_end + "</blockquote>".len()..];
                     continue;
@@ -418,8 +517,9 @@ fn enhance_attribution_quotes(html: &str) -> String {
             }
         }
 
+        let nested_inner = enhance_attribution_quotes(inner);
         out.push_str("<blockquote class=\"nf-quote\" data-nosnippet><div class=\"nf-quote-body\">");
-        out.push_str(inner);
+        out.push_str(&nested_inner);
         out.push_str("</div></blockquote>");
         rest = &after_open[bq_end + "</blockquote>".len()..];
     }
@@ -428,12 +528,10 @@ fn enhance_attribution_quotes(html: &str) -> String {
     out
 }
 
-/// Produces a clean plain-text excerpt for HTMX hover previews and search snippets.
-pub fn plain_snippet(markdown: &str, max_chars: usize) -> String {
-    let decoded = plain_text(markdown);
-
+/// Truncates already-decoded plain text at a word boundary without re-parsing Markdown.
+pub fn truncate_plain_text(decoded: &str, max_chars: usize) -> String {
     if decoded.chars().count() <= max_chars {
-        decoded
+        decoded.to_string()
     } else {
         let content_limit = max_chars.saturating_sub(3);
         let cut: String = decoded.chars().take(content_limit).collect();
@@ -444,6 +542,11 @@ pub fn plain_snippet(markdown: &str, max_chars: usize) -> String {
             .unwrap_or(&cut);
         format!("{}...", cut.trim_end())
     }
+}
+
+/// Produces a clean plain-text excerpt for HTMX hover previews and search snippets.
+pub fn plain_snippet(markdown: &str, max_chars: usize) -> String {
+    truncate_plain_text(&plain_text(markdown), max_chars)
 }
 
 /// Converts Markdown content to collapsed, decoded plain text without truncating it.
@@ -617,5 +720,30 @@ mod tests {
         assert!(!html.contains("href=\"https://code.example\""));
         let fenced = render_safe_markdown("```\nhttps://fenced.example\n```");
         assert!(!fenced.contains("href=\"https://fenced.example\""));
+    }
+
+    #[test]
+    fn external_link_rel_cannot_be_bypassed_via_title_attribute() {
+        let html = render_safe_markdown("[spam](https://evil.example \" rel=x\")");
+        assert!(
+            html.contains("rel=\"ugc nofollow noopener noreferrer\""),
+            "expected hardened rel attribute, got: {html}"
+        );
+        let origin_adjusted = adjust_link_rel_for_origin(&html, "https://forum.example");
+        assert!(origin_adjusted.contains("rel=\"ugc nofollow noopener noreferrer\""));
+    }
+
+    #[test]
+    fn nested_blockquotes_produce_balanced_html() {
+        let md = "> **alice said:**\n> Outer text\n>\n>> Inner nested quote\n>\n> After inner";
+        let html = render_safe_markdown(md);
+        assert_eq!(
+            html.matches("<blockquote").count(),
+            html.matches("</blockquote>").count(),
+            "unbalanced blockquote tags: {html}"
+        );
+        assert_eq!(html.matches("<blockquote").count(), 2);
+        assert!(html.contains("Inner nested quote"));
+        assert!(html.contains("After inner"));
     }
 }

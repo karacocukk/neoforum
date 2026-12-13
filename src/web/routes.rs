@@ -107,10 +107,13 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/followed", get(forum::followed_threads_page))
         .route("/popular", get(forum::popular_threads_page))
         .route("/threads/{id}/preview", get(actions::preview_htmx))
-        .route("/preview-body", get(actions::preview_body_generic))
+        .route(
+            "/preview-body",
+            post(actions::preview_body_generic).layer(DefaultBodyLimit::max(128 * 1024)),
+        )
         .route(
             "/threads/{id}/preview-body",
-            get(actions::preview_body_htmx),
+            post(actions::preview_body_htmx).layer(DefaultBodyLimit::max(128 * 1024)),
         )
         .route("/threads/{id}/pin", post(actions::toggle_pin_action))
         .route("/threads/{id}/lock", post(actions::toggle_lock_action))
@@ -392,6 +395,7 @@ pub fn build_router(state: AppState) -> Router {
     } else {
         let bp = &state.base_path;
         Router::new()
+            .route("/healthz", get(healthz))
             .route(bp, get(forum::home_page))
             .route(&format!("{bp}/"), get(forum::home_page))
             .nest(bp, subroutes(false))

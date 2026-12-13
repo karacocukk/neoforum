@@ -19,7 +19,7 @@
 <meta name="twitter:description" content="{{ meta_description }}" />
 <meta name="twitter:image" content="{{ og_image_url }}" />
 {% if !breadcrumb_schema_json.is_empty() %}
-<script type="application/ld+json" nonce="__NEOFORUM_CSP_NONCE__">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
+<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
 {% endblock %}
 
 {% block content %}

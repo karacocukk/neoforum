@@ -14,20 +14,25 @@ impl Db {
         user_id: i64,
         actor: crate::permissions::Actor,
     ) -> Result<std::collections::HashSet<i64>> {
-        let candidates = {
-            let conn = self.conn.lock().unwrap();
-            let mut stmt = conn.prepare("SELECT t.id FROM threads t LEFT JOIN thread_read_state r ON r.thread_id=t.id AND r.user_id=?1 WHERE t.deleted_at IS NULL AND t.last_post_at>COALESCE(r.read_at,'') AND t.last_poster_id<>?1")?;
-            let rows = stmt
-                .query_map(params![user_id], |r| r.get::<_, i64>(0))?
-                .collect::<Result<Vec<_>>>()?;
-            rows
-        };
-        let mut unread = std::collections::HashSet::new();
-        for id in candidates {
-            if self.can_view_thread(id, actor)? {
-                unread.insert(id);
-            }
-        }
+        let visible_cats = self.visible_category_ids_for(actor)?;
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT t.id, t.category_id
+             FROM threads t
+             LEFT JOIN thread_read_state r ON r.thread_id=t.id AND r.user_id=?1
+             WHERE t.deleted_at IS NULL
+               AND t.last_post_at>COALESCE(r.read_at,'')
+               AND t.last_poster_id<>?1",
+        )?;
+        let unread = stmt
+            .query_map(params![user_id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(_, cat_id)| visible_cats.contains(cat_id))
+            .map(|(id, _)| id)
+            .collect();
         Ok(unread)
     }
 
@@ -70,20 +75,27 @@ impl Db {
         user_id: i64,
         actor: crate::permissions::Actor,
     ) -> Result<Vec<crate::models::NotificationItem>> {
-        let mut notifications = {
-            let conn = self.conn.lock().unwrap();
-            let mut stmt = conn.prepare(
-                "SELECT n.id, n.kind, a.username, n.thread_id, t.title, n.post_id, n.created_at, n.read_at
-                 FROM user_notifications n
-                 JOIN users a ON a.id=n.actor_id JOIN threads t ON t.id=n.thread_id
-                 WHERE n.user_id=?1
-                   AND t.deleted_at IS NULL
-                   AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id=n.post_id AND p.deleted_at IS NULL))
-                 ORDER BY n.id DESC LIMIT 100",
-            )?;
-            let rows: Result<Vec<crate::models::NotificationItem>> = stmt
-                .query_map(params![user_id], |r| {
-                    Ok(crate::models::NotificationItem {
+        let visible_cats = self.visible_category_ids_for(actor)?;
+        let can_see_hidden = actor.can_moderate();
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT n.id, n.kind, a.username, n.thread_id, t.title, n.post_id, n.created_at, n.read_at, t.category_id,
+                    COALESCE((SELECT p.is_hidden FROM posts p WHERE p.id = n.post_id), 0)
+             FROM user_notifications n
+             JOIN users a ON a.id=n.actor_id JOIN threads t ON t.id=n.thread_id
+             WHERE n.user_id=?1
+               AND t.deleted_at IS NULL
+               AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id=n.post_id AND p.deleted_at IS NULL))
+             ORDER BY n.id DESC LIMIT 100",
+        )?;
+        let notifications = stmt
+            .query_map(params![user_id], |r| {
+                let cat_id: i64 = r.get(8)?;
+                let is_hidden = r.get::<_, i64>(9)? == 1;
+                Ok((
+                    cat_id,
+                    is_hidden,
+                    crate::models::NotificationItem {
                         id: r.get(0)?,
                         kind: r.get(1)?,
                         actor_name: r.get(2)?,
@@ -92,12 +104,16 @@ impl Db {
                         post_id: r.get(5)?,
                         created_at: r.get(6)?,
                         is_read: r.get::<_, Option<String>>(7)?.is_some(),
-                    })
-                })?
-                .collect();
-            rows?
-        };
-        notifications.retain(|n| self.can_view_thread(n.thread_id, actor).unwrap_or(false));
+                    },
+                ))
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(cat_id, is_hidden, _)| {
+                visible_cats.contains(cat_id) && (can_see_hidden || !is_hidden)
+            })
+            .map(|(_, _, item)| item)
+            .collect();
         Ok(notifications)
     }
 
@@ -106,26 +122,29 @@ impl Db {
         user_id: i64,
         actor: crate::permissions::Actor,
     ) -> Result<i64> {
-        let thread_ids = {
-            let conn = self.conn.lock().unwrap();
-            let mut stmt = conn.prepare(
-                "SELECT n.thread_id
-                 FROM user_notifications n
-                 JOIN threads t ON t.id = n.thread_id
-                 WHERE n.user_id=?1
-                   AND n.read_at IS NULL
-                   AND t.deleted_at IS NULL
-                   AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id=n.post_id AND p.deleted_at IS NULL))",
-            )?;
-            let rows = stmt
-                .query_map(params![user_id], |r| r.get::<_, i64>(0))?
-                .collect::<Result<Vec<_>>>()?;
-            rows
-        };
-        Ok(thread_ids
+        let visible_cats = self.visible_category_ids_for(actor)?;
+        let can_see_hidden = actor.can_moderate();
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT t.category_id, COALESCE((SELECT p.is_hidden FROM posts p WHERE p.id = n.post_id), 0)
+             FROM user_notifications n
+             JOIN threads t ON t.id = n.thread_id
+             WHERE n.user_id=?1
+               AND n.read_at IS NULL
+               AND t.deleted_at IS NULL
+               AND (n.post_id IS NULL OR EXISTS (SELECT 1 FROM posts p WHERE p.id=n.post_id AND p.deleted_at IS NULL))",
+        )?;
+        let count = stmt
+            .query_map(params![user_id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? == 1))
+            })?
+            .collect::<Result<Vec<_>>>()?
             .into_iter()
-            .filter(|id| self.can_view_thread(*id, actor).unwrap_or(false))
-            .count() as i64)
+            .filter(|(cat_id, is_hidden)| {
+                visible_cats.contains(cat_id) && (can_see_hidden || !is_hidden)
+            })
+            .count();
+        Ok(count as i64)
     }
 
     pub fn mark_notifications_read(&self, user_id: i64) -> Result<()> {

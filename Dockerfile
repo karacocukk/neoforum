@@ -26,6 +26,7 @@ USER neoforum
 
 ENV NEOFORUM_BIND=0.0.0.0:8080
 ENV NEOFORUM_DB=/data/neo_forum.db
+ENV NEOFORUM_UPLOADS_DIR=/data/uploads
 
 EXPOSE 8080
 VOLUME ["/data"]

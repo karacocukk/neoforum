@@ -7,25 +7,69 @@ use argon2::{
     Argon2,
 };
 use chrono::{Duration, Utc};
-use rusqlite::{params, Result};
+use rusqlite::{params, OptionalExtension, Result, TransactionBehavior};
+use std::sync::OnceLock;
 
 use crate::i18n::{format_joined_date, format_relative_time};
 use crate::markdown::plain_snippet;
 use crate::models::{ProfilePostSummary, ThreadSummary, UserProfile};
 use crate::permissions::Actor;
 
+fn dummy_argon2_hash() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| {
+        Argon2::default()
+            .hash_password(b"neoforum-dummy-timing-shield-2026")
+            .expect("argon2 dummy hash")
+            .to_string()
+    })
+}
+
+fn verify_argon2_password(hash: &str, candidate: &str) -> bool {
+    PasswordHash::new(hash).ok().is_some_and(|parsed| {
+        Argon2::default()
+            .verify_password(candidate.as_bytes(), &parsed)
+            .is_ok()
+    })
+}
+
 impl Db {
+    pub fn actor_for_user(&self, user_id: i64) -> Result<Actor> {
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(bool, bool, bool)> = conn
+            .query_row(
+                "SELECT COALESCE(is_admin, 0), COALESCE(is_moderator, 0), COALESCE(is_banned, 0)
+                 FROM users WHERE id = ?1",
+                params![user_id],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)? == 1,
+                        r.get::<_, i64>(1)? == 1,
+                        r.get::<_, i64>(2)? == 1,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((is_admin, is_moderator, is_banned)) = row else {
+            return Ok(Actor::default());
+        };
+        let is_forum_moderator: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM forum_moderators WHERE user_id = ?1)",
+            params![user_id],
+            |r| r.get(0),
+        )?;
+        Ok(Actor {
+            user_id: Some(user_id),
+            is_admin,
+            is_moderator,
+            is_forum_moderator,
+            is_banned,
+        })
+    }
+
     pub fn update_username(&self, user_id: i64, username: &str) -> Result<bool> {
         let name = username.trim();
-        if !(3..=24).contains(&name.chars().count())
-            || !name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            || !name
-                .chars()
-                .next()
-                .is_some_and(|c| c.is_ascii_alphanumeric())
-        {
+        if !crate::security::is_valid_username(name) {
             return Ok(false);
         }
         let conn = self.conn.lock().unwrap();
@@ -49,24 +93,22 @@ impl Db {
         user_id: i64,
         current_password: &str,
     ) -> Result<AccountDeletionResult> {
-        let mut conn = self.conn.lock().unwrap();
-        let (hash, is_admin): (Option<String>, bool) = conn.query_row(
-            "SELECT password_hash, is_admin FROM users WHERE id=?1",
-            params![user_id],
-            |r| Ok((r.get(0)?, r.get::<_, i64>(1)? == 1)),
-        )?;
+        let (hash, is_admin): (Option<String>, bool) = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT password_hash, is_admin FROM users WHERE id=?1",
+                params![user_id],
+                |r| Ok((r.get(0)?, r.get::<_, i64>(1)? == 1)),
+            )?
+        };
         let Some(hash) = hash else {
             return Ok(AccountDeletionResult::InvalidPassword);
         };
-        let valid = PasswordHash::new(&hash).ok().is_some_and(|parsed| {
-            Argon2::default()
-                .verify_password(current_password.as_bytes(), &parsed)
-                .is_ok()
-        });
-        if !valid {
+        if !verify_argon2_password(&hash, current_password) {
             return Ok(AccountDeletionResult::InvalidPassword);
         }
-        let tx = conn.transaction()?;
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if is_admin {
             let admin_count: i64 =
                 tx.query_row("SELECT COUNT(*) FROM users WHERE is_admin=1", [], |r| {
@@ -80,7 +122,7 @@ impl Db {
         tx.execute(
             "UPDATE users SET username=?1, email=NULL, password_hash=NULL, is_admin=0, is_moderator=0,
              is_banned=1, initials='DU', avatar_color='#777777', role_label='Deleted member', signature=NULL,
-             bio=NULL, location=NULL, website=NULL, avatar_url=NULL, email_verified_at=NULL WHERE id=?2",
+             bio='', location='', website='', avatar_url='', email_unsub_token='', email_verified_at=NULL WHERE id=?2",
             params![replacement,user_id],
         )?;
         tx.execute(
@@ -100,6 +142,20 @@ impl Db {
             "DELETE FROM user_notifications WHERE user_id=?1 OR actor_id=?1",
             params![user_id],
         )?;
+        tx.execute("DELETE FROM user_drafts WHERE user_id=?1", params![user_id])?;
+        tx.execute(
+            "DELETE FROM forum_moderators WHERE user_id=?1",
+            params![user_id],
+        )?;
+        tx.execute("DELETE FROM user_mutes WHERE user_id=?1", params![user_id])?;
+        tx.execute(
+            "DELETE FROM thread_read_state WHERE user_id=?1",
+            params![user_id],
+        )?;
+        tx.execute(
+            "DELETE FROM forum_read_state WHERE user_id=?1",
+            params![user_id],
+        )?;
         tx.execute("UPDATE post_reactions SET count=MAX(0,count-(SELECT COUNT(*) FROM post_user_reactions r WHERE r.post_id=post_reactions.post_id AND r.kind=post_reactions.kind AND r.user_id=?1))", params![user_id])?;
         tx.execute("DELETE FROM post_reactions WHERE count=0", [])?;
         tx.execute("UPDATE threads SET reaction_count=MAX(0,reaction_count-(SELECT COUNT(*) FROM post_user_reactions r JOIN posts p ON p.id=r.post_id WHERE p.thread_id=threads.id AND r.user_id=?1))", params![user_id])?;
@@ -116,20 +172,71 @@ impl Db {
     }
 
     pub fn export_user_data(&self, user_id: i64) -> Result<serde_json::Value> {
+        let actor = self.actor_for_user(user_id)?;
+        self.export_user_data_for(user_id, actor)
+    }
+
+    pub fn export_user_data_for(&self, user_id: i64, actor: Actor) -> Result<serde_json::Value> {
+        let visible_cats = self.visible_category_ids_for(actor)?;
+        let can_see_hidden = actor.can_moderate();
         let conn = self.conn.lock().unwrap();
         let profile = conn.query_row(
             "SELECT username, email, COALESCE(bio,''), COALESCE(location,''), COALESCE(website,''), COALESCE(signature,''), created_at FROM users WHERE id=?1",
             params![user_id],
             |r| Ok(serde_json::json!({"username":r.get::<_,String>(0)?, "email":r.get::<_,String>(1)?, "bio":r.get::<_,String>(2)?, "location":r.get::<_,String>(3)?, "website":r.get::<_,String>(4)?, "signature":r.get::<_,String>(5)?, "created_at":r.get::<_,String>(6)?})),
         )?;
-        let mut stmt = conn.prepare("SELECT p.id, p.thread_id, t.title, p.post_number, p.body_md, p.created_at FROM posts p JOIN threads t ON t.id=p.thread_id WHERE p.author_id=?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL ORDER BY p.id")?;
-        let posts = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "post_number":r.get::<_,i64>(3)?, "body_markdown":r.get::<_,String>(4)?, "created_at":r.get::<_,String>(5)?})))?.collect::<Result<Vec<_>>>()?;
-        let mut stmt = conn.prepare("SELECT b.post_id, p.thread_id, t.title, p.body_md, b.created_at FROM post_bookmarks b JOIN posts p ON p.id=b.post_id JOIN threads t ON t.id=p.thread_id WHERE b.user_id=?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL ORDER BY b.created_at DESC")?;
-        let bookmarks = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"post_id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "body_markdown":r.get::<_,String>(3)?, "created_at":r.get::<_,String>(4)?})))?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = conn.prepare("SELECT p.id, p.thread_id, t.title, p.post_number, p.body_md, p.created_at, t.category_id, COALESCE(p.is_hidden, 0) FROM posts p JOIN threads t ON t.id=p.thread_id WHERE p.author_id=?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL ORDER BY p.id")?;
+        let posts: Vec<serde_json::Value> = stmt
+            .query_map(params![user_id], |r| {
+                let cat_id: i64 = r.get(6)?;
+                let is_hidden = r.get::<_, i64>(7)? == 1;
+                Ok((
+                    cat_id,
+                    is_hidden,
+                    serde_json::json!({"id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "post_number":r.get::<_,i64>(3)?, "body_markdown":r.get::<_,String>(4)?, "created_at":r.get::<_,String>(5)?}),
+                ))
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(cat_id, is_hidden, _)| {
+                visible_cats.contains(cat_id) && (can_see_hidden || !is_hidden)
+            })
+            .map(|(_, _, val)| val)
+            .collect();
+        let mut stmt = conn.prepare("SELECT b.post_id, p.thread_id, t.title, p.body_md, b.created_at, t.category_id, COALESCE(p.is_hidden, 0) FROM post_bookmarks b JOIN posts p ON p.id=b.post_id JOIN threads t ON t.id=p.thread_id WHERE b.user_id=?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL ORDER BY b.created_at DESC")?;
+        let bookmarks: Vec<serde_json::Value> = stmt
+            .query_map(params![user_id], |r| {
+                let cat_id: i64 = r.get(5)?;
+                let is_hidden = r.get::<_, i64>(6)? == 1;
+                Ok((
+                    cat_id,
+                    is_hidden,
+                    serde_json::json!({"post_id":r.get::<_,i64>(0)?, "thread_id":r.get::<_,i64>(1)?, "thread_title":r.get::<_,String>(2)?, "body_markdown":r.get::<_,String>(3)?, "created_at":r.get::<_,String>(4)?}),
+                ))
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(cat_id, is_hidden, _)| {
+                visible_cats.contains(cat_id) && (can_see_hidden || !is_hidden)
+            })
+            .map(|(_, _, val)| val)
+            .collect();
         let mut stmt = conn.prepare("SELECT post_id, kind, created_at FROM post_user_reactions WHERE user_id=?1 ORDER BY created_at")?;
         let reactions = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"post_id":r.get::<_,i64>(0)?, "kind":r.get::<_,String>(1)?, "created_at":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>>>()?;
-        let mut stmt = conn.prepare("SELECT f.thread_id, t.title, f.created_at FROM thread_follows f JOIN threads t ON t.id=f.thread_id WHERE f.user_id=?1 AND t.deleted_at IS NULL ORDER BY f.created_at")?;
-        let follows = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"thread_id":r.get::<_,i64>(0)?, "thread_title":r.get::<_,String>(1)?, "created_at":r.get::<_,String>(2)?})))?.collect::<Result<Vec<_>>>()?;
+        let mut stmt = conn.prepare("SELECT f.thread_id, t.title, f.created_at, t.category_id FROM thread_follows f JOIN threads t ON t.id=f.thread_id WHERE f.user_id=?1 AND t.deleted_at IS NULL ORDER BY f.created_at")?;
+        let follows: Vec<serde_json::Value> = stmt
+            .query_map(params![user_id], |r| {
+                let cat_id: i64 = r.get(3)?;
+                Ok((
+                    cat_id,
+                    serde_json::json!({"thread_id":r.get::<_,i64>(0)?, "thread_title":r.get::<_,String>(1)?, "created_at":r.get::<_,String>(2)?}),
+                ))
+            })?
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(cat_id, _)| visible_cats.contains(cat_id))
+            .map(|(_, val)| val)
+            .collect();
         let mut stmt = conn.prepare("SELECT id, kind, actor_id, post_id, thread_id, created_at, read_at FROM user_notifications WHERE user_id=?1 ORDER BY id")?;
         let notifications = stmt.query_map(params![user_id], |r| Ok(serde_json::json!({"id":r.get::<_,i64>(0)?, "kind":r.get::<_,String>(1)?, "actor_id":r.get::<_,i64>(2)?, "post_id":r.get::<_,i64>(3)?, "thread_id":r.get::<_,i64>(4)?, "created_at":r.get::<_,String>(5)?, "read_at":r.get::<_,Option<String>>(6)?})))?.collect::<Result<Vec<_>>>()?;
         Ok(
@@ -150,7 +257,47 @@ impl Db {
         if self.has_admin()? {
             return Ok(false);
         }
-        self.insert_user(username, email, password, true)?;
+        let password_hash = Argon2::default()
+            .hash_password(password.as_bytes())
+            .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
+            .to_string();
+        let name = username.trim();
+        let initials = name
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .take(2)
+            .collect::<String>()
+            .to_uppercase();
+        let palette = [
+            "#2d5a8c", "#5b4b8a", "#2c6e63", "#336644", "#8c4a2d", "#7c3f58",
+        ];
+        let color = palette[name.len() % palette.len()];
+        let now = Utc::now().to_rfc3339();
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let admin_count: i64 =
+            tx.query_row("SELECT COUNT(*) FROM users WHERE is_admin = 1", [], |r| {
+                r.get(0)
+            })?;
+        if admin_count > 0 {
+            return Ok(false);
+        }
+        let duplicate: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE username = ?1 COLLATE NOCASE)",
+            params![name],
+            |r| r.get(0),
+        )?;
+        if duplicate {
+            return Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE),
+                Some("UNIQUE constraint failed: users.username".into()),
+            ));
+        }
+        tx.execute(
+            "INSERT INTO users (username, email, password_hash, is_admin, initials, avatar_color, role_label, post_count, created_at, email_verified_at) VALUES (?1, ?2, ?3, 1, ?4, ?5, 'Administrator', 0, ?6, ?6)",
+            params![name, email.trim(), password_hash, initials, color, now],
+        )?;
+        tx.commit()?;
         Ok(true)
     }
 
@@ -181,6 +328,17 @@ impl Db {
         ];
         let color = palette[name.len() % palette.len()];
         let conn = self.conn.lock().unwrap();
+        let duplicate: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE username = ?1 COLLATE NOCASE)",
+            params![name],
+            |r| r.get(0),
+        )?;
+        if duplicate {
+            return Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE),
+                Some("UNIQUE constraint failed: users.username".into()),
+            ));
+        }
         let now = Utc::now().to_rfc3339();
         let verified_at: Option<&str> = if is_admin { Some(&now) } else { None };
         conn.execute(
@@ -200,29 +358,27 @@ impl Db {
         password: &str,
         remember_me: bool,
     ) -> Result<Option<String>> {
-        let conn = self.conn.lock().unwrap();
-        let row: rusqlite::Result<(i64, String, i64)> = conn.query_row(
-            "SELECT id, password_hash, COALESCE(is_banned, 0) FROM users WHERE (username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE) AND password_hash IS NOT NULL",
-            params![login.trim()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        );
-        let (user_id, hash, is_banned) = match row {
-            Ok(row) => row,
-            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
-            Err(err) => return Err(err),
+        let row: Option<(i64, String, i64)> = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT id, password_hash, COALESCE(is_banned, 0) FROM users WHERE (username = ?1 COLLATE NOCASE OR email = ?1 COLLATE NOCASE) AND password_hash IS NOT NULL",
+                params![login.trim()],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+        };
+        let Some((user_id, hash, is_banned)) = row else {
+            let _ = verify_argon2_password(dummy_argon2_hash(), password);
+            return Ok(None);
         };
         if is_banned == 1 {
+            let _ = verify_argon2_password(dummy_argon2_hash(), password);
             return Ok(None);
         }
-        let parsed = match PasswordHash::new(&hash) {
-            Ok(hash) => hash,
-            Err(_) => return Ok(None),
-        };
-        if Argon2::default()
-            .verify_password(password.as_bytes(), &parsed)
-            .is_err()
-        {
+        if !verify_argon2_password(&hash, password) {
             return Ok(None);
         }
+        let conn = self.conn.lock().unwrap();
         let now = Utc::now();
         let _ = conn.execute(
             "DELETE FROM user_sessions WHERE expires_at <= ?1",
@@ -472,7 +628,7 @@ impl Db {
             "SELECT p.id, p.thread_id, t.title, t.slug, p.post_number, p.body_md, p.created_at, t.category_id
              FROM posts p
              JOIN threads t ON t.id = p.thread_id
-             WHERE p.author_id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL
+             WHERE p.author_id = ?1 AND p.is_hidden = 0 AND p.deleted_at IS NULL AND t.deleted_at IS NULL
              ORDER BY p.created_at DESC
              LIMIT 30",
         )?;
@@ -618,24 +774,21 @@ impl Db {
         current_password: &str,
         new_email: &str,
     ) -> Result<std::result::Result<(), &'static str>> {
-        let conn = self.conn.lock().unwrap();
-        let hash_opt: Option<String> = conn.query_row(
-            "SELECT password_hash FROM users WHERE id = ?1",
-            params![user_id],
-            |r| r.get(0),
-        )?;
+        let hash_opt: Option<String> = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT password_hash FROM users WHERE id = ?1",
+                params![user_id],
+                |r| r.get(0),
+            )?
+        };
         let Some(hash_str) = hash_opt else {
             return Ok(Err("wrong_password"));
         };
-        let Ok(parsed) = PasswordHash::new(&hash_str) else {
-            return Ok(Err("wrong_password"));
-        };
-        if Argon2::default()
-            .verify_password(current_password.as_bytes(), &parsed)
-            .is_err()
-        {
+        if !verify_argon2_password(&hash_str, current_password) {
             return Ok(Err("wrong_password"));
         }
+        let conn = self.conn.lock().unwrap();
         match conn.execute(
             "UPDATE users SET email = ?1, email_verified_at = NULL WHERE id = ?2",
             params![new_email.trim(), user_id],
@@ -653,28 +806,25 @@ impl Db {
         current_password: &str,
         new_password: &str,
     ) -> Result<std::result::Result<(), &'static str>> {
-        let conn = self.conn.lock().unwrap();
-        let hash_opt: Option<String> = conn.query_row(
-            "SELECT password_hash FROM users WHERE id = ?1",
-            params![user_id],
-            |r| r.get(0),
-        )?;
+        let hash_opt: Option<String> = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT password_hash FROM users WHERE id = ?1",
+                params![user_id],
+                |r| r.get(0),
+            )?
+        };
         let Some(hash_str) = hash_opt else {
             return Ok(Err("wrong_password"));
         };
-        let Ok(parsed) = PasswordHash::new(&hash_str) else {
-            return Ok(Err("wrong_password"));
-        };
-        if Argon2::default()
-            .verify_password(current_password.as_bytes(), &parsed)
-            .is_err()
-        {
+        if !verify_argon2_password(&hash_str, current_password) {
             return Ok(Err("wrong_password"));
         }
         let new_hash = Argon2::default()
             .hash_password(new_password.as_bytes())
             .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
             .to_string();
+        let conn = self.conn.lock().unwrap();
         conn.execute(
             "UPDATE users SET password_hash = ?1 WHERE id = ?2",
             params![new_hash, user_id],

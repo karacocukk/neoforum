@@ -409,46 +409,68 @@ impl Db {
         if raw_token.len() < 32 {
             return Ok(None);
         }
-        let conn = self.conn.lock().unwrap();
         let token_hash = hash_token(raw_token);
         let now = Utc::now().to_rfc3339();
-        let row: rusqlite::Result<(i64, i64, String)> = conn.query_row(
-            "SELECT t.id, u.id, u.username
-             FROM auth_tokens t
-             JOIN users u ON u.id = t.user_id
-             WHERE t.token_hash = ?1 AND t.purpose = 'password_reset' AND t.used_at IS NULL AND t.expires_at > ?2 AND COALESCE(u.is_banned, 0) = 0",
-            params![token_hash, now],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        );
-        let (token_id, user_id, username) = match row {
-            Ok(v) => v,
-            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
-            Err(e) => return Err(e),
+        let token_exists: bool = {
+            let conn = self.conn.lock().unwrap();
+            conn.query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM auth_tokens t
+                    JOIN users u ON u.id = t.user_id
+                    WHERE t.token_hash = ?1 AND t.purpose = 'password_reset'
+                      AND t.used_at IS NULL AND t.expires_at > ?2
+                      AND COALESCE(u.is_banned, 0) = 0
+                 )",
+                params![token_hash, now],
+                |r| r.get(0),
+            )?
         };
+        if !token_exists {
+            return Ok(None);
+        }
+        // Hash outside the SQLite mutex so concurrent requests stay responsive.
         let new_hash = Argon2::default()
             .hash_password(new_password.as_bytes())
             .map_err(|_| rusqlite::Error::InvalidParameterName("password hashing failed".into()))?
             .to_string();
-        conn.execute(
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let row: Option<(i64, i64, String)> = tx
+            .query_row(
+                "SELECT t.id, u.id, u.username
+                 FROM auth_tokens t
+                 JOIN users u ON u.id = t.user_id
+                 WHERE t.token_hash = ?1 AND t.purpose = 'password_reset'
+                   AND t.used_at IS NULL AND t.expires_at > ?2
+                   AND COALESCE(u.is_banned, 0) = 0",
+                params![token_hash, now],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((token_id, user_id, username)) = row else {
+            return Ok(None);
+        };
+        tx.execute(
             "UPDATE auth_tokens SET used_at = ?1 WHERE id = ?2",
             params![now, token_id],
         )?;
-        conn.execute(
+        tx.execute(
             "UPDATE users SET password_hash = ?1, email_verified_at = COALESCE(email_verified_at, ?2) WHERE id = ?3",
             params![new_hash, now, user_id],
         )?;
-        let _ = conn.execute(
+        let _ = tx.execute(
             "UPDATE forum_admins SET password_hash = ?1 WHERE user_id = ?2",
             params![new_hash, user_id],
         );
-        conn.execute(
+        tx.execute(
             "DELETE FROM user_sessions WHERE user_id = ?1",
             params![user_id],
         )?;
-        let _ = conn.execute(
+        let _ = tx.execute(
             "DELETE FROM admin_sessions WHERE admin_id IN (SELECT id FROM forum_admins WHERE user_id = ?1)",
             params![user_id],
         );
+        tx.commit()?;
         Ok(Some(username))
     }
 
@@ -587,24 +609,31 @@ impl Db {
         if token.len() < 32 {
             return Ok(None);
         }
-        let conn = self.conn.lock().unwrap();
-        let username: Option<String> = conn
-            .query_row(
-                "SELECT username FROM users WHERE email_unsub_token = ?1",
-                params![token],
-                |r| r.get(0),
-            )
-            .optional()?;
-        let Some(username) = username else {
-            return Ok(None);
-        };
-        let thread_title = if let Some(tid) = thread_id {
+        let user_row: Option<(i64, String)> = {
+            let conn = self.conn.lock().unwrap();
             conn.query_row(
-                "SELECT title FROM threads WHERE id = ?1",
-                params![tid],
-                |r| r.get::<_, String>(0),
+                "SELECT id, username FROM users WHERE email_unsub_token = ?1",
+                params![token],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
+        };
+        let Some((user_id, username)) = user_row else {
+            return Ok(None);
+        };
+        let actor = self.actor_for_user(user_id)?;
+        let thread_title = if let Some(tid) = thread_id {
+            if self.can_view_thread(tid, actor)? {
+                let conn = self.conn.lock().unwrap();
+                conn.query_row(
+                    "SELECT title FROM threads WHERE id = ?1 AND deleted_at IS NULL",
+                    params![tid],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+            } else {
+                None
+            }
         } else {
             None
         };

@@ -38,7 +38,7 @@ Security-sensitive validation is enforced on the server. Browser validation is f
 
 | Input | Server-side rule |
 | --- | --- |
-| Usernames | 3–32 Unicode letters/digits, `_`, or `-`; uniqueness is enforced by SQLite. |
+| Usernames | 3–32 ASCII letters/digits, `_`, or `-` (starting with an ASCII letter/digit); case-insensitive uniqueness is enforced by SQLite (`COLLATE NOCASE`). |
 | Email | Must pass the application email validator; account recovery uses a uniform response to avoid account enumeration. |
 | Passwords | 12–128 UTF-8 bytes, unchanged before hashing, with zxcvbn score 3 or higher and username/email context at account creation (username context on password reset/change). No character-class composition rule is imposed. |
 | Website and social URLs | Website fields require HTTPS; configured links are restricted to HTTP or HTTPS. Logo URLs are local `/static/` paths or HTTPS. |
@@ -57,6 +57,7 @@ The in-memory sliding-window limiter uses the client IP and returns `429` with `
 - Posting allows 12 per 5 minutes per IP; attachments allow 20 per 5 minutes per IP.
 - Reactions allow 45 per minute per IP; search allows 60 per minute per IP.
 - Verification-email resend allows 3 per 15 minutes per user and IP.
+- Account email change and account deletion allow 5 per 15 minutes per user and IP; password change allows 10 per 15 minutes per user and IP.
 
 Limits are process-local and reset when the server restarts. Behind a reverse proxy, set `NEOFORUM_TRUST_PROXY=1` only when that proxy overwrites forwarding headers. Do not expose the application directly when trusting client-supplied forwarding headers.
 

@@ -382,6 +382,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (19, "thread_tags"),
         (20, "tag_descriptions"),
         (21, "tag_colors"),
+        (22, "case_insensitive_unique_usernames"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -577,6 +578,12 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
                 "ALTER TABLE tag_metadata ADD COLUMN color TEXT NOT NULL DEFAULT ''",
                 [],
             );
+        }
+        if version == 22 && !already_applied {
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)",
+                [],
+            )?;
         }
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?1, ?2, ?3)",
