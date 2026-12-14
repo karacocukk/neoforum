@@ -170,7 +170,7 @@ Configure outgoing mail with SMTP presets (Amazon SES, Gmail, Zoho, Fastmail, Mi
 
 Compact mobile layout with a theme-aware slide-over drawer, tablet and desktop ranges that preserve dense thread rows, dark mode, a wide layout toggle, English and Turkish locales, and consistent control sizing across screens.
 
-SEO coverage includes `/sitemap.xml`, canonical slug redirects, `WebSite`, `DiscussionForumPosting`, and `BreadcrumbList` JSON-LD, Open Graph and Twitter/X cards, pagination self-canonicals, and `noindex` on auth, account, admin, profile, filtered, sorted, and out-of-bounds pages.
+SEO coverage includes `/sitemap.xml`, `/robots.txt`, `/rss.xml`, canonical slug redirects, `WebSite`, `DiscussionForumPosting`, `ProfilePage`, and `BreadcrumbList` JSON-LD, Open Graph and Twitter/X cards, pagination self-canonicals, and `noindex` on auth, account, admin, empty/banned profile, filtered, sorted, and out-of-bounds pages.
 
 ## Security and limitations
 

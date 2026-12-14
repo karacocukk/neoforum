@@ -551,7 +551,17 @@ pub fn plain_snippet(markdown: &str, max_chars: usize) -> String {
 
 /// Converts Markdown content to collapsed, decoded plain text without truncating it.
 pub fn plain_text(markdown: &str) -> String {
-    let html_str = image_alt_text_in_text(&render_safe_markdown(markdown)).replace(
+    html_to_plain_text(&render_safe_markdown(markdown))
+}
+
+/// Converts rendered post HTML to plain text suitable for structured data and meta descriptions,
+/// omitting quoted reply blocks (`<blockquote>`) and filename-like image alt attributes.
+pub fn schema_plain_text_from_html(html: &str) -> String {
+    html_to_plain_text(&strip_quote_blocks(html))
+}
+
+fn html_to_plain_text(html: &str) -> String {
+    let html_str = image_alt_text_in_text(html).replace(
         "<span class=\"nf-quote-up\" aria-hidden=\"true\">&#8593;</span>",
         "",
     );
@@ -579,6 +589,81 @@ pub fn plain_text(markdown: &str) -> String {
         .replace("&#8593;", "")
 }
 
+/// Removes top-level and nested `<blockquote>...</blockquote>` regions from sanitized HTML.
+pub(crate) fn strip_quote_blocks(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+
+    while let Some(start) = find_blockquote_open(rest) {
+        out.push_str(&rest[..start]);
+        let after_start = &rest[start..];
+        let Some(tag_end) = after_start.find('>') else {
+            return out;
+        };
+        let after_open = &after_start[tag_end + 1..];
+        let Some(close_pos) = find_matching_any_blockquote_end(after_open) else {
+            return out;
+        };
+        out.push(' ');
+        rest = &after_open[close_pos + "</blockquote>".len()..];
+    }
+
+    out.push_str(rest);
+    out
+}
+
+fn find_blockquote_open(s: &str) -> Option<usize> {
+    let mut search_from = 0usize;
+    while let Some(rel) = s[search_from..].find("<blockquote") {
+        let idx = search_from + rel;
+        let next = s.as_bytes().get(idx + "<blockquote".len()).copied();
+        if matches!(next, Some(b'>' | b' ' | b'\t' | b'\n' | b'\r')) {
+            return Some(idx);
+        }
+        search_from = idx + "<blockquote".len();
+    }
+    None
+}
+
+fn find_matching_any_blockquote_end(s: &str) -> Option<usize> {
+    let mut depth = 1usize;
+    let mut pos = 0usize;
+    while pos < s.len() {
+        let next_open = find_blockquote_open(&s[pos..]).map(|i| pos + i);
+        let next_close = s[pos..].find("</blockquote>").map(|i| pos + i);
+        match (next_open, next_close) {
+            (Some(o), Some(c)) if o < c => {
+                let tag_end = s[o..].find('>')? + o;
+                depth += 1;
+                pos = tag_end + 1;
+            }
+            (_, Some(c)) => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(c);
+                }
+                pos = c + "</blockquote>".len();
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn is_filename_image_alt(alt: &str) -> bool {
+    let trimmed = alt.trim();
+    let Some((stem, ext)) = trimmed.rsplit_once('.') else {
+        return false;
+    };
+    if stem.trim().is_empty() {
+        return false;
+    }
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "avif" | "heic" | "heif" | "bmp" | "svg"
+    )
+}
+
 fn image_alt_text_in_text(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
@@ -591,8 +676,10 @@ fn image_alt_text_in_text(html: &str) -> String {
         };
         let tag = &rest[..=end];
         if let Some(alt) = quoted_attribute(tag, "alt") {
-            out.push_str(alt);
-            out.push(' ');
+            if !is_filename_image_alt(alt) {
+                out.push_str(alt);
+                out.push(' ');
+            }
         }
         rest = &rest[end + 1..];
     }
@@ -745,5 +832,22 @@ mod tests {
         assert_eq!(html.matches("<blockquote").count(), 2);
         assert!(html.contains("Inner nested quote"));
         assert!(html.contains("After inner"));
+    }
+
+    #[test]
+    fn plain_text_omits_filename_image_alt_but_keeps_descriptive_alt() {
+        let md = "Thanks for the feedback ![Ekran Resmi 2026-12-12 10.52.14.png](/social/i/abc) and ![IMG_1234.JPG](/uploads/a.jpg) plus ![window tiling demo](/uploads/demo.webp)";
+        let text = plain_text(md);
+        assert_eq!(text, "Thanks for the feedback and plus window tiling demo");
+        assert!(!text.contains("Ekran Resmi"));
+        assert!(!text.contains("IMG_1234"));
+    }
+
+    #[test]
+    fn schema_plain_text_strips_quoted_blocks_and_filename_alts() {
+        let md = "> **karacocukk said:**\n> Quoted OP line\n>\n>> Nested quote\n\nActual reply text ![Screenshot 2026.PNG](/social/i/xyz)";
+        let html = render_safe_markdown(md);
+        let text = super::schema_plain_text_from_html(&html);
+        assert_eq!(text, "Actual reply text");
     }
 }

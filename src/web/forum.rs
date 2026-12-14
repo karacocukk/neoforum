@@ -269,12 +269,36 @@ fn truncate_description(value: &str, max_chars: usize) -> String {
     format!("{}...", cut.trim_end())
 }
 
-fn first_image_source(html: &str) -> Option<String> {
-    let start = html.find("<img ")?;
-    let end = html[start..].find('>')? + start;
-    let tag = &html[start..=end];
-    let value = tag.split_once("src=\"")?.1.split_once('"')?.0;
-    Some(value.replace("&amp;", "&"))
+fn all_image_sources(html: &str) -> Vec<String> {
+    let mut images = Vec::new();
+    let mut rest = html;
+    while let Some(start) = rest.find("<img ") {
+        rest = &rest[start..];
+        let Some(end) = rest.find('>') else {
+            break;
+        };
+        let tag = &rest[..=end];
+        if let Some(value) = tag
+            .split_once("src=\"")
+            .and_then(|(_, after)| after.split_once('"'))
+            .map(|(src, _)| src.replace("&amp;", "&"))
+            .filter(|src| !src.trim().is_empty())
+        {
+            if !images.contains(&value) {
+                images.push(value);
+            }
+        }
+        rest = &rest[end + 1..];
+    }
+    images
+}
+
+fn schema_image_value(images: &[String]) -> Option<serde_json::Value> {
+    match images {
+        [] => None,
+        [single] => Some(serde_json::json!(single)),
+        many => Some(serde_json::json!(many)),
+    }
 }
 
 fn json_ld(value: serde_json::Value) -> String {
@@ -1940,9 +1964,30 @@ pub(crate) async fn thread_page(
         .iter()
         .find(|post| post.is_first_post && !post.is_hidden);
     let opening_post = opening_post.cloned();
+    let first_post_images = opening_post
+        .as_ref()
+        .map(|post| {
+            let unquoted = crate::markdown::strip_quote_blocks(&post.body_html);
+            let images = all_image_sources(&unquoted);
+            if images.is_empty() {
+                all_image_sources(&post.body_html)
+            } else {
+                images
+            }
+        })
+        .unwrap_or_default();
     let opening_post_text = opening_post
         .as_ref()
-        .map(|post| post.body_text.clone())
+        .map(|post| {
+            let clean = crate::markdown::schema_plain_text_from_html(&post.body_html);
+            if !clean.is_empty() {
+                clean
+            } else if first_post_images.is_empty() {
+                post.body_text.trim().to_string()
+            } else {
+                String::new()
+            }
+        })
         .unwrap_or_default();
     let mut date_modified = opening_post
         .as_ref()
@@ -1958,9 +2003,6 @@ pub(crate) async fn thread_page(
             }
         }
     }
-    let first_post_image = opening_post
-        .as_ref()
-        .and_then(|post| first_image_source(&post.body_html));
     let move_forums = if actor.can_moderate() {
         let categories = match state.db.list_categories_for(actor) {
             Ok(categories) => categories,
@@ -2094,11 +2136,13 @@ pub(crate) async fn thread_page(
     } else {
         chrome.logo_url.clone()
     };
-    let opening_post_image = first_post_image
-        .as_deref()
-        .map(|image| absolute_asset_url(&public_base, image, &state.base_path));
-    let og_image_url = opening_post_image
-        .clone()
+    let opening_post_images: Vec<String> = first_post_images
+        .iter()
+        .map(|image| absolute_asset_url(&public_base, image, &state.base_path))
+        .collect();
+    let og_image_url = opening_post_images
+        .first()
+        .cloned()
         .unwrap_or_else(|| absolute_asset_url(&public_base, &fallback_logo, &state.base_path));
     let category_canonical_url =
         canonical_page_url(&state, &headers, &state.url(&thread.category_url()));
@@ -2162,10 +2206,20 @@ pub(crate) async fn thread_page(
         .iter()
         .filter(|post| !post.is_first_post && !post.is_hidden)
         .filter_map(|post| {
-            let image = first_image_source(&post.body_html)
-                .map(|image| absolute_asset_url(&public_base, &image, &state.base_path));
-            let text = post.body_text.trim();
-            if text.is_empty() && image.is_none() {
+            let unquoted_html = crate::markdown::strip_quote_blocks(&post.body_html);
+            let images: Vec<String> = all_image_sources(&unquoted_html)
+                .into_iter()
+                .map(|image| absolute_asset_url(&public_base, &image, &state.base_path))
+                .collect();
+            let clean_text = crate::markdown::schema_plain_text_from_html(&post.body_html);
+            let text = if !clean_text.is_empty() {
+                clean_text
+            } else if images.is_empty() {
+                post.body_text.trim().to_string()
+            } else {
+                String::new()
+            };
+            if text.is_empty() && images.is_empty() {
                 return None;
             }
             let comment_url = if pagination.current_page > 1 {
@@ -2206,8 +2260,8 @@ pub(crate) async fn thread_page(
             if !text.is_empty() {
                 comment["text"] = serde_json::json!(text);
             }
-            if let Some(image) = image {
-                comment["image"] = serde_json::json!(image);
+            if let Some(image_value) = schema_image_value(&images) {
+                comment["image"] = image_value;
             }
             Some(comment)
         })
@@ -2248,8 +2302,8 @@ pub(crate) async fn thread_page(
         if !opening_post_text.trim().is_empty() {
             schema_object.insert("text".into(), serde_json::json!(&opening_post_text));
         }
-        if let Some(image) = opening_post_image.as_deref() {
-            schema_object.insert("image".into(), serde_json::json!(image));
+        if let Some(image_value) = schema_image_value(&opening_post_images) {
+            schema_object.insert("image".into(), image_value);
         }
         if !comments.is_empty() {
             schema_object.insert("comment".into(), serde_json::json!(comments));
@@ -2368,12 +2422,14 @@ pub(crate) async fn user_profile_page(
         }
         Err(err) => return db_error_response(&state, err, "get_user_profile"),
     };
+    let raw_avatar_url = profile.avatar_url.clone();
     if profile.avatar_url.starts_with('/') {
         profile.avatar_url = state.url(&profile.avatar_url);
     }
     let stats = default_stats(&state.db);
     let is_own_profile = chrome.session.user_id == Some(profile.id);
     let can_ban_profile = actor.can_ban_target(profile.is_admin, profile.is_moderator);
+    let public_base = seo_public_base_url(&state, &headers);
     let canonical_url = canonical_page_url(
         &state,
         &headers,
@@ -2388,11 +2444,88 @@ pub(crate) async fn user_profile_page(
         },
         155,
     );
-    render_html(ProfileTemplate {
+    let fallback_logo = if chrome.logo_url.is_empty() {
+        state.url("/static/img/neoforum-icon.png")
+    } else {
+        chrome.logo_url.clone()
+    };
+    let profile_avatar_abs = if raw_avatar_url.trim().is_empty() {
+        None
+    } else {
+        Some(absolute_asset_url(
+            &public_base,
+            raw_avatar_url.trim(),
+            &state.base_path,
+        ))
+    };
+    let og_image_url = profile_avatar_abs
+        .clone()
+        .unwrap_or_else(|| absolute_asset_url(&public_base, &fallback_logo, &state.base_path));
+    let public_post_count = state.db.user_public_post_count(profile.id).unwrap_or(0);
+    let is_indexable = !profile.is_banned && public_post_count > 0;
+    let robots_content = if is_indexable {
+        "index, follow, max-image-preview:large"
+    } else {
+        "noindex, follow"
+    };
+    let (profile_schema_json, breadcrumb_schema_json) = if is_indexable {
+        let mut person = serde_json::json!({
+            "@type": "Person",
+            "@id": format!("{canonical_url}#person"),
+            "name": &profile.username,
+            "alternateName": &profile.username,
+            "identifier": profile.id.to_string(),
+            "url": &canonical_url,
+            "interactionStatistic": {
+                "@type": "InteractionCounter",
+                "interactionType": "https://schema.org/WriteAction",
+                "userInteractionCount": public_post_count
+            }
+        });
+        if let Some(person_obj) = person.as_object_mut() {
+            let bio = profile.bio.trim();
+            if !bio.is_empty() {
+                person_obj.insert("description".into(), serde_json::json!(bio));
+            }
+            if let Some(avatar) = profile_avatar_abs.as_deref() {
+                person_obj.insert("image".into(), serde_json::json!(avatar));
+            }
+            let website = profile.website.trim();
+            if website.starts_with("https://") || website.starts_with("http://") {
+                person_obj.insert("sameAs".into(), serde_json::json!([website]));
+            }
+        }
+        let mut schema = serde_json::json!({
+            "@context": "https://schema.org",
+            "@type": "ProfilePage",
+            "@id": &canonical_url,
+            "url": &canonical_url,
+            "mainEntity": person
+        });
+        if !profile.joined_at_raw.trim().is_empty() {
+            schema["dateCreated"] = serde_json::json!(&profile.joined_at_raw);
+        }
+        let breadcrumbs = breadcrumb_schema(vec![
+            (
+                chrome.ui.nav_forums.clone(),
+                canonical_page_url(&state, &headers, &state.url("/")),
+            ),
+            (profile.username.clone(), canonical_url.clone()),
+        ]);
+        (json_ld(schema), breadcrumbs)
+    } else {
+        (String::new(), String::new())
+    };
+    render_html_with_nonce(is_indexable, |csp_nonce| ProfileTemplate {
         ui: chrome.ui,
         base_path: chrome.base_path,
         canonical_url,
+        robots_content: robots_content.into(),
         meta_description,
+        og_image_url,
+        profile_schema_json,
+        breadcrumb_schema_json,
+        csp_nonce,
         active_tab: "profile".into(),
         profile,
         threads,
@@ -2446,50 +2579,63 @@ fn xml_escape(raw: &str) -> String {
         .replace('\'', "&apos;")
 }
 
+fn format_sitemap_lastmod(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(trimmed) {
+        return Some(
+            dt.with_timezone(&Utc)
+                .format("%Y-%m-%dT%H:%M:%SZ")
+                .to_string(),
+        );
+    }
+    trimmed
+        .get(..10)
+        .filter(|date| date.len() == 10 && date.as_bytes()[4] == b'-' && date.as_bytes()[7] == b'-')
+        .map(str::to_string)
+}
+
+fn format_rss_pub_date(raw: &str) -> Option<String> {
+    chrono::DateTime::parse_from_rfc3339(raw.trim())
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc).to_rfc2822())
+}
+
 pub(crate) async fn sitemap_xml(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let entries = match state.db.list_public_sitemap_entries() {
         Ok(v) => v,
         Err(err) => return db_error_response(&state, err, "sitemap_entries"),
     };
-    let base = resolve_public_base_url(
-        &state.db.mail_settings().site_base_url,
-        &headers,
-        &state.base_path,
-    );
+    let base = seo_public_base_url(&state, &headers);
     let root = base.trim_end_matches('/');
 
     let mut xml = String::with_capacity(4096);
     xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     xml.push_str("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    xml.push_str(&format!("  <url><loc>{}/</loc></url>\n", xml_escape(root)));
     xml.push_str(&format!(
-        "  <url><loc>{}/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>\n",
-        xml_escape(root)
-    ));
-    xml.push_str(&format!(
-        "  <url><loc>{}/forums</loc><changefreq>daily</changefreq><priority>0.8</priority></url>\n",
+        "  <url><loc>{}/forums</loc></url>\n",
         xml_escape(root)
     ));
     for cat in entries.categories {
         xml.push_str(&format!(
-            "  <url><loc>{}/forums/{}.{}/</loc><changefreq>daily</changefreq><priority>0.8</priority></url>\n",
+            "  <url><loc>{}/forums/{}.{}/</loc></url>\n",
             xml_escape(root),
             xml_escape(&cat.slug),
             cat.id
         ));
     }
     for thread in entries.threads {
-        let lastmod = thread.last_post_at.get(..10).unwrap_or("");
-        if lastmod.len() == 10 {
+        if let Some(lastmod) = format_sitemap_lastmod(&thread.last_post_at) {
             xml.push_str(&format!(
-                "  <url><loc>{}/threads/{}.{}/</loc><lastmod>{}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n",
+                "  <url><loc>{}/threads/{}.{}/</loc><lastmod>{}</lastmod></url>\n",
                 xml_escape(root),
                 xml_escape(&thread.slug),
                 thread.id,
-                xml_escape(lastmod)
+                xml_escape(&lastmod)
             ));
         } else {
             xml.push_str(&format!(
-                "  <url><loc>{}/threads/{}.{}/</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>\n",
+                "  <url><loc>{}/threads/{}.{}/</loc></url>\n",
                 xml_escape(root),
                 xml_escape(&thread.slug),
                 thread.id
@@ -2501,6 +2647,124 @@ pub(crate) async fn sitemap_xml(State(state): State<AppState>, headers: HeaderMa
     (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "application/xml; charset=utf-8")],
+        xml,
+    )
+        .into_response()
+}
+
+pub(crate) async fn robots_txt(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let base = seo_public_base_url(&state, &headers);
+    let root = base.trim_end_matches('/');
+    let prefix = state.base_path.trim_end_matches('/');
+
+    let body = format!(
+        "User-agent: *\n\
+         Allow: {prefix}/\n\
+         Disallow: {prefix}/admin\n\
+         Disallow: {prefix}/account\n\
+         Disallow: {prefix}/install\n\
+         Disallow: {prefix}/search\n\
+         Disallow: {prefix}/new\n\
+         Disallow: {prefix}/bookmarks\n\
+         Disallow: {prefix}/followed\n\
+         Disallow: {prefix}/notifications\n\
+         Disallow: {prefix}/email/\n\
+         \n\
+         Sitemap: {root}/sitemap.xml\n"
+    );
+
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        body,
+    )
+        .into_response()
+}
+
+pub(crate) async fn rss_xml(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    const RSS_ITEM_LIMIT: usize = 30;
+    let items = match state.db.list_public_rss_threads(RSS_ITEM_LIMIT) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "rss_threads"),
+    };
+    let stats = default_stats(&state.db);
+    let (site_name, _) = branded(&state);
+    let ui = ui_text(&state);
+    let base = seo_public_base_url(&state, &headers);
+    let root = base.trim_end_matches('/');
+    let feed_url = format!("{root}/rss.xml");
+    let description = if stats.site_tagline.trim().is_empty() {
+        site_name.as_str()
+    } else {
+        stats.site_tagline.trim()
+    };
+    let last_build_date = items
+        .first()
+        .and_then(|item| format_rss_pub_date(&item.created_at))
+        .unwrap_or_else(|| Utc::now().to_rfc2822());
+
+    let mut xml = String::with_capacity(4096);
+    xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    xml.push_str("<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n");
+    xml.push_str("  <channel>\n");
+    xml.push_str(&format!("    <title>{}</title>\n", xml_escape(&site_name)));
+    xml.push_str(&format!("    <link>{}/</link>\n", xml_escape(root)));
+    xml.push_str(&format!(
+        "    <atom:link href=\"{}\" rel=\"self\" type=\"application/rss+xml\" />\n",
+        xml_escape(&feed_url)
+    ));
+    xml.push_str(&format!(
+        "    <description>{}</description>\n",
+        xml_escape(description)
+    ));
+    xml.push_str(&format!(
+        "    <language>{}</language>\n",
+        xml_escape(&ui.locale)
+    ));
+    xml.push_str(&format!(
+        "    <lastBuildDate>{}</lastBuildDate>\n",
+        xml_escape(&last_build_date)
+    ));
+    for item in items {
+        let item_url = format!("{root}/threads/{}.{}/", item.slug, item.id);
+        xml.push_str("    <item>\n");
+        xml.push_str(&format!(
+            "      <title>{}</title>\n",
+            xml_escape(&item.title)
+        ));
+        xml.push_str(&format!("      <link>{}</link>\n", xml_escape(&item_url)));
+        xml.push_str(&format!(
+            "      <guid isPermaLink=\"true\">{}</guid>\n",
+            xml_escape(&item_url)
+        ));
+        xml.push_str(&format!(
+            "      <category>{}</category>\n",
+            xml_escape(&item.category_name)
+        ));
+        xml.push_str(&format!(
+            "      <dc:creator>{}</dc:creator>\n",
+            xml_escape(&item.author_name)
+        ));
+        if let Some(pub_date) = format_rss_pub_date(&item.created_at) {
+            xml.push_str(&format!(
+                "      <pubDate>{}</pubDate>\n",
+                xml_escape(&pub_date)
+            ));
+        }
+        if !item.summary.is_empty() {
+            xml.push_str(&format!(
+                "      <description>{}</description>\n",
+                xml_escape(&item.summary)
+            ));
+        }
+        xml.push_str("    </item>\n");
+    }
+    xml.push_str("  </channel>\n");
+    xml.push_str("</rss>\n");
+
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/rss+xml; charset=utf-8")],
         xml,
     )
         .into_response()
@@ -2550,5 +2814,40 @@ mod tests {
         );
         assert_eq!(description, "A concise forum description that...");
         assert!(description.chars().count() <= 40);
+    }
+
+    #[test]
+    fn extracts_unique_image_sources_and_formats_schema_value() {
+        let html = "<p><img src=\"/i/one\" alt=\"a\"><img src=\"/i/one\" alt=\"dup\"><img src=\"/i/two?a=1&amp;b=2\" alt=\"b\"></p>";
+        let images = all_image_sources(html);
+        assert_eq!(images, vec!["/i/one", "/i/two?a=1&b=2"]);
+        assert_eq!(schema_image_value(&[]), None);
+        assert_eq!(
+            schema_image_value(&["https://example.test/i/one".to_string()]),
+            Some(serde_json::json!("https://example.test/i/one"))
+        );
+        assert_eq!(
+            schema_image_value(&[
+                "https://example.test/i/one".to_string(),
+                "https://example.test/i/two".to_string(),
+            ]),
+            Some(serde_json::json!([
+                "https://example.test/i/one",
+                "https://example.test/i/two"
+            ]))
+        );
+    }
+
+    #[test]
+    fn formats_sitemap_lastmod_as_utc_iso8601() {
+        assert_eq!(
+            format_sitemap_lastmod("2026-12-12T11:19:24+03:00"),
+            Some("2026-12-12T08:19:24Z".to_string())
+        );
+        assert_eq!(
+            format_sitemap_lastmod("2026-12-12 08:19:24"),
+            Some("2026-12-12".to_string())
+        );
+        assert_eq!(format_sitemap_lastmod("invalid"), None);
     }
 }

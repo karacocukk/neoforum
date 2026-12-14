@@ -70,6 +70,8 @@ async fn healthz() -> &'static str {
 fn forum_routes(include_root: bool) -> Router<AppState> {
     let r = Router::new()
         .route("/healthz", get(healthz))
+        .route("/robots.txt", get(forum::robots_txt))
+        .route("/rss.xml", get(forum::rss_xml))
         .route("/sitemap.xml", get(forum::sitemap_xml))
         .route("/trending", get(forum::index_trending));
     let r = if include_root {

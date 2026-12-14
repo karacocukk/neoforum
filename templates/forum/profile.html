@@ -6,7 +6,20 @@
 
 {% block head %}
 <link rel="canonical" href="{{ canonical_url }}" />
-<meta name="robots" content="noindex, follow" />
+<meta name="robots" content="{{ robots_content }}" />
+<meta property="og:type" content="profile" />
+<meta property="og:title" content="{{ profile.username }} | {{ site_name }}" />
+<meta property="og:description" content="{{ meta_description }}" />
+<meta property="og:url" content="{{ canonical_url }}" />
+<meta property="og:site_name" content="{{ site_name }}" />
+<meta property="og:image" content="{{ og_image_url }}" />
+<meta property="profile:username" content="{{ profile.username }}" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="{{ profile.username }} | {{ site_name }}" />
+<meta name="twitter:description" content="{{ meta_description }}" />
+<meta name="twitter:image" content="{{ og_image_url }}" />
+{% if !profile_schema_json.is_empty() %}<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ profile_schema_json|safe }}</script>{% endif %}
+{% if !breadcrumb_schema_json.is_empty() %}<script type="application/ld+json" nonce="{{ csp_nonce }}">{{ breadcrumb_schema_json|safe }}</script>{% endif %}
 {% endblock %}
 
 {% block content %}

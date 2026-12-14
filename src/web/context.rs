@@ -494,6 +494,8 @@ pub(crate) async fn installation_guard(
     let bypass = path == "/install"
         || path == "/admin/setup"
         || path == "/healthz"
+        || path == "/robots.txt"
+        || path == "/rss.xml"
         || path == "/sitemap.xml"
         || path.starts_with("/static/");
     if !bypass && !state.db.has_admin().unwrap_or(false) {

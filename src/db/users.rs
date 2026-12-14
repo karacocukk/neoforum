@@ -687,6 +687,30 @@ impl Db {
         )))
     }
 
+    /// Counts non-hidden, non-deleted posts by `user_id` inside guest-visible categories.
+    pub fn user_public_post_count(&self, user_id: i64) -> Result<i64> {
+        let visible_cats = self.visible_category_ids_for(Actor::default())?;
+        if visible_cats.is_empty() {
+            return Ok(0);
+        }
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT t.category_id
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             WHERE p.author_id = ?1
+               AND p.is_hidden = 0
+               AND p.deleted_at IS NULL
+               AND t.deleted_at IS NULL",
+        )?;
+        let count = stmt
+            .query_map(params![user_id], |r| r.get::<_, i64>(0))?
+            .filter_map(Result::ok)
+            .filter(|cat_id| visible_cats.contains(cat_id))
+            .count() as i64;
+        Ok(count)
+    }
+
     pub fn get_account_profile(&self, user_id: i64) -> Result<Option<UserProfile>> {
         let username: rusqlite::Result<String> = {
             let conn = self.conn.lock().unwrap();

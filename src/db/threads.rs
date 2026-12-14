@@ -1512,15 +1512,19 @@ pub struct SitemapEntries {
     pub threads: Vec<SitemapThread>,
 }
 
+pub struct RssThreadEntry {
+    pub id: i64,
+    pub slug: String,
+    pub title: String,
+    pub category_name: String,
+    pub author_name: String,
+    pub created_at: String,
+    pub summary: String,
+}
+
 impl Db {
     pub fn list_public_sitemap_entries(&self) -> Result<SitemapEntries> {
-        let guest = Actor {
-            user_id: None,
-            is_admin: false,
-            is_moderator: false,
-            is_forum_moderator: false,
-            is_banned: false,
-        };
+        let guest = Actor::default();
         let public_nodes = self.list_categories_for(guest)?;
         let mut categories = Vec::new();
         let mut public_ids = HashSet::new();
@@ -1564,5 +1568,71 @@ impl Db {
             categories,
             threads,
         })
+    }
+
+    pub fn list_public_rss_threads(&self, limit: usize) -> Result<Vec<RssThreadEntry>> {
+        let public_nodes = self.list_categories_for(Actor::default())?;
+        let mut public_ids = HashSet::new();
+        for c in public_nodes {
+            if c.is_forum() {
+                public_ids.insert(c.id);
+            }
+        }
+        if public_ids.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT t.id, t.slug, t.title, t.category_id, c.name, u.username, t.created_at, p.body_md
+             FROM threads t
+             JOIN categories c ON c.id = t.category_id
+             JOIN users u ON u.id = t.author_id
+             JOIN posts p ON p.thread_id = t.id AND p.post_number = 1
+             WHERE t.deleted_at IS NULL
+               AND p.deleted_at IS NULL
+               AND p.is_hidden = 0
+             ORDER BY t.created_at DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+            ))
+        })?;
+        let mut items = Vec::with_capacity(limit.min(50));
+        for row in rows {
+            let (id, slug, title, cat_id, category_name, author_name, created_at, body_md) = row?;
+            if !public_ids.contains(&cat_id) {
+                continue;
+            }
+            let rendered = crate::markdown::render_safe_markdown(&body_md);
+            let clean = crate::markdown::schema_plain_text_from_html(&rendered);
+            let summary_source = if clean.is_empty() {
+                crate::markdown::plain_text(&body_md)
+            } else {
+                clean
+            };
+            let summary = crate::markdown::truncate_plain_text(&summary_source, 400);
+            items.push(RssThreadEntry {
+                id,
+                slug,
+                title,
+                category_name,
+                author_name,
+                created_at,
+                summary,
+            });
+            if items.len() >= limit {
+                break;
+            }
+        }
+        Ok(items)
     }
 }

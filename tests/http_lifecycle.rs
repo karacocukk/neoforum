@@ -600,8 +600,83 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert_eq!(profile_page.status, 200);
     assert!(profile_page
         .body
+        .contains("<meta name=\"robots\" content=\"index, follow, max-image-preview:large\" />"));
+    assert!(profile_page
+        .body
+        .contains("<meta property=\"og:type\" content=\"profile\" />"));
+    let profile_schema = json_ld_schema(&profile_page.body, "ProfilePage").unwrap();
+    assert_eq!(profile_schema["url"], "http://seo.example.test/u/admin");
+    assert_eq!(profile_schema["mainEntity"]["@type"], "Person");
+    assert_eq!(profile_schema["mainEntity"]["name"], "admin");
+    assert_eq!(
+        profile_schema["mainEntity"]["url"],
+        "http://seo.example.test/u/admin"
+    );
+    assert_eq!(
+        profile_schema["mainEntity"]["interactionStatistic"]["interactionType"],
+        "https://schema.org/WriteAction"
+    );
+    assert!(
+        profile_schema["mainEntity"]["interactionStatistic"]["userInteractionCount"]
+            .as_i64()
+            .unwrap()
+            >= 2
+    );
+    assert!(profile_schema["dateCreated"]
+        .as_str()
+        .is_some_and(|v| !v.is_empty()));
+    assert!(json_ld_schema(&profile_page.body, "BreadcrumbList").is_some());
+
+    let quiet_id = fixture_db
+        .register_user("quietuser", "quiet@example.test", "strong-pass-quiet")
+        .unwrap();
+    assert!(quiet_id > 0);
+    let quiet_profile_page = send_http(
+        addr,
+        "GET",
+        "/u/quietuser",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(quiet_profile_page.status, 200);
+    assert!(quiet_profile_page
+        .body
         .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
-    assert!(json_ld_schema(&profile_page.body, "ProfilePage").is_none());
+    assert!(json_ld_schema(&quiet_profile_page.body, "ProfilePage").is_none());
+
+    let banned_id = fixture_db
+        .register_user("bannedposter", "banned@example.test", "strong-pass-banned")
+        .unwrap();
+    fixture_db
+        .create_thread(
+            1,
+            banned_id,
+            "Banned author thread",
+            None,
+            "Public text",
+            false,
+        )
+        .unwrap();
+    assert!(fixture_db
+        .set_user_banned(banned_id, 1, true, true)
+        .unwrap()
+        .is_some());
+    let banned_profile_page = send_http(
+        addr,
+        "GET",
+        "/u/bannedposter",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(banned_profile_page.status, 200);
+    assert!(banned_profile_page
+        .body
+        .contains("<meta name=\"robots\" content=\"noindex, follow\" />"));
+    assert!(json_ld_schema(&banned_profile_page.body, "ProfilePage").is_none());
 
     let login_page = send_http(
         addr,
@@ -821,6 +896,106 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert!(!hidden_opening_page
         .body
         .contains("Private hidden opening body"));
+
+    let (clean_schema_id, clean_schema_slug) = fixture_db
+        .create_thread(
+            1,
+            1,
+            "Screenshot and multi-image schema",
+            None,
+            "Release notes ![Ekran Resmi 2026-12-12 10.52.14.png](/uploads/shot1.png) and ![architecture diagram](/uploads/shot2.webp)",
+            false,
+        )
+        .unwrap();
+    fixture_db
+        .add_reply(
+            clean_schema_id,
+            1,
+            "> **admin said:**\n> Release notes quoted\n\nActual reply without quote ![IMG_001.JPG](/uploads/reply1.jpg)",
+        )
+        .unwrap();
+    let clean_schema_page = send_http(
+        addr,
+        "GET",
+        &format!("/threads/{clean_schema_slug}.{clean_schema_id}/"),
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(clean_schema_page.status, 200);
+    let clean_posting_schema =
+        json_ld_schema(&clean_schema_page.body, "DiscussionForumPosting").unwrap();
+    assert_eq!(
+        clean_posting_schema["text"],
+        "Release notes and architecture diagram"
+    );
+    assert_eq!(
+        clean_posting_schema["image"],
+        serde_json::json!([
+            "http://seo.example.test/uploads/shot1.png",
+            "http://seo.example.test/uploads/shot2.webp"
+        ])
+    );
+    assert_eq!(
+        clean_posting_schema["comment"][0]["text"],
+        "Actual reply without quote"
+    );
+    assert_eq!(
+        clean_posting_schema["comment"][0]["image"],
+        "http://seo.example.test/uploads/reply1.jpg"
+    );
+    assert!(clean_schema_page.body.contains(
+        "<link rel=\"alternate\" type=\"application/rss+xml\" title=\"TestForum\" href=\"/rss.xml\" />"
+    ));
+
+    let robots = send_http(
+        addr,
+        "GET",
+        "/robots.txt",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(robots.status, 200);
+    assert!(robots
+        .header("content-type")
+        .unwrap_or_default()
+        .contains("text/plain"));
+    assert!(robots.body.contains("User-agent: *"));
+    assert!(robots.body.contains("Disallow: /admin"));
+    assert!(robots.body.contains("Disallow: /search"));
+    assert!(!robots.body.contains("Disallow: /login"));
+    assert!(!robots.body.contains("?view="));
+    assert!(robots
+        .body
+        .contains("Sitemap: http://seo.example.test/sitemap.xml"));
+
+    let rss = send_http(
+        addr,
+        "GET",
+        "/rss.xml",
+        None,
+        &[("Host", "seo.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(rss.status, 200);
+    assert!(rss
+        .header("content-type")
+        .unwrap_or_default()
+        .contains("application/rss+xml"));
+    assert!(rss.body.contains("<rss version=\"2.0\""));
+    assert!(rss
+        .body
+        .contains("href=\"http://seo.example.test/rss.xml\" rel=\"self\""));
+    assert!(rss
+        .body
+        .contains("<title>Screenshot and multi-image schema</title>"));
+    assert!(rss.body.contains("<dc:creator>admin</dc:creator>"));
+    assert!(!rss.body.contains("Ekran Resmi"));
+    assert!(!rss.body.contains("Private hidden opening body"));
 
     let forums_page = send_http(
         addr,
@@ -1851,6 +2026,84 @@ async fn subpath_mounting_redirects_assets_and_sitemap_work() {
     assert!(sitemap
         .body
         .contains("<loc>http://getneotiler.com/social/forums/apple-silicon.1/</loc>"));
+    assert!(sitemap.body.contains("Z</lastmod>"));
+    assert!(!sitemap.body.contains("<changefreq>"));
+    assert!(!sitemap.body.contains("<priority>"));
+
+    // Even when site_base_url is configured as the origin without the subpath,
+    // sitemap.xml, robots.txt, and rss.xml must preserve /social consistently.
+    fixture_db
+        .update_mail_settings(
+            1,
+            &MailSettingsUpdate {
+                site_base_url: "https://getneotiler.com",
+                provider: "smtp",
+                from_name: "NeoForum",
+                from_email: "forum@getneotiler.com",
+                reply_to: "",
+                smtp_host: "",
+                smtp_port: 587,
+                smtp_security: "starttls",
+                smtp_username: "",
+                smtp_password: "",
+                clear_smtp_password: false,
+                api_key: "",
+                clear_api_key: false,
+                mailgun_domain: "",
+                mailgun_region: "us",
+                postmark_stream: "",
+                require_email_verification: false,
+                send_welcome_email: false,
+                send_followed_reply_emails: false,
+            },
+        )
+        .unwrap();
+    let sitemap_origin_cfg = send_http(
+        addr,
+        "GET",
+        "/social/sitemap.xml",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(sitemap_origin_cfg.status, 200);
+    assert!(sitemap_origin_cfg
+        .body
+        .contains("<loc>https://getneotiler.com/social/threads/m4-macbook-pro-notes.1/</loc>"));
+
+    let subpath_robots = send_http(
+        addr,
+        "GET",
+        "/social/robots.txt",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(subpath_robots.status, 200);
+    assert!(subpath_robots.body.contains("Allow: /social/"));
+    assert!(subpath_robots.body.contains("Disallow: /social/admin"));
+    assert!(subpath_robots
+        .body
+        .contains("Sitemap: https://getneotiler.com/social/sitemap.xml"));
+
+    let subpath_rss = send_http(
+        addr,
+        "GET",
+        "/social/rss.xml",
+        None,
+        &[("Host", "getneotiler.com")],
+        None,
+    )
+    .await;
+    assert_eq!(subpath_rss.status, 200);
+    assert!(subpath_rss
+        .body
+        .contains("href=\"https://getneotiler.com/social/rss.xml\" rel=\"self\""));
+    assert!(subpath_rss
+        .body
+        .contains("<link>https://getneotiler.com/social/threads/m4-macbook-pro-notes.1/</link>"));
 
     let fallback_404 = send_http(
         addr,
