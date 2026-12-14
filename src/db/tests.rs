@@ -1026,7 +1026,7 @@ fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(schema_version, 22);
+    assert_eq!(schema_version, 23);
     let username_nocase_idx_exists: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_users_username_nocase'",
@@ -1108,4 +1108,58 @@ fn repairs_a_missing_v17_column_even_when_the_migration_is_marked_applied() {
         .unwrap();
     assert_eq!(username, "admin");
     assert!(email_unsub_token.is_empty());
+}
+
+#[test]
+fn accepted_solution_toggle_and_auto_clear_on_hide_or_delete() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "StrongPass1234")
+        .unwrap();
+    let forum_id = db.create_category("Support", "Help threads").unwrap();
+    let (tid, _) = db
+        .create_thread(
+            forum_id,
+            1,
+            "How to tile windows?",
+            None,
+            "Need help",
+            false,
+        )
+        .unwrap();
+    let (_, posts) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
+    let op_id = posts[0].id;
+    let r1 = db.add_reply(tid, 1, "First answer").unwrap();
+    let r2 = db.add_reply(tid, 1, "Second answer").unwrap();
+
+    // Opening post cannot be marked as solution.
+    assert!(db.toggle_post_solution(op_id, 1).unwrap().is_none());
+
+    // Mark r1, switch to r2, toggle r2 off.
+    assert_eq!(
+        db.toggle_post_solution(r1.id, 1).unwrap().map(|v| v.2),
+        Some(true)
+    );
+    let (thread, _) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
+    assert_eq!(thread.accepted_post_id, Some(r1.id));
+
+    assert_eq!(
+        db.toggle_post_solution(r2.id, 1).unwrap().map(|v| v.2),
+        Some(true)
+    );
+    let (thread, _) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
+    assert_eq!(thread.accepted_post_id, Some(r2.id));
+
+    // Hiding the accepted answer automatically clears accepted_post_id.
+    assert!(db.set_post_hidden(r2.id, 1, true).unwrap());
+    let (thread, _) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
+    assert_eq!(thread.accepted_post_id, None);
+
+    // Deleting the accepted answer automatically clears accepted_post_id.
+    assert_eq!(
+        db.toggle_post_solution(r1.id, 1).unwrap().map(|v| v.2),
+        Some(true)
+    );
+    assert!(db.delete_post(r1.id, 1).unwrap().is_some());
+    let (thread, _) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
+    assert_eq!(thread.accepted_post_id, None);
 }

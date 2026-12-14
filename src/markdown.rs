@@ -1,5 +1,7 @@
 use pulldown_cmark::{html, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{OnceLock, RwLock};
 
 /// Converts bare `http(s)://` URLs in text events into autolinks without
 /// touching code blocks, inline code, existing links, images, or raw HTML.
@@ -201,8 +203,38 @@ pub fn adjust_link_rel_for_origin(html: &str, origin: &str) -> String {
 /// Adds the forum mount prefix to local post images and versions migrated asset URLs
 /// so a CDN's cached 404 response cannot keep hiding a restored image.
 pub fn adjust_content_images_for_base_path(html: &str, base_path: &str, origin: &str) -> String {
+    rewrite_post_images(html, base_path, origin, None, false)
+}
+
+/// Prepares post images for display: normalizes mount prefix and asset versioning,
+/// replaces fallback `640x360` dimensions with real pixel dimensions for local uploads,
+/// and promotes the opening post's first image for fast LCP (`fetchpriority="high"`).
+pub fn enhance_post_images_for_display(
+    html: &str,
+    base_path: &str,
+    origin: &str,
+    uploads_dir: &Path,
+    eager_first_image: bool,
+) -> String {
+    rewrite_post_images(
+        html,
+        base_path,
+        origin,
+        Some(uploads_dir),
+        eager_first_image,
+    )
+}
+
+fn rewrite_post_images(
+    html: &str,
+    base_path: &str,
+    origin: &str,
+    uploads_dir: Option<&Path>,
+    eager_first_image: bool,
+) -> String {
     let mut out = String::with_capacity(html.len() + 32);
     let mut rest = html;
+    let mut image_index = 0usize;
     while let Some(start) = rest.find("<img ") {
         out.push_str(&rest[..start]);
         rest = &rest[start..];
@@ -212,6 +244,7 @@ pub fn adjust_content_images_for_base_path(html: &str, base_path: &str, origin: 
         };
         let mut tag = rest[..=end].to_string();
         rest = &rest[end + 1..];
+        let mut resolved_src_for_dims: Option<String> = None;
         if let Some(src) = quoted_attribute(&tag, "src").map(str::to_string) {
             let mut resolved_src = src.clone();
             if src.starts_with('/') && !src.starts_with("//") {
@@ -234,11 +267,162 @@ pub fn adjust_content_images_for_base_path(html: &str, base_path: &str, origin: 
                     tag.replace_range(position..position + needle.len(), &replacement);
                 }
             }
+            resolved_src_for_dims = Some(resolved_src);
         }
+        if let (Some(dir), Some(src)) = (uploads_dir, resolved_src_for_dims.as_deref()) {
+            let uses_fallback_dims = quoted_attribute(&tag, "width") == Some("640")
+                && quoted_attribute(&tag, "height") == Some("360");
+            if uses_fallback_dims {
+                if let Some((w, h)) = resolve_local_image_path(src, base_path, origin, dir)
+                    .and_then(|path| cached_image_dimensions(&path))
+                {
+                    if w > 0 && h > 0 {
+                        if let Some(pos) = tag.find("width=\"640\"") {
+                            tag.replace_range(
+                                pos..pos + "width=\"640\"".len(),
+                                &format!("width=\"{w}\""),
+                            );
+                        }
+                        if let Some(pos) = tag.find("height=\"360\"") {
+                            tag.replace_range(
+                                pos..pos + "height=\"360\"".len(),
+                                &format!("height=\"{h}\""),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        if eager_first_image && image_index == 0 {
+            if let Some(pos) = tag.find(" loading=\"lazy\"") {
+                tag.replace_range(pos..pos + " loading=\"lazy\"".len(), "");
+            } else if let Some(pos) = tag.find("loading=\"lazy\" ") {
+                tag.replace_range(pos..pos + "loading=\"lazy\" ".len(), "");
+            }
+            if !has_tag_attribute(&tag, "fetchpriority") {
+                insert_tag_attribute(&mut tag, " fetchpriority=\"high\"");
+            }
+        }
+        image_index += 1;
         out.push_str(&tag);
     }
     out.push_str(rest);
     out
+}
+
+fn image_dim_cache() -> &'static RwLock<HashMap<PathBuf, (u32, u32)>> {
+    static CACHE: OnceLock<RwLock<HashMap<PathBuf, (u32, u32)>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn cached_image_dimensions(path: &Path) -> Option<(u32, u32)> {
+    const MAX_CACHE_ENTRIES: usize = 4096;
+    if let Ok(guard) = image_dim_cache().read() {
+        if let Some(&dims) = guard.get(path) {
+            return Some(dims);
+        }
+    }
+    let dims = image::image_dimensions(path).ok()?;
+    if dims.0 == 0 || dims.1 == 0 {
+        return None;
+    }
+    if let Ok(mut guard) = image_dim_cache().write() {
+        if guard.len() >= MAX_CACHE_ENTRIES {
+            guard.clear();
+        }
+        guard.insert(path.to_path_buf(), dims);
+    }
+    Some(dims)
+}
+
+fn resolve_local_image_path(
+    src: &str,
+    base_path: &str,
+    origin: &str,
+    uploads_dir: &Path,
+) -> Option<PathBuf> {
+    let raw_path = if src.starts_with('/') && !src.starts_with("//") {
+        src
+    } else if let Some((origin_scheme, origin_authority)) = split_origin(origin) {
+        if !is_same_origin(src, origin_scheme, origin_authority) {
+            return None;
+        }
+        let after_scheme = src
+            .split_once("://")
+            .map(|(_, r)| r)
+            .or_else(|| src.strip_prefix("//"))?;
+        let slash_idx = after_scheme.find('/')?;
+        &after_scheme[slash_idx..]
+    } else {
+        return None;
+    };
+
+    let clean_path = raw_path.split(['?', '#']).next().unwrap_or_default();
+    let unprefixed = if !base_path.is_empty() {
+        clean_path
+            .strip_prefix(base_path)
+            .filter(|rest| rest.starts_with('/'))
+            .unwrap_or(clean_path)
+    } else {
+        clean_path
+    };
+
+    if let Some(id) = unprefixed.strip_prefix("/i/") {
+        let (filename, _) = crate::security::resolve_short_attachment(uploads_dir, id)?;
+        return Some(uploads_dir.join(filename));
+    }
+
+    if let Some(name) = unprefixed
+        .strip_prefix("/static/uploads/")
+        .or_else(|| unprefixed.strip_prefix("/uploads/"))
+    {
+        if is_safe_single_filename(name) {
+            let candidate = uploads_dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            let legacy = Path::new("static/uploads").join(name);
+            if legacy.is_file() {
+                return Some(legacy);
+            }
+        }
+        return None;
+    }
+
+    if let Some(rel) = unprefixed.strip_prefix("/assets/") {
+        if is_safe_relative_asset_path(rel) {
+            let candidate = uploads_dir.join("assets").join(rel);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+            let legacy = Path::new("static/assets").join(rel);
+            if legacy.is_file() {
+                return Some(legacy);
+            }
+        }
+        return None;
+    }
+
+    None
+}
+
+fn is_safe_single_filename(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && !name.contains('\0')
+}
+
+fn is_safe_relative_asset_path(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('/')
+        && !rel.contains('\\')
+        && !rel.contains('\0')
+        && rel
+            .split('/')
+            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 /// Adds a stable cache key to same-origin `/assets/` images after their files change routes.
@@ -849,5 +1033,41 @@ mod tests {
         let html = render_safe_markdown(md);
         let text = super::schema_plain_text_from_html(&html);
         assert_eq!(text, "Actual reply text");
+    }
+
+    #[test]
+    fn enhance_post_images_resolves_real_dimensions_and_promotes_first_image() {
+        let dir = std::env::temp_dir().join(format!(
+            "neoforum_md_img_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = image::RgbaImage::from_pixel(120, 200, image::Rgba([20, 40, 80, 255]));
+        img.save(dir.join("a-portrait1.png")).unwrap();
+
+        let rendered = render_safe_markdown(
+            "![portrait](/i/portrait1)\n\n![fallback](/uploads/not-on-disk.png)",
+        );
+        let enhanced = super::enhance_post_images_for_display(
+            &rendered,
+            "/social",
+            "https://example.test",
+            &dir,
+            true,
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert!(enhanced.contains("src=\"/social/i/portrait1\""));
+        assert!(enhanced.contains("width=\"120\""));
+        assert!(enhanced.contains("height=\"200\""));
+        assert!(enhanced.contains("fetchpriority=\"high\""));
+        // Second image keeps fallback dimensions and lazy loading.
+        assert!(enhanced.contains("src=\"/social/uploads/not-on-disk.png\""));
+        assert!(enhanced.contains("width=\"640\""));
+        assert!(enhanced.contains("height=\"360\""));
+        assert_eq!(enhanced.matches("loading=\"lazy\"").count(), 1);
     }
 }

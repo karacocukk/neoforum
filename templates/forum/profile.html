@@ -34,7 +34,7 @@
 <section class="nf-board profile-hub-hero">
   <div class="profile-hero-top">
     {% if profile.avatar_url != "" %}
-    <img class="profile-avatar profile-avatar-img" src="{{ profile.avatar_url }}" alt="{{ profile.username }}" />
+    <img class="profile-avatar profile-avatar-img" src="{{ profile.avatar_url }}" alt="{{ profile.username }}" width="68" height="68" />
     {% else %}
     <div class="profile-avatar" style="background: {{ profile.avatar_color }};" aria-hidden="true">{{ profile.initials }}</div>
     {% endif %}

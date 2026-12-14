@@ -203,6 +203,7 @@ pub struct ThreadSummary {
     pub is_pinned: bool,
     pub is_locked: bool,
     pub is_wiki: bool,
+    pub accepted_post_id: Option<i64>,
     pub needs_reply_slot: bool,
     pub trending_rank: Option<usize>,
     pub trending_score: f64,
@@ -210,6 +211,9 @@ pub struct ThreadSummary {
 }
 
 impl ThreadSummary {
+    pub fn is_solved(&self) -> bool {
+        self.accepted_post_id.is_some()
+    }
     pub fn url(&self) -> String {
         format!("/threads/{}.{}/", self.slug, self.id)
     }
@@ -288,6 +292,7 @@ pub struct ThreadDetail {
     pub category_id: i64,
     pub category_name: String,
     pub category_slug: String,
+    pub author_id: i64,
     pub author_name: String,
     pub view_count: i64,
     pub reply_count: i64,
@@ -295,12 +300,16 @@ pub struct ThreadDetail {
     pub is_pinned: bool,
     pub is_locked: bool,
     pub is_wiki: bool,
+    pub accepted_post_id: Option<i64>,
     pub created_display: String,
     pub created_at_raw: String,
     pub last_post_id: i64,
 }
 
 impl ThreadDetail {
+    pub fn is_solved(&self) -> bool {
+        self.accepted_post_id.is_some()
+    }
     pub fn url(&self) -> String {
         format!("/threads/{}.{}/", self.slug, self.id)
     }
@@ -389,6 +398,8 @@ pub struct PostView {
     pub is_bookmarked: bool,
     pub is_reported: bool,
     pub can_edit: bool,
+    pub is_accepted_answer: bool,
+    pub can_mark_solution: bool,
     pub total_reactions: i64,
     pub reaction_summary: String,
     pub reactions: Vec<ReactionCount>,

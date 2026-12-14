@@ -89,6 +89,7 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/forums/", get(forum::forum_list_page))
         .route("/forums/{slug_id}", get(forum::category_page_noslash))
         .route("/forums/{slug_id}/", get(forum::category_page))
+        .route("/forums/{slug_id}/rss.xml", get(forum::category_rss_xml))
         .route("/f/{slug}", get(forum::legacy_category_redirect))
         .route("/threads/{slug_id}", get(forum::thread_page_noslash))
         .route("/threads/{slug_id}/", get(forum::thread_page))
@@ -140,6 +141,10 @@ fn forum_routes(include_root: bool) -> Router<AppState> {
         .route("/posts/{id}/bookmark", post(actions::toggle_bookmark_htmx))
         .route("/posts/{id}/report", post(actions::report_post_htmx))
         .route("/posts/{id}/delete", post(actions::delete_post_action))
+        .route(
+            "/posts/{id}/solution",
+            post(actions::toggle_post_solution_action),
+        )
         .route("/posts/{id}/hide", post(actions::set_post_hidden_action))
         .route("/posts/{id}/restore", post(actions::restore_post_action))
         .route("/u/{username}", get(forum::user_profile_page))

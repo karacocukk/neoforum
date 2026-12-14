@@ -47,6 +47,7 @@ impl Db {
                 is_pinned INTEGER NOT NULL DEFAULT 0,
                 is_locked INTEGER NOT NULL DEFAULT 0,
                 is_wiki INTEGER NOT NULL DEFAULT 0,
+                accepted_post_id INTEGER,
                 created_at TEXT NOT NULL,
                 last_post_at TEXT NOT NULL,
                 last_poster_id INTEGER NOT NULL REFERENCES users(id)
@@ -383,6 +384,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (20, "tag_descriptions"),
         (21, "tag_colors"),
         (22, "case_insensitive_unique_usernames"),
+        (23, "thread_accepted_answer"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -582,6 +584,13 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         if version == 22 && !already_applied {
             conn.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_nocase ON users(username COLLATE NOCASE)",
+                [],
+            )?;
+        }
+        if version == 23 && !already_applied && !column_exists(conn, "threads", "accepted_post_id")?
+        {
+            conn.execute(
+                "ALTER TABLE threads ADD COLUMN accepted_post_id INTEGER",
                 [],
             )?;
         }

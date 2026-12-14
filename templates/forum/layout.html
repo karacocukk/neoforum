@@ -11,7 +11,7 @@
   {% block head %}{% endblock %}
   <link rel="stylesheet" href="{{ base_path }}/static/css/tokens.css?v=30" />
   <link rel="stylesheet" href="{{ base_path }}/static/css/components.css?v=2" />
-  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=107" />
+  <link rel="stylesheet" href="{{ base_path }}/static/css/forum.css?v=108" />
   {% block head_extra %}{% endblock %}
   <script src="{{ base_path }}/static/js/theme_init.js?v=1"></script>
   <script src="{{ base_path }}/static/js/htmx.min.js?v=2.0.4" defer></script>
@@ -29,7 +29,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
         </button>
         <a href="{{ base_path }}/" class="mobile-brand" aria-label="{{ site_name }} Home">
-          {% if logo_url != "" %}<img class="brand-logo" src="{{ logo_url }}" alt="{{ site_name }}" />{% else %}<img class="brand-logo" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" />{% endif %}
+          {% if logo_url != "" %}<img class="brand-logo" src="{{ logo_url }}" alt="{{ site_name }}" width="38" height="38" />{% else %}<img class="brand-logo" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" width="38" height="38" />{% endif %}
           <span class="masthead-wordmark masthead-wordmark-full">{{ site_name }}</span>
           <span class="masthead-wordmark masthead-wordmark-short">{{ ui.mobile_brand_short }}</span>
         </a>
@@ -43,7 +43,7 @@
           </button>
           {% if account_name != ui.sign_in %}
           <a href="{{ base_path }}/u/{{ account_name }}" class="mobile-icon-btn mobile-profile-link" aria-label="{{ account_name }}" title="{{ account_name }}">
-            {% if account_avatar_url != "" %}<img class="account-avatar" src="{{ account_avatar_url }}" alt="" />{% else %}<span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>{% endif %}
+            {% if account_avatar_url != "" %}<img class="account-avatar" src="{{ account_avatar_url }}" alt="" width="26" height="26" />{% else %}<span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>{% endif %}
           </a>
           {% else %}
           <a href="{{ base_path }}/login" class="mobile-sign-in">{{ ui.sign_in }}</a>
@@ -64,7 +64,7 @@
         <div class="mobile-menu-drawer-header">
           <a href="{{ base_path }}/" class="mobile-menu-drawer-brand" aria-label="{{ site_name }}">
             {% if logo_url != "" %}
-            <img class="mobile-menu-drawer-logo" src="{{ logo_url }}" alt="" />
+            <img class="mobile-menu-drawer-logo" src="{{ logo_url }}" alt="" width="32" height="32" />
             {% else %}
             <span class="mobile-menu-drawer-monogram" aria-hidden="true">{{ site_name.chars().next().unwrap_or('N') }}</span>
             {% endif %}
@@ -78,7 +78,7 @@
           <div class="container mobile-menu-drawer-inner">
             {% if ui.site_nav_show_home || ui.site_nav_show_top || ui.site_nav_show_guides || !ui.mobile_site_custom_nav_links.is_empty() %}
             <section class="mobile-menu-section">
-              <h2 class="mobile-menu-section-label">{{ ui.aria_primary_navigation }}</h2>
+              <p class="mobile-menu-section-label">{{ ui.aria_primary_navigation }}</p>
               <nav class="mobile-primary-nav" aria-label="{{ ui.aria_primary_navigation }}">
                 {% if ui.site_nav_show_home %}
                 <a href="{{ base_path }}/" class="mobile-drawer-link{% if ui.site_home_active %} is-active{% endif %}"{% if ui.site_home_active %} aria-current="page"{% endif %}>
@@ -109,7 +109,7 @@
             {% endif %}
             {% if !ui.category_subnav_links.is_empty() %}
             <section class="mobile-menu-section">
-              <h2 class="mobile-menu-section-label">{{ ui.mobile_forums_categories }}</h2>
+              <p class="mobile-menu-section-label">{{ ui.mobile_forums_categories }}</p>
               <nav class="mobile-category-nav" aria-label="{{ ui.aria_forum_navigation }}">
                 {% for link in ui.category_subnav_links %}
                 <a href="{{ link.url }}" class="mobile-drawer-link{% if ui.active_category_id == link.id %} is-active{% endif %}"{% if ui.active_category_id == link.id %} aria-current="page"{% endif %}>
@@ -121,7 +121,7 @@
             </section>
             {% endif %}
             <section class="mobile-menu-section">
-              <h2 class="mobile-menu-section-label">{{ ui.mobile_member_actions }}</h2>
+              <p class="mobile-menu-section-label">{{ ui.mobile_member_actions }}</p>
               <div class="mobile-member-actions">
                 {% if account_name != ui.sign_in %}
                 <a href="{{ base_path }}/notifications" class="mobile-drawer-link mobile-member-notifications{% if active_tab == "notifications" %} is-active{% endif %}"{% if active_tab == "notifications" %} aria-current="page"{% endif %} aria-label="{{ ui.notifications_title }}" title="{{ ui.notifications_title }}">
@@ -167,9 +167,9 @@
       <div class="container masthead-inner">
         <a href="{{ base_path }}/" class="masthead-brand" aria-label="{{ site_name }} Home">
           {% if logo_url != "" %}
-          <img class="brand-logo" src="{{ logo_url }}" alt="{{ site_name }}" />
+          <img class="brand-logo" src="{{ logo_url }}" alt="{{ site_name }}" width="38" height="38" />
           {% else %}
-          <img class="brand-logo" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" />
+          <img class="brand-logo" src="{{ base_path }}/static/img/neoforum-icon.png" alt="" width="38" height="38" />
           {% endif %}
           <span class="masthead-wordmark">{{ site_name }}</span>
         </a>
@@ -220,7 +220,7 @@
           {% if is_admin || account_name != ui.sign_in %}
           <a href="{{ base_path }}/u/{{ account_name }}" class="header-profile-link">
             {% if account_avatar_url != "" %}
-            <img class="account-avatar" src="{{ account_avatar_url }}" alt="{{ account_name }}" />
+            <img class="account-avatar" src="{{ account_avatar_url }}" alt="{{ account_name }}" width="26" height="26" />
             {% else %}
             <span class="account-avatar" aria-hidden="true">{{ account_name.chars().next().unwrap_or('U') }}</span>
             {% endif %}

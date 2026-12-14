@@ -456,14 +456,16 @@ pub(crate) async fn add_reply_htmx(
                     }
                 }
             }
-            post.body_html = crate::markdown::adjust_content_images_for_base_path(
-                &crate::markdown::adjust_link_rel_for_origin(
-                    &post.body_html,
-                    &crate::web::forum::seo_public_origin_url(&state, &headers),
-                ),
+            let origin = crate::web::forum::seo_public_origin_url(&state, &headers);
+            post.body_html = crate::markdown::enhance_post_images_for_display(
+                &crate::markdown::adjust_link_rel_for_origin(&post.body_html, &origin),
                 &state.base_path,
-                &crate::web::forum::seo_public_origin_url(&state, &headers),
+                &origin,
+                &state.uploads_dir,
+                false,
             );
+            post.can_mark_solution =
+                !post.is_first_post && !post.is_hidden && (can_moderate || post.is_op);
             render_html(PostPartial {
                 ui: ui_text(&state),
                 base_path: state.base_path.clone(),
@@ -1642,5 +1644,69 @@ pub(crate) async fn report_post_htmx(
         }),
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => db_error_response(&state, err, "toggle_post_report"),
+    }
+}
+
+pub(crate) async fn toggle_post_solution_action(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(post_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let ip = client_ip(&headers, Some(peer));
+    if let Err(retry_after) =
+        state
+            .rate_limiter
+            .check(&ip, "post", POST_RATE_LIMIT, POST_RATE_WINDOW)
+    {
+        return rate_limited_response(retry_after, ui_text(&state).error_rate_limited);
+    }
+    let target = match state.db.get_post_solution_target(post_id) {
+        Ok(Some(target)) => target,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                ui_text(&state).error_discussion_not_found,
+            )
+                .into_response();
+        }
+        Err(err) => return db_error_response(&state, err, "get_post_solution_target"),
+    };
+    let actor = ctx.actor();
+    let can_moderate = can_moderate_post(&state, &ctx, post_id);
+    if !can_moderate
+        && !state
+            .db
+            .can_view_thread(target.thread_id, actor)
+            .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if target.post_number <= 1 || target.post_is_hidden {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let is_allowed_op =
+        !ctx.is_banned && target.thread_author_id == ctx.user_id && !target.thread_is_locked;
+    if !can_moderate && !is_allowed_op {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match state.db.toggle_post_solution(post_id, ctx.user_id) {
+        Ok(Some(_)) => Redirect::to(&state.url(&format!("/posts/{post_id}"))).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(err) => db_error_response(&state, err, "toggle_post_solution"),
     }
 }

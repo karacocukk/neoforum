@@ -496,6 +496,7 @@ pub(crate) async fn installation_guard(
         || path == "/healthz"
         || path == "/robots.txt"
         || path == "/rss.xml"
+        || path.ends_with("/rss.xml")
         || path == "/sitemap.xml"
         || path.starts_with("/static/");
     if !bypass && !state.db.has_admin().unwrap_or(false) {

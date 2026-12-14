@@ -2,6 +2,20 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [1.0.8] - 2026-12-14
+
+### Added
+
+- **Solved threads & Accepted Answers (`QAPage` schema):** Thread authors (on unlocked threads) and moderators/admins can mark or unmark a reply as the accepted solution via `POST /posts/{id}/solution` (backed by schema v23 `threads.accepted_post_id`). Solved threads show a `Solved` badge in thread lists and headers, a `Jump to solution` button, an `Accepted solution` highlight card, a per-forum `?status=solved` filter, audit logging, automatic clearing when the accepted post is hidden/deleted/purged, and Google-compliant `QAPage` (`Question` + `acceptedAnswer` + `suggestedAnswer`) JSON-LD structured data.
+- **Built-in `/robots.txt`, `/rss.xml`, and per-forum RSS (`/forums/{slug}.{id}/rss.xml`):** Added RSS 2.0 feeds with `atom:link`, `dc:creator`, RFC 2822 `pubDate`, strict guest-visibility enforcement, canonical slug redirects, and `<link rel="alternate" type="application/rss+xml">` auto-discovery on site and forum pages.
+- **`ProfilePage` JSON-LD for active public member profiles:** Non-banned members with visible public activity receive `ProfilePage` (`mainEntity: Person`, `dateCreated`, `WriteAction`) and `BreadcrumbList` JSON-LD plus Open Graph profile metadata; empty, private-only, and banned profiles stay `noindex, follow`.
+
+### Performance & SEO
+
+- **Real local image dimensions & LCP optimization:** Local post attachments (`/i/{id}`, `/static/uploads/...`, `/assets/...`) now emit their real pixel `width` and `height` (via cached image header inspection) instead of hardcoded `640x360` fallbacks, preventing layout shifts (CLS) on portrait/square uploads. The opening post's first image is promoted with `fetchpriority="high"` (eager loading) for faster LCP while remaining images stay `loading="lazy"`.
+- **Cleaner structured data & HTML semantics:** Strip filename-like image `alt` strings (such as `Ekran Resmi ....png`) from plain text, meta descriptions, RSS summaries, and JSON-LD `text`; omit quoted `<blockquote>` blocks from JSON-LD `text` and image extraction; support multi-image arrays in `DiscussionForumPosting`/`Comment` schema; add explicit `width`/`height` attributes to logo and avatar images; replace hidden mobile drawer `<h2>` labels with `<p>` elements for a cleaner `H1 → H2` document outline; capitalize the `Messages` label in post author metadata.
+- **Subpath-consistent `/sitemap.xml`:** Use `seo_public_base_url` consistently when `site_base_url` omits `NEOFORUM_BASE_PATH`, emit full UTC ISO-8601 `lastmod` timestamps, and remove deprecated `<changefreq>` and `<priority>` elements.
+
 ## [1.0.7] - 2026-12-13
 
 ### Security

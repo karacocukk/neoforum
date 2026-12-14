@@ -1,7 +1,7 @@
-<article id="post-{{ post.id }}" class="post-card">
+<article id="post-{{ post.id }}" class="post-card{% if post.is_accepted_answer %} is-solution{% endif %}">
   <aside class="post-author-col">
     {% if post.author_avatar_url != "" %}
-    <img class="post-avatar" src="{{ post.author_avatar_href(base_path) }}" alt="{{ post.author_name }}" loading="lazy" />
+    <img class="post-avatar" src="{{ post.author_avatar_href(base_path) }}" alt="{{ post.author_name }}" width="74" height="74" loading="lazy" />
     {% else %}
     <div class="post-avatar" style="background: {{ post.author_color }};" aria-hidden="true">{{ post.author_initials }}</div>
     {% endif %}
@@ -21,6 +21,12 @@
   <div class="post-content-col">
     <header class="post-head">
       <div class="post-time-wrap">
+        {% if post.is_accepted_answer %}
+        <span class="post-solution-badge">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          {{ ui.accepted_solution }}
+        </span>
+        {% endif %}
         <time class="post-time" datetime="{{ post.created_at_raw }}" data-local-time title="{{ post.created_exact }}">{{ post.created_ago }}</time>
         {% match post.edited_ago %}
         {% when Some with (edited) %}
@@ -94,9 +100,18 @@
       {% endif %}
     </div>
 
-    {% if account_name != ui.sign_in || post.can_edit || (!post.is_first_post && (can_moderate || (!thread_locked && account_name == post.author_name))) %}
+    {% if account_name != ui.sign_in || post.can_edit || post.can_mark_solution || (!post.is_first_post && (can_moderate || (!thread_locked && account_name == post.author_name))) %}
     <footer class="post-footer">
       <div class="post-footer-left">
+        {% if post.can_mark_solution %}
+        <form method="post" action="{{ base_path }}/posts/{{ post.id }}/solution" class="mod-inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="nf-post-btn{% if post.is_accepted_answer %} nf-post-btn-solution-active{% else %} nf-post-btn-solution{% endif %}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>{% if post.is_accepted_answer %}{{ ui.unmark_solution }}{% else %}{{ ui.mark_solution }}{% endif %}</span>
+          </button>
+        </form>
+        {% endif %}
         {% if post.can_edit %}
         <a href="{{ base_path }}/posts/{{ post.id }}/edit" class="nf-post-btn">{{ ui.edit_post_btn }}</a>
         {% endif %}

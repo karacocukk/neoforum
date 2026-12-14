@@ -1,6 +1,6 @@
 <article class="thread-row{% if t.is_pinned %} is-pinned{% endif %}{% if account_name != ui.sign_in %}{% if t.is_unread %} is-unread{% else %} is-read{% endif %}{% endif %}">
   {% if t.author_avatar_url != "" %}
-  <img class="thread-avatar" src="{{ t.author_avatar_href(base_path) }}" alt="{{ t.author_name }}" loading="lazy" />
+  <img class="thread-avatar" src="{{ t.author_avatar_href(base_path) }}" alt="{{ t.author_name }}" width="44" height="44" loading="lazy" />
   {% else %}
   <div class="thread-avatar" style="background: {{ t.author_color }};" aria-hidden="true">{{ t.author_initials }}</div>
   {% endif %}
@@ -36,6 +36,12 @@
         {% for tag in t.extra_tags() %}
         <a href="{{ t.tag_href(base_path, tag) }}" class="nf-prefix nf-prefix-{{ t.tag_tone(tag) }}">{{ tag }}</a>
         {% endfor %}
+      </span>
+      {% endif %}
+      {% if t.is_solved() %}
+      <span class="meta-pill-solved">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        {{ ui.solved_badge }}
       </span>
       {% endif %}
       {% if t.is_locked %}
@@ -74,7 +80,7 @@
       <span class="latest-user">{{ t.last_poster_name }}</span>
     </div>
     {% if t.last_poster_avatar_url != "" %}
-    <img class="mini-avatar" src="{{ t.last_poster_avatar_href(base_path) }}" alt="{{ t.last_poster_name }}" loading="lazy" />
+    <img class="mini-avatar" src="{{ t.last_poster_avatar_href(base_path) }}" alt="{{ t.last_poster_name }}" width="30" height="30" loading="lazy" />
     {% else %}
     <div class="mini-avatar" style="background: {{ t.last_poster_color }};" aria-hidden="true">{{ t.last_poster_initials }}</div>
     {% endif %}

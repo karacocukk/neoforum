@@ -22,8 +22,9 @@ use crate::models::{
 use crate::permissions::Actor;
 
 pub type UserProfileBundle = (UserProfile, Vec<ThreadSummary>, Vec<ProfilePostSummary>);
+pub use moderation::PostSolutionTarget;
 pub use tags::TagMetadata;
-pub use threads::ViewTracker;
+pub use threads::{RssThreadEntry, ViewTracker};
 pub use users::AccountDeletionResult;
 
 #[derive(Debug, Clone)]

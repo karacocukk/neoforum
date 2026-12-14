@@ -1431,6 +1431,7 @@ fn normalize_category_status(raw: Option<&str>) -> &'static str {
     match raw.map(str::trim).unwrap_or("") {
         "unanswered" => "unanswered",
         "guides" => "guides",
+        "solved" => "solved",
         _ => "",
     }
 }
@@ -1511,6 +1512,7 @@ fn build_forum_filter_panel(
     }
 
     let unanswered_count = all_threads.iter().filter(|t| t.reply_count == 0).count();
+    let solved_count = all_threads.iter().filter(|t| t.is_solved()).count();
     let guides_count = all_threads.iter().filter(|t| t.is_wiki).count();
     let mut status_options = vec![
         ForumFilterLink {
@@ -1528,6 +1530,15 @@ fn build_forum_filter_panel(
             tone: None,
         },
     ];
+    if solved_count > 0 || active_status == "solved" {
+        status_options.push(ForumFilterLink {
+            label: ui.solved_badge.clone(),
+            url: build_category_filter_url(base_url, active_sort, active_prefix, "solved"),
+            active: active_status == "solved",
+            count: Some(solved_count),
+            tone: None,
+        });
+    }
     if guides_count > 0 || active_status == "guides" {
         status_options.push(ForumFilterLink {
             label: ui.nav_guides.clone(),
@@ -1687,6 +1698,7 @@ pub(crate) async fn category_page(
                         .is_some_and(|p| p.eq_ignore_ascii_case(&active_prefix));
                 let status_ok = match active_status {
                     "unanswered" => thread.reply_count == 0,
+                    "solved" => thread.is_solved(),
                     "guides" => thread.is_wiki,
                     _ => true,
                 };
@@ -2045,6 +2057,16 @@ pub(crate) async fn thread_page(
         .iter()
         .filter(|post| !post.is_first_post && !post.is_hidden)
         .count();
+    let accepted_post_with_page = thread.accepted_post_id.and_then(|accepted_id| {
+        all_posts
+            .iter()
+            .enumerate()
+            .find(|(_, post)| post.id == accepted_id && !post.is_first_post && !post.is_hidden)
+            .map(|(index, post)| ((index / POSTS_PER_PAGE) + 1, post.clone()))
+    });
+    if accepted_post_with_page.is_none() {
+        thread.accepted_post_id = None;
+    }
     let (mut posts, pagination) = paginate_vec(
         all_posts,
         q.page,
@@ -2101,15 +2123,22 @@ pub(crate) async fn thread_page(
     } else {
         Vec::new()
     };
+    let can_mark_thread_solution = can_moderate_this_thread
+        || (!thread.is_locked
+            && !actor.is_banned
+            && chrome.session.user_id == Some(thread.author_id));
     for post in &mut posts {
         post.is_bookmarked = bookmarked.contains(&post.id);
         post.is_reported = reported.contains(&post.id);
         post.can_edit =
             can_moderate_this_thread || actor.can_edit_post(post.author_id, thread.is_locked);
-        post.body_html = crate::markdown::adjust_content_images_for_base_path(
+        post.can_mark_solution = can_mark_thread_solution && !post.is_first_post && !post.is_hidden;
+        post.body_html = crate::markdown::enhance_post_images_for_display(
             &crate::markdown::adjust_link_rel_for_origin(&post.body_html, &public_origin),
             &state.base_path,
             &public_origin,
+            &state.uploads_dir,
+            post.is_first_post,
         )
         .replace(
             "<blockquote class=\"nf-quote\">",
@@ -2266,7 +2295,113 @@ pub(crate) async fn thread_page(
             Some(comment)
         })
         .collect::<Vec<_>>();
+    let build_answer_schema =
+        |post: &crate::models::PostView, page_num: usize| -> Option<serde_json::Value> {
+            let unquoted_html = crate::markdown::strip_quote_blocks(&post.body_html);
+            let images: Vec<String> = all_image_sources(&unquoted_html)
+                .into_iter()
+                .map(|image| absolute_asset_url(&public_base, &image, &state.base_path))
+                .collect();
+            let clean_text = crate::markdown::schema_plain_text_from_html(&post.body_html);
+            let text = if !clean_text.is_empty() {
+                clean_text
+            } else {
+                post.body_text.trim().to_string()
+            };
+            if text.is_empty() {
+                return None;
+            }
+            let answer_url = if page_num > 1 {
+                format!("{thread_base_url}?page={page_num}#post-{}", post.id)
+            } else {
+                format!("{thread_base_url}#post-{}", post.id)
+            };
+            let mut answer = serde_json::json!({
+                "@type": "Answer",
+                "@id": &answer_url,
+                "url": &answer_url,
+                "text": text,
+                "datePublished": &post.created_at_raw,
+                "upvoteCount": post.total_reactions,
+                "author": {
+                    "@type": "Person",
+                    "name": &post.author_name,
+                    "url": canonical_page_url(
+                        &state,
+                        &headers,
+                        &state.url(&format!("/u/{}", post.author_name)),
+                    )
+                }
+            });
+            if let Some(edited_at) = post
+                .edited_at_raw
+                .as_deref()
+                .filter(|edited| !edited.is_empty() && *edited != post.created_at_raw)
+            {
+                answer["dateModified"] = serde_json::json!(edited_at);
+            }
+            if let Some(image_value) = schema_image_value(&images) {
+                answer["image"] = image_value;
+            }
+            Some(answer)
+        };
+    let accepted_answer_schema = accepted_post_with_page
+        .as_ref()
+        .and_then(|(page_num, post)| build_answer_schema(post, *page_num));
     let schema_json = opening_post.map_or_else(String::new, |opening_post| {
+        if let (Some((_, accepted_post)), Some(accepted_answer)) =
+            (accepted_post_with_page.as_ref(), accepted_answer_schema)
+        {
+            let suggested_answers: Vec<serde_json::Value> = posts
+                .iter()
+                .filter(|post| {
+                    !post.is_first_post && !post.is_hidden && post.id != accepted_post.id
+                })
+                .filter_map(|post| build_answer_schema(post, pagination.current_page))
+                .collect();
+            let mut question = serde_json::json!({
+                "@type": "Question",
+                "@id": format!("{thread_base_url}#question"),
+                "name": &thread.title,
+                "url": &thread_base_url,
+                "datePublished": &opening_post.created_at_raw,
+                "dateModified": &date_modified,
+                "answerCount": visible_reply_count,
+                "upvoteCount": thread.reaction_count,
+                "author": {
+                    "@type": "Person",
+                    "name": &opening_post.author_name,
+                    "url": canonical_page_url(
+                        &state,
+                        &headers,
+                        &state.url(&format!("/u/{}", opening_post.author_name)),
+                    )
+                },
+                "acceptedAnswer": accepted_answer
+            });
+            if let Some(question_obj) = question.as_object_mut() {
+                if !opening_post_text.trim().is_empty() {
+                    question_obj.insert("text".into(), serde_json::json!(&opening_post_text));
+                }
+                if let Some(image_value) = schema_image_value(&opening_post_images) {
+                    question_obj.insert("image".into(), image_value);
+                }
+                if !suggested_answers.is_empty() {
+                    question_obj.insert(
+                        "suggestedAnswer".into(),
+                        serde_json::json!(suggested_answers),
+                    );
+                }
+            }
+            let qa_schema = serde_json::json!({
+                "@context": "https://schema.org",
+                "@type": "QAPage",
+                "@id": &thread_base_url,
+                "url": &canonical_url,
+                "mainEntity": question
+            });
+            return json_ld(qa_schema);
+        }
         let mut schema = serde_json::json!({
             "@context": "https://schema.org",
             "@type": "DiscussionForumPosting",
@@ -2681,23 +2816,15 @@ pub(crate) async fn robots_txt(State(state): State<AppState>, headers: HeaderMap
         .into_response()
 }
 
-pub(crate) async fn rss_xml(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    const RSS_ITEM_LIMIT: usize = 30;
-    let items = match state.db.list_public_rss_threads(RSS_ITEM_LIMIT) {
-        Ok(v) => v,
-        Err(err) => return db_error_response(&state, err, "rss_threads"),
-    };
-    let stats = default_stats(&state.db);
-    let (site_name, _) = branded(&state);
-    let ui = ui_text(&state);
-    let base = seo_public_base_url(&state, &headers);
-    let root = base.trim_end_matches('/');
-    let feed_url = format!("{root}/rss.xml");
-    let description = if stats.site_tagline.trim().is_empty() {
-        site_name.as_str()
-    } else {
-        stats.site_tagline.trim()
-    };
+fn render_rss_response(
+    title: &str,
+    channel_link: &str,
+    feed_url: &str,
+    description: &str,
+    locale: &str,
+    root: &str,
+    items: Vec<crate::db::RssThreadEntry>,
+) -> Response {
     let last_build_date = items
         .first()
         .and_then(|item| format_rss_pub_date(&item.created_at))
@@ -2707,11 +2834,11 @@ pub(crate) async fn rss_xml(State(state): State<AppState>, headers: HeaderMap) -
     xml.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     xml.push_str("<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n");
     xml.push_str("  <channel>\n");
-    xml.push_str(&format!("    <title>{}</title>\n", xml_escape(&site_name)));
-    xml.push_str(&format!("    <link>{}/</link>\n", xml_escape(root)));
+    xml.push_str(&format!("    <title>{}</title>\n", xml_escape(title)));
+    xml.push_str(&format!("    <link>{}</link>\n", xml_escape(channel_link)));
     xml.push_str(&format!(
         "    <atom:link href=\"{}\" rel=\"self\" type=\"application/rss+xml\" />\n",
-        xml_escape(&feed_url)
+        xml_escape(feed_url)
     ));
     xml.push_str(&format!(
         "    <description>{}</description>\n",
@@ -2719,7 +2846,7 @@ pub(crate) async fn rss_xml(State(state): State<AppState>, headers: HeaderMap) -
     ));
     xml.push_str(&format!(
         "    <language>{}</language>\n",
-        xml_escape(&ui.locale)
+        xml_escape(locale)
     ));
     xml.push_str(&format!(
         "    <lastBuildDate>{}</lastBuildDate>\n",
@@ -2768,6 +2895,118 @@ pub(crate) async fn rss_xml(State(state): State<AppState>, headers: HeaderMap) -
         xml,
     )
         .into_response()
+}
+
+pub(crate) async fn rss_xml(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    const RSS_ITEM_LIMIT: usize = 30;
+    let items = match state.db.list_public_rss_threads(RSS_ITEM_LIMIT) {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "rss_threads"),
+    };
+    let stats = default_stats(&state.db);
+    let (site_name, _) = branded(&state);
+    let ui = ui_text(&state);
+    let base = seo_public_base_url(&state, &headers);
+    let root = base.trim_end_matches('/');
+    let channel_link = format!("{root}/");
+    let feed_url = format!("{root}/rss.xml");
+    let description = if stats.site_tagline.trim().is_empty() {
+        site_name.as_str()
+    } else {
+        stats.site_tagline.trim()
+    };
+    render_rss_response(
+        &site_name,
+        &channel_link,
+        &feed_url,
+        description,
+        &ui.locale,
+        root,
+        items,
+    )
+}
+
+pub(crate) async fn category_rss_xml(
+    State(state): State<AppState>,
+    Path(slug_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    const RSS_ITEM_LIMIT: usize = 30;
+    let cat_id = parse_dot_id(&slug_id);
+    if cat_id <= 0 {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let public_nodes = match state
+        .db
+        .list_categories_for(crate::permissions::Actor::default())
+    {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "category_rss_nodes"),
+    };
+    let Some(cat) = public_nodes
+        .iter()
+        .find(|c| c.id == cat_id && (c.is_forum() || c.is_category()))
+        .cloned()
+    else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let expected_segment = format!("{}.{}", cat.slug, cat.id);
+    if slug_id != expected_segment {
+        return Redirect::permanent(&state.url(&format!("/forums/{expected_segment}/rss.xml")))
+            .into_response();
+    }
+    let mut target_ids = HashSet::new();
+    if cat.is_forum() {
+        target_ids.insert(cat.id);
+    } else {
+        for node in &public_nodes {
+            if !node.is_forum() {
+                continue;
+            }
+            let mut cursor = node.parent_id;
+            while let Some(pid) = cursor {
+                if pid == cat.id {
+                    target_ids.insert(node.id);
+                    break;
+                }
+                cursor = public_nodes
+                    .iter()
+                    .find(|parent| parent.id == pid)
+                    .and_then(|parent| parent.parent_id);
+            }
+        }
+    }
+    let items = match state
+        .db
+        .list_public_rss_threads_in_categories(Some(&target_ids), RSS_ITEM_LIMIT)
+    {
+        Ok(v) => v,
+        Err(err) => return db_error_response(&state, err, "category_rss_threads"),
+    };
+    let stats = default_stats(&state.db);
+    let (site_name, _) = branded(&state);
+    let ui = ui_text(&state);
+    let base = seo_public_base_url(&state, &headers);
+    let root = base.trim_end_matches('/');
+    let channel_title = format!("{} | {}", cat.name, site_name);
+    let channel_link = format!("{root}/forums/{expected_segment}/");
+    let feed_url = format!("{root}/forums/{expected_segment}/rss.xml");
+    let description = if !cat.description.trim().is_empty() {
+        cat.description.trim()
+    } else if !stats.site_tagline.trim().is_empty() {
+        stats.site_tagline.trim()
+    } else {
+        channel_title.as_str()
+    };
+    render_rss_response(
+        &channel_title,
+        &channel_link,
+        &feed_url,
+        description,
+        &ui.locale,
+        root,
+        items,
+    )
 }
 
 #[cfg(test)]

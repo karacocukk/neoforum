@@ -110,10 +110,10 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Clear list views for latest, new, unanswered, popular, and followed content.
 - [x] Generate dynamic per-thread meta descriptions from the opening post (HTML-stripped, ~155 characters) and streamline thread page titles to `Thread Title | Site Name`.
 - [x] Add Open Graph (`og:*`) and Twitter/X Card meta tags on thread, forum, and homepage pages for social previews.
-- [x] Expand thread JSON-LD structured data with opening-post `text`, `dateModified`, multi-image support, quote/filename-alt cleanup, and visible `comment` entries (including reaction counts) on `DiscussionForumPosting`, plus `ProfilePage` JSON-LD for active public profiles and `BreadcrumbList` schema on thread, forum, and profile pages.
-- [x] Provide built-in `/robots.txt`, `/rss.xml` (with `<link rel="alternate">` discovery), and subpath-aware `/sitemap.xml` with UTC ISO-8601 `lastmod` timestamps.
+- [x] Expand thread JSON-LD structured data with opening-post `text`, `dateModified`, multi-image support, quote/filename-alt cleanup, and visible `comment` entries (including reaction counts) on `DiscussionForumPosting`, automatic `QAPage` schema for solved threads with accepted answers, `ProfilePage` JSON-LD for active public profiles, and `BreadcrumbList` schema on thread, forum, and profile pages.
+- [x] Provide built-in `/robots.txt`, `/rss.xml`, per-forum `/forums/{slug}.{id}/rss.xml` (with `<link rel="alternate">` discovery), and subpath-aware `/sitemap.xml` with UTC ISO-8601 `lastmod` timestamps.
 - [x] Apply `rel="ugc"` only to external links (omitting it on relative and same-origin internal links) and add `rel="nofollow"` to sort/filter query URLs (such as `?view=reaction_score`).
-- [x] Emit explicit `width`, `height`, and `loading="lazy"` attributes on rendered post images to prevent layout shift (CLS); use safe dimensions when source dimensions are unavailable.
+- [x] Emit real pixel `width`/`height` dimensions for local uploaded images (with safe fallback dimensions when unavailable), promote the opening post's first image with `fetchpriority="high"` for LCP, keep subsequent images `loading="lazy"`, and include explicit dimensions on avatars and logos to prevent layout shift (CLS).
 
 ## Phase 2 — Production readiness and migration
 

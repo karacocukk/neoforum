@@ -482,9 +482,15 @@ async fn full_forum_http_lifecycle_works_end_to_end() {
     assert!(thread_page
         .body
         .contains("href=\"http://seo.example.test/threads/hello-neoforum.1/\""));
-    assert!(thread_page.body.contains("loading=\"lazy\""));
+    assert!(thread_page.body.contains("fetchpriority=\"high\""));
     assert!(thread_page.body.contains("width=\"640\""));
     assert!(thread_page.body.contains("height=\"360\""));
+    assert!(!thread_page
+        .body
+        .contains("<h2 class=\"mobile-menu-section-label\">"));
+    assert!(thread_page
+        .body
+        .contains("<p class=\"mobile-menu-section-label\">"));
     assert!(thread_page.body.contains("href=\"/forums/rust.1/\""));
     assert!(!thread_page
         .body
@@ -4299,4 +4305,296 @@ async fn subpath_root_healthz_htmx_polling_and_mention_word_boundaries_work() {
     assert!(home.body.contains("data-notif-badge-source"));
     assert!(home.body.contains("hx-swap=\"innerHTML\""));
     assert!(home.body.contains("data-notif-badge-mirror"));
+}
+
+#[tokio::test]
+async fn solved_threads_emit_qapage_schema_enforce_permissions_and_support_forum_rss() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "strong-pass-1234")
+        .unwrap();
+    let uploads_dir = std::env::temp_dir().join(format!(
+        "neoforum_v108_test_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&uploads_dir).unwrap();
+    image::RgbaImage::from_pixel(120, 200, image::Rgba([10, 120, 90, 255]))
+        .save(uploads_dir.join("a-portrait9.png"))
+        .unwrap();
+
+    let public_forum = create_test_forum(&db, "Support Desk", "members", "members");
+    let staff_forum = db
+        .create_node(
+            1,
+            &NodeInput {
+                node_type: "forum",
+                parent_id: None,
+                name: "Staff Notes",
+                custom_slug: None,
+                description: "Staff-only forum",
+                sort_order: None,
+                display_in_list: true,
+                allow_posting: true,
+                view_access: "staff",
+                post_access: "staff",
+                reply_access: "staff",
+                link_url: "",
+                subnav_enabled: false,
+                subnav_label: "",
+                subnav_order: 0,
+            },
+        )
+        .unwrap();
+    let alice_id = db
+        .register_user("alice", "alice@example.test", "strong-pass-alice")
+        .unwrap();
+    let bob_id = db
+        .register_user("bob", "bob@example.test", "strong-pass-bob")
+        .unwrap();
+    db.register_user("carol", "carol@example.test", "strong-pass-carol")
+        .unwrap();
+
+    let (tid, slug) = db
+        .create_thread(
+            public_forum,
+            alice_id,
+            "How do I enable trackpad gestures?",
+            None,
+            "Question body ![portrait](/i/portrait9)",
+            false,
+        )
+        .unwrap();
+    let (_, initial_posts) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
+    let op_id = initial_posts[0].id;
+    let reply1 = db
+        .add_reply(tid, bob_id, "Open Preferences and toggle Trackpad Bridge.")
+        .unwrap();
+    let reply2 = db
+        .add_reply(tid, bob_id, "You can also restart the helper daemon.")
+        .unwrap();
+    db.create_thread(
+        staff_forum,
+        1,
+        "Internal Staff Topic",
+        None,
+        "Confidential staff text",
+        false,
+    )
+    .unwrap();
+
+    let (admin_cookie, admin_csrf, _) = login_session(&db, "admin", "strong-pass-1234");
+    let (alice_cookie, alice_csrf, _) = login_session(&db, "alice", "strong-pass-alice");
+    let (carol_cookie, carol_csrf, _) = login_session(&db, "carol", "strong-pass-carol");
+
+    let addr = spawn_app(AppState::new(db.clone()).with_uploads_dir(uploads_dir.clone())).await;
+    let thread_path = format!("/threads/{slug}.{tid}/");
+
+    // Unsolved thread emits DiscussionForumPosting and real portrait dimensions (120x200) with LCP priority.
+    let before = send_http(
+        addr,
+        "GET",
+        &thread_path,
+        None,
+        &[("Host", "qa.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(before.status, 200);
+    assert!(json_ld_schema(&before.body, "DiscussionForumPosting").is_some());
+    assert!(json_ld_schema(&before.body, "QAPage").is_none());
+    assert!(before.body.contains("width=\"120\""));
+    assert!(before.body.contains("height=\"200\""));
+    assert!(before.body.contains("fetchpriority=\"high\""));
+
+    // Bystander cannot mark a solution; OP cannot mark the opening post.
+    let carol_try = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/solution", reply1.id),
+        Some(&carol_cookie),
+        &[],
+        Some(&format!("csrf_token={carol_csrf}")),
+    )
+    .await;
+    assert_eq!(carol_try.status, 403);
+
+    let op_self_try = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{op_id}/solution"),
+        Some(&alice_cookie),
+        &[],
+        Some(&format!("csrf_token={alice_csrf}")),
+    )
+    .await;
+    assert_eq!(op_self_try.status, 403);
+
+    // Thread author marks reply1 as the accepted solution.
+    let mark_res = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/solution", reply1.id),
+        Some(&alice_cookie),
+        &[],
+        Some(&format!("csrf_token={alice_csrf}")),
+    )
+    .await;
+    assert_eq!(mark_res.status, 303);
+    assert_eq!(
+        mark_res.header("location"),
+        Some(format!("/posts/{}", reply1.id).as_str())
+    );
+
+    // Solved thread switches to QAPage JSON-LD with acceptedAnswer + suggestedAnswer and displays solved UI.
+    let solved = send_http(
+        addr,
+        "GET",
+        &thread_path,
+        None,
+        &[("Host", "qa.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(solved.status, 200);
+    assert!(solved.body.contains("meta-pill-solved"));
+    assert!(solved.body.contains("Jump to solution"));
+    assert!(solved.body.contains("Accepted solution"));
+    assert!(solved.body.contains("is-solution"));
+    assert!(json_ld_schema(&solved.body, "DiscussionForumPosting").is_none());
+    let qa = json_ld_schema(&solved.body, "QAPage").unwrap();
+    assert_eq!(qa["mainEntity"]["@type"], "Question");
+    assert_eq!(
+        qa["mainEntity"]["name"],
+        "How do I enable trackpad gestures?"
+    );
+    assert_eq!(qa["mainEntity"]["answerCount"], 2);
+    assert_eq!(qa["mainEntity"]["acceptedAnswer"]["@type"], "Answer");
+    assert_eq!(
+        qa["mainEntity"]["acceptedAnswer"]["text"],
+        "Open Preferences and toggle Trackpad Bridge."
+    );
+    assert_eq!(
+        qa["mainEntity"]["acceptedAnswer"]["url"],
+        format!("http://qa.example.test{thread_path}#post-{}", reply1.id)
+    );
+    assert_eq!(
+        qa["mainEntity"]["suggestedAnswer"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        qa["mainEntity"]["suggestedAnswer"][0]["text"],
+        "You can also restart the helper daemon."
+    );
+    assert_eq!(
+        qa["mainEntity"]["suggestedAnswer"][0]["url"],
+        format!("http://qa.example.test{thread_path}#post-{}", reply2.id)
+    );
+
+    // Forum page displays Solved badge, status=solved filter, and per-forum RSS discovery link.
+    let forum_page = send_http(
+        addr,
+        "GET",
+        &format!("/forums/support-desk.{public_forum}/?status=solved"),
+        None,
+        &[("Host", "qa.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(forum_page.status, 200);
+    assert!(forum_page
+        .body
+        .contains("How do I enable trackpad gestures?"));
+    assert!(forum_page.body.contains("meta-pill-solved"));
+    assert!(forum_page.body.contains(&format!(
+        "href=\"/forums/support-desk.{public_forum}/rss.xml\""
+    )));
+
+    // Per-forum RSS: public succeeds, stale slug redirects 308, private staff forum returns 404.
+    let forum_rss = send_http(
+        addr,
+        "GET",
+        &format!("/forums/support-desk.{public_forum}/rss.xml"),
+        None,
+        &[("Host", "qa.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(forum_rss.status, 200);
+    assert!(forum_rss
+        .header("content-type")
+        .unwrap_or_default()
+        .contains("application/rss+xml"));
+    assert!(forum_rss
+        .body
+        .contains("<title>How do I enable trackpad gestures?</title>"));
+    assert!(!forum_rss.body.contains("Internal Staff Topic"));
+
+    let wrong_slug_rss = send_http(
+        addr,
+        "GET",
+        &format!("/forums/old-slug.{public_forum}/rss.xml"),
+        None,
+        &[("Host", "qa.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(wrong_slug_rss.status, 308);
+    assert_eq!(
+        wrong_slug_rss.header("location"),
+        Some(format!("/forums/support-desk.{public_forum}/rss.xml").as_str())
+    );
+
+    let staff_rss = send_http(
+        addr,
+        "GET",
+        &format!("/forums/staff-notes.{staff_forum}/rss.xml"),
+        None,
+        &[("Host", "qa.example.test")],
+        None,
+    )
+    .await;
+    assert_eq!(staff_rss.status, 404);
+
+    // Locked thread blocks OP from toggling solution, while admin still can unmark -> reverts to DiscussionForumPosting.
+    db.toggle_thread_lock(tid, 1).unwrap();
+    let op_locked = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/solution", reply1.id),
+        Some(&alice_cookie),
+        &[],
+        Some(&format!("csrf_token={alice_csrf}")),
+    )
+    .await;
+    assert_eq!(op_locked.status, 403);
+
+    let admin_unmark = send_http(
+        addr,
+        "POST",
+        &format!("/posts/{}/solution", reply1.id),
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}")),
+    )
+    .await;
+    assert_eq!(admin_unmark.status, 303);
+
+    let unmarked = send_http(
+        addr,
+        "GET",
+        &thread_path,
+        None,
+        &[("Host", "qa.example.test")],
+        None,
+    )
+    .await;
+    assert!(json_ld_schema(&unmarked.body, "QAPage").is_none());
+    assert!(json_ld_schema(&unmarked.body, "DiscussionForumPosting").is_some());
+
+    let _ = std::fs::remove_dir_all(&uploads_dir);
 }

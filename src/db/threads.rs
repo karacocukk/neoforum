@@ -243,7 +243,8 @@ impl Db {
                         WHERE thread_id = t.id
                         ORDER BY created_at ASC, rowid ASC
                     )
-                ), '')
+                ), ''),
+                t.accepted_post_id
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -304,6 +305,7 @@ impl Db {
                 is_pinned,
                 is_locked,
                 is_wiki,
+                accepted_post_id: row.get(28)?,
                 needs_reply_slot: false,
                 is_unread: false,
                 trending_rank: None,
@@ -477,7 +479,8 @@ impl Db {
                         WHERE thread_id = t.id
                         ORDER BY created_at ASC, rowid ASC
                     )
-                ), '')
+                ), ''),
+                t.accepted_post_id
             FROM threads t
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
@@ -502,12 +505,14 @@ impl Db {
             category_id: row.get(5)?,
             category_name: row.get(6)?,
             category_slug: row.get(7)?,
+            author_id: op_user_id,
             author_name: row.get(8)?,
             view_count: row.get(10)?,
             reply_count: row.get(11)?,
             is_pinned: row.get::<_, i64>(12)? == 1,
             is_locked: row.get::<_, i64>(13)? == 1,
             is_wiki: row.get::<_, i64>(14)? == 1,
+            accepted_post_id: row.get(18)?,
             created_display: format_relative_time(&created_raw, &language),
             created_at_raw: created_raw,
             reaction_count: row.get(16)?,
@@ -673,6 +678,8 @@ impl Db {
                 is_bookmarked: false,
                 is_reported: false,
                 can_edit: false,
+                is_accepted_answer: Some(pid) == thread.accepted_post_id && !is_hidden && pnum > 1,
+                can_mark_solution: false,
                 total_reactions,
                 reaction_summary: format_reaction_count(total_reactions, &language),
                 reactions,
@@ -937,6 +944,8 @@ impl Db {
             is_bookmarked: false,
             is_reported: false,
             can_edit: true,
+            is_accepted_answer: false,
+            can_mark_solution: false,
             total_reactions: 0,
             reaction_summary: String::new(),
             reactions,
@@ -1571,10 +1580,18 @@ impl Db {
     }
 
     pub fn list_public_rss_threads(&self, limit: usize) -> Result<Vec<RssThreadEntry>> {
+        self.list_public_rss_threads_in_categories(None, limit)
+    }
+
+    pub fn list_public_rss_threads_in_categories(
+        &self,
+        category_filter: Option<&HashSet<i64>>,
+        limit: usize,
+    ) -> Result<Vec<RssThreadEntry>> {
         let public_nodes = self.list_categories_for(Actor::default())?;
         let mut public_ids = HashSet::new();
         for c in public_nodes {
-            if c.is_forum() {
+            if c.is_forum() && category_filter.is_none_or(|allowed| allowed.contains(&c.id)) {
                 public_ids.insert(c.id);
             }
         }

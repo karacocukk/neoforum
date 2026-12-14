@@ -1536,6 +1536,7 @@ html[data-theme="dark"] .thread-header h1 {
 
 .author-meta dt {
   color: var(--text-muted);
+  text-transform: capitalize;
 }
 
 .author-meta dd {
@@ -3333,6 +3334,108 @@ html[data-theme="dark"] .meta-pill-locked {
   background: #332022;
   border-color: #5b3135;
   color: #f29b9b;
+}
+
+.meta-pill-solved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #e9f6ee;
+  border: 1px solid #b8dfc7;
+  color: #1c6b3d;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+html[data-theme="dark"] .meta-pill-solved {
+  background: #173022;
+  border-color: #2c5f41;
+  color: #7ee2a8;
+}
+
+.toolbar-btn-solved {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #e9f6ee;
+  border-color: #b8dfc7;
+  color: #1c6b3d;
+}
+
+.toolbar-btn-solved:hover {
+  background: #dbf0e3;
+  border-color: #8cc9a3;
+  color: #155630;
+}
+
+html[data-theme="dark"] .toolbar-btn-solved {
+  background: #173022;
+  border-color: #2c5f41;
+  color: #7ee2a8;
+}
+
+html[data-theme="dark"] .toolbar-btn-solved:hover {
+  background: #1f3f2d;
+  border-color: #3e7e57;
+  color: #a3efc2;
+}
+
+.post-card.is-solution {
+  background: #f3f5f8;
+  border-color: #8cc9a3;
+  border-top-color: #23864b;
+}
+
+.post-card.is-solution .post-author-col {
+  background: #e6ecf2;
+}
+
+.post-card.is-solution .post-head {
+  border-bottom-color: #d9e1ea;
+}
+
+html[data-theme="dark"] .post-card.is-solution {
+  background: #212730;
+  border-color: #2c5f41;
+  border-top-color: #3fb972;
+}
+
+html[data-theme="dark"] .post-card.is-solution .post-author-col {
+  background: #272f3b;
+}
+
+.post-solution-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #e9f6ee;
+  border: 1px solid #b8dfc7;
+  color: #1c6b3d;
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .post-solution-badge {
+  background: #173022;
+  border-color: #2c5f41;
+  color: #7ee2a8;
+}
+
+.nf-post-btn-solution-active {
+  background: #e9f6ee;
+  border-color: #8cc9a3;
+  color: #1c6b3d;
+}
+
+html[data-theme="dark"] .nf-post-btn-solution-active {
+  background: #173022;
+  border-color: #2c5f41;
+  color: #7ee2a8;
 }
 
 .locked-notice {

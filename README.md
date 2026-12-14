@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://getneotiler.com/social"><img src="https://img.shields.io/badge/LIVE%20DEMO-getneotiler.com%2Fsocial-4D6B99?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live demo"></a>
-  <a href="https://github.com/karacocukk/neoforum/releases/tag/v1.0.7"><img src="https://img.shields.io/badge/VERSION-1.0.7-142942?style=for-the-badge" alt="Version 1.0.7"></a>
+  <a href="https://github.com/karacocukk/neoforum/releases/tag/v1.0.8"><img src="https://img.shields.io/badge/VERSION-1.0.8-142942?style=for-the-badge" alt="Version 1.0.8"></a>
   <a href="https://github.com/karacocukk/neoforum/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/karacocukk/neoforum/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-2F9E44?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="MIT license"></a>
 </p>
@@ -170,7 +170,7 @@ Configure outgoing mail with SMTP presets (Amazon SES, Gmail, Zoho, Fastmail, Mi
 
 Compact mobile layout with a theme-aware slide-over drawer, tablet and desktop ranges that preserve dense thread rows, dark mode, a wide layout toggle, English and Turkish locales, and consistent control sizing across screens.
 
-SEO coverage includes `/sitemap.xml`, `/robots.txt`, `/rss.xml`, canonical slug redirects, `WebSite`, `DiscussionForumPosting`, `ProfilePage`, and `BreadcrumbList` JSON-LD, Open Graph and Twitter/X cards, pagination self-canonicals, and `noindex` on auth, account, admin, empty/banned profile, filtered, sorted, and out-of-bounds pages.
+SEO coverage includes `/sitemap.xml`, `/robots.txt`, `/rss.xml`, per-forum RSS feeds, canonical slug redirects, `WebSite`, `DiscussionForumPosting`, `QAPage` (for solved threads with accepted answers), `ProfilePage`, and `BreadcrumbList` JSON-LD, Open Graph and Twitter/X cards, real local image dimensions with LCP priority, pagination self-canonicals, and `noindex` on auth, account, admin, empty/banned profile, filtered, sorted, and out-of-bounds pages.
 
 ## Security and limitations
 

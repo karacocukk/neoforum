@@ -39,6 +39,12 @@
     {% when None %}
     {% endmatch %}
     <h1>{{ thread.title }}</h1>
+    {% if thread.is_solved() %}
+    <span class="meta-pill-solved">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      {{ ui.solved_badge }}
+    </span>
+    {% endif %}
     {% if thread.is_locked %}
     <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
     {% endif %}
@@ -86,6 +92,14 @@
       <button type="submit" class="toolbar-btn">{% if is_following %}{{ ui.unfollow_thread }}{% else %}{{ ui.follow_thread }}{% endif %}</button>
     </form>
     {% endif %}
+    {% match thread.accepted_post_id %}
+    {% when Some with (solution_id) %}
+    <a href="{{ base_path }}/posts/{{ solution_id }}" class="toolbar-btn toolbar-btn-solved">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      <span>{{ ui.jump_solution }}</span>
+    </a>
+    {% when None %}
+    {% endmatch %}
     {% if thread.last_post_id > 0 %}
     <a href="{{ base_path }}/posts/{{ thread.last_post_id }}" class="toolbar-btn">{{ ui.jump_new }}</a>
     {% endif %}

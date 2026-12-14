@@ -229,6 +229,12 @@ impl Db {
         )?;
         if changed > 0 {
             if let Some((thread_id, title, deleted_at)) = thread_info {
+                if hidden {
+                    conn.execute(
+                        "UPDATE threads SET accepted_post_id = NULL WHERE id = ?1 AND accepted_post_id = ?2",
+                        params![thread_id, post_id],
+                    )?;
+                }
                 conn.execute(
                     "DELETE FROM threads_fts WHERE thread_id = ?1",
                     params![thread_id],
@@ -493,6 +499,10 @@ impl Db {
             "UPDATE posts SET deleted_at = ?1, deleted_by = ?2 WHERE id = ?3",
             params![now, actor_id, post_id],
         )?;
+        conn.execute(
+            "UPDATE threads SET accepted_post_id = NULL WHERE id = ?1 AND accepted_post_id = ?2",
+            params![thread_id, post_id],
+        )?;
         recompute_thread_and_fts(&conn, thread_id)?;
         recompute_user_post_counts(&conn, &[author_id])?;
         record_audit_log(
@@ -553,6 +563,10 @@ impl Db {
             return Ok(false);
         };
 
+        conn.execute(
+            "UPDATE threads SET accepted_post_id = NULL WHERE id = ?1 AND accepted_post_id = ?2",
+            params![thread_id, post_id],
+        )?;
         conn.execute("DELETE FROM posts WHERE id = ?1", params![post_id])?;
         recompute_thread_and_fts(&conn, thread_id)?;
         recompute_user_post_counts(&conn, &[author_id])?;
@@ -1409,4 +1423,84 @@ impl Db {
             active_sessions,
         })
     }
+
+    pub fn get_post_solution_target(&self, post_id: i64) -> Result<Option<PostSolutionTarget>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT p.thread_id, t.author_id, t.is_locked, p.post_number, p.is_hidden
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
+            params![post_id],
+            |r| {
+                Ok(PostSolutionTarget {
+                    thread_id: r.get(0)?,
+                    thread_author_id: r.get(1)?,
+                    thread_is_locked: r.get::<_, i64>(2)? == 1,
+                    post_number: r.get(3)?,
+                    post_is_hidden: r.get::<_, i64>(4)? == 1,
+                })
+            },
+        )
+        .optional()
+    }
+
+    /// Toggles `post_id` as the accepted solution for its thread.
+    /// Returns `Ok(Some((thread_id, slug, is_now_accepted)))` on success, or `Ok(None)` if the post
+    /// is missing, deleted, hidden, or is the opening post.
+    pub fn toggle_post_solution(
+        &self,
+        post_id: i64,
+        actor_id: i64,
+    ) -> Result<Option<(i64, String, bool)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(i64, String, i64, i64, Option<i64>)> = conn
+            .query_row(
+                "SELECT p.thread_id, t.slug, p.post_number, p.is_hidden, t.accepted_post_id
+                 FROM posts p
+                 JOIN threads t ON t.id = p.thread_id
+                 WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
+                params![post_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?;
+        let Some((thread_id, slug, post_number, is_hidden, current_accepted)) = row else {
+            return Ok(None);
+        };
+        if post_number <= 1 || is_hidden != 0 {
+            return Ok(None);
+        }
+        let next_accepted = if current_accepted == Some(post_id) {
+            None
+        } else {
+            Some(post_id)
+        };
+        conn.execute(
+            "UPDATE threads SET accepted_post_id = ?1 WHERE id = ?2",
+            params![next_accepted, thread_id],
+        )?;
+        let action = if next_accepted.is_some() {
+            "mark_solution"
+        } else {
+            "unmark_solution"
+        };
+        record_audit_log(
+            &conn,
+            actor_id,
+            action,
+            "post",
+            post_id,
+            &format!("thread #{thread_id} post #{post_number}"),
+        )?;
+        Ok(Some((thread_id, slug, next_accepted.is_some())))
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PostSolutionTarget {
+    pub thread_id: i64,
+    pub thread_author_id: i64,
+    pub thread_is_locked: bool,
+    pub post_number: i64,
+    pub post_is_hidden: bool,
 }

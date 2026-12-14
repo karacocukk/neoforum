@@ -571,7 +571,8 @@ impl Db {
                         WHERE thread_id = t.id
                         ORDER BY created_at ASC, rowid ASC
                     )
-                ), '')
+                ), ''),
+                t.accepted_post_id
              FROM threads t
              JOIN categories c ON t.category_id = c.id
              JOIN users u ON t.author_id = u.id
@@ -612,6 +613,7 @@ impl Db {
                     is_pinned: r.get::<_, i64>(23)? == 1,
                     is_locked: r.get::<_, i64>(24)? == 1,
                     is_wiki: r.get::<_, i64>(25)? == 1,
+                    accepted_post_id: r.get(27)?,
                     needs_reply_slot: false,
                     is_unread: false,
                     trending_rank: None,
