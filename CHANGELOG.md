@@ -2,6 +2,14 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [1.0.9] - 2026-12-15
+
+### UI & UX Polish
+
+- **Guides badge promoted to title prefix:** Moved the `Guides` (`is_wiki`) badge to the leading prefix position before thread titles across thread headers, trending lists, category listings, and partial thread rows, matching main prefix sizing, dark mode styling, and linking directly to `/guides`.
+- **Consistent thread header pill alignment:** Aligned `Locked` and `Solved` pills inside thread headers to the exact height, font size, border radius, and baseline offset of large title prefixes.
+- **Single-line scrolling Tags & cleaner Forums picker on Post Thread:** Prevented the Tags chip input from wrapping to a second row (fixed `44px` height with smooth horizontal auto-scroll), removed excess right-side padding on the Forums dropdown trigger, and balanced the Forums/Tags columns at `53% / 47%`.
+
 ## [1.0.8] - 2026-12-14
 
 ### Added
