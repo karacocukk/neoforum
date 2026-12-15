@@ -33,6 +33,9 @@
 
 <header class="thread-header">
   <div class="thread-header-title">
+    {% if thread.is_wiki %}
+    <a href="{{ base_path }}/guides" class="nf-prefix nf-prefix-lg nf-guide-badge">{{ ui.nav_guides }}</a>
+    {% endif %}
     {% match thread.primary_tag() %}
     {% when Some with (pfx) %}
     <a href="{{ thread.tag_href(base_path, pfx) }}" class="nf-prefix nf-prefix-lg nf-prefix-{{ thread.tag_tone(pfx) }}">{{ pfx }}</a>
@@ -47,9 +50,6 @@
     {% endif %}
     {% if thread.is_locked %}
     <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
-    {% endif %}
-    {% if thread.is_wiki %}
-    <span class="nf-guide-badge">{{ ui.nav_guides }}</span>
     {% endif %}
   </div>
 

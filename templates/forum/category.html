@@ -89,6 +89,10 @@
             </span>
             {% endif %}
 
+            {% if t.is_wiki %}
+            <a href="{{ base_path }}/guides" class="nf-prefix nf-guide-badge">{{ ui.nav_guides }}</a>
+            {% endif %}
+
             {% match t.primary_tag() %}
             {% when Some with (pfx) %}
             <a href="{{ t.tag_href(base_path, pfx) }}" class="nf-prefix nf-prefix-{{ t.tag_tone(pfx) }}">{{ pfx }}</a>
@@ -119,9 +123,6 @@
             {% endif %}
             {% if t.is_locked %}
             <span class="meta-pill-locked">{{ ui.locked_badge }}</span>
-            {% endif %}
-            {% if t.is_wiki %}
-            <span class="nf-guide-badge">{{ ui.nav_guides }}</span>
             {% endif %}
             {% if t.needs_reply_slot %}
             <span class="meta-pill-unanswered">{{ ui.nav_unanswered }}</span>

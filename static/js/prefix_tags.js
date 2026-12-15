@@ -3,6 +3,7 @@
   if (!field) return;
 
   var input = field.querySelector('[data-prefix-input]');
+  var track = field.querySelector('[data-prefix-track]');
   var chipList = field.querySelector('[data-prefix-chip-list]');
   var tagsValue = field.querySelector('[data-prefix-tags-value]');
   var panel = field.querySelector('[data-prefix-suggestions]');
@@ -71,6 +72,9 @@
       chip.appendChild(remove);
       chipList.appendChild(chip);
     });
+    if (track) {
+      track.scrollLeft = track.scrollWidth;
+    }
   }
 
   function addTag(value) {

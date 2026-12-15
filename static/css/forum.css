@@ -865,6 +865,16 @@ html[data-theme="dark"] .nf-prefix-rose {
   vertical-align: 5px;
 }
 
+.thread-header-title .meta-pill-locked,
+.thread-header-title .meta-pill-solved {
+  font-size: 0.78rem;
+  line-height: 1.38;
+  padding: 2px 8px;
+  border-radius: 4px;
+  vertical-align: 5px;
+  margin-left: 4px;
+}
+
 .thread-title {
   font-size: 14px;
   font-weight: 700;
@@ -943,6 +953,24 @@ html[data-theme="dark"] .thread-title {
   background: var(--guide-bg);
   border: 1px solid var(--guide-border);
   color: var(--guide-text);
+}
+
+.nf-prefix.nf-guide-badge,
+html[data-theme="dark"] .nf-prefix.nf-guide-badge {
+  font-size: 11.2px;
+  font-weight: 600;
+  line-height: 1.38;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--guide-bg);
+  border-color: var(--guide-border);
+  color: var(--guide-text);
+}
+
+.nf-prefix-lg.nf-guide-badge,
+html[data-theme="dark"] .nf-prefix-lg.nf-guide-badge {
+  font-size: 0.78rem;
+  padding: 2px 8px;
 }
 
 .meta-pill-unanswered {
@@ -2126,13 +2154,27 @@ html[data-theme="dark"] .quick-reply-head {
   position: relative;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-height: 44px;
+  height: 44px;
   padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--bg-surface);
+}
+
+.prefix-chip-track {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.prefix-chip-track::-webkit-scrollbar {
+  display: none;
 }
 
 .prefix-chip-field:focus-within {
@@ -2141,10 +2183,12 @@ html[data-theme="dark"] .quick-reply-head {
 }
 
 .thread-form .prefix-chip-field .prefix-chip-input {
-  flex: 1 1 140px;
-  min-width: 80px;
+  flex: 1 0 88px;
+  min-width: 88px;
   width: auto;
+  height: 32px;
   min-height: 30px;
+  line-height: 1.3;
   padding: 4px;
   border: 0;
   border-radius: 0;
@@ -2165,6 +2209,7 @@ html[data-theme="dark"] .quick-reply-head {
 .prefix-chip {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 4px;
   max-width: 100%;
   padding: 4px 5px 4px 9px;
@@ -2271,8 +2316,8 @@ html[data-theme="dark"] .quick-reply-head {
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 38px 10px 12px;
+  height: 44px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--bg-surface);
@@ -3022,6 +3067,14 @@ html[data-theme="dark"] .quick-reply-head {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+}
+
+.thread-form .form-grid-2 {
+  grid-template-columns: minmax(0, 53fr) minmax(0, 47fr);
+}
+
+.thread-form .form-grid-2 > .form-field {
+  min-width: 0;
 }
 
 .form-field > label {
@@ -5647,6 +5700,7 @@ html[data-theme="dark"] .node-perm-pill.is-admin {
   }
 
   .form-grid-2,
+  .thread-form .form-grid-2,
   .account-grid-2,
   .account-security-grid {
     grid-template-columns: minmax(0, 1fr);
