@@ -128,7 +128,7 @@ Current work includes server-rendered pages, categories, threads, replies, quoti
 - [x] Versioned database schema tracking (`schema_migrations`) and idempotent migrations.
 - [x] Upgrade and rollback guidance; `restore` creates an automatic pre-restore backup (`docs/DEPLOYMENT.md`).
 - [x] Add migration fixtures for schema v16 to v17 and recovery of missing v17 columns when the migration marker already exists.
-- [x] Add the forward-only v17 to v18 migration for forum-scoped moderator assignments, v18 to v19 for multi-tag thread storage, and v19 to v20/v21 for tag metadata and colors.
+- [x] Add the forward-only v17 to v18 migration for forum-scoped moderator assignments, v18 to v19 for multi-tag thread storage, v19 to v20/v21 for tag metadata and colors, v21 to v22 for case-insensitive unique usernames (`idx_users_username_nocase`), and v22 to v23 for solved threads (`threads.accepted_post_id`).
 - [x] Verified online database backup and restore (`VACUUM INTO` + `PRAGMA integrity_check`) plus coordinated `.tar.gz` full-archive backup and restore bundling both SQLite and the persistent `uploads/` directory (CLI + Admin System & Backup download).
 - [x] Document SQLite/WAL operational characteristics and single-server deployment limits (`docs/DEPLOYMENT.md`).
 - [x] Verify restore procedures on a clean installation (automated disk round-trip test in `src/ops.rs`).
@@ -143,7 +143,7 @@ No importer is included in 1.0. Each adapter needs a named source platform, fiel
 
 ### Stable platform and release contract
 
-- [x] Keep the 1.0 baseline at SQLite schema v17 and ship forward-only v18 `forum_moderators`, v19 `thread_tags`, v20 `tag_metadata`, and v21 metadata-color migrations.
+- [x] Keep the 1.0 baseline at SQLite schema v17 and ship forward-only v18 `forum_moderators`, v19 `thread_tags`, v20 `tag_metadata`, v21 metadata-color, v22 `idx_users_username_nocase`, and v23 `threads.accepted_post_id` migrations.
 - [x] Define compatibility guarantees and supported upgrade paths in `docs/DEPLOYMENT.md`.
 - [x] Configure tagged Linux and Docker release artifacts with checksums, version metadata, and checks against reusing existing version tags.
 - [x] Add the project changelog.
@@ -229,27 +229,26 @@ Good extension candidates:
 - [x] Exercise a fresh install and administrator setup through the HTTP lifecycle tests.
 - [x] Exercise account, permission, moderation, and recovery paths through the HTTP and database test suites.
 - [x] Exercise SQLite and full backup/restore, including uploaded files, through tests and the local Docker CLI.
-- [x] Exercise the supported schema v16 to v21 upgrade path and document rollback using a full pre-upgrade backup.
+- [x] Exercise the supported schema v16 to v23 upgrade path and document rollback using a full pre-upgrade backup.
 - [x] Log unexpected database and template failures while returning generic user-facing errors; keep secret values out of responses.
 - [x] Maintain the ASVS 5.0.0 review as an internal checklist, record open and deployment-only evidence, and make no certification claim.
 - [x] Document the v1.0 compatibility boundary, supported versions, and upgrade path.
 
 The ASVS tracker continues to list controls that need separate browser or deployment evidence. Local release checks do not verify the live reverse proxy, mail provider, or production host.
 
-## Implementation snapshot — 2026-12-12
+## Implementation snapshot — 2026-12-16
 
-Checklist status: **105 done / 38 open / 143 total**. The remaining open items are intentionally post-1.0 or conditional: additional locales beyond English/Turkish, an optional separate data-directory setting, the extension manifest/runtime/catalog, per-action moderation grants, and the official NeoForum community.
+Checklist status: **106 done / 38 open / 144 total**. The remaining open items are intentionally post-1.0 or conditional: additional locales beyond English/Turkish, an optional separate data-directory setting, the extension manifest/runtime/catalog, per-action moderation grants, and the official NeoForum community.
 
-### Verified v1.0.6 work
+### Verified v1.0.7–v1.0.9 work
 
 | Area | Code evidence | Verification |
 | --- | --- | --- |
-| Multi-tag threads and tag filters | `src/web/actions.rs` (`parse_thread_tags`, `create_thread_action`), `src/db/threads.rs`, `templates/forum/new_thread.html`, `static/js/prefix_tags.js` | `thread_creation_accepts_multiple_tags_and_filters_by_any_tag` |
-| Real `/tags` index and tag pages | `src/web/forum.rs` (`tags_index_page`, `tag_page`), `templates/forum/tags.html` | Tag-page assertions in `thread_creation_accepts_multiple_tags_and_filters_by_any_tag` |
-| Admin tag CRUD and compact editor | `src/web/admin/tags.rs`, `src/db/tags.rs`, `templates/admin/tags.html`, `static/js/admin.js`, `static/css/admin.css` | Tag create/update/delete exercised against the local server; headless browser checks for add/edit panels, single-open editing, color sync, and live badge preview |
-| Moderator/admin official prefix assignment | `src/web/routes.rs` (`/threads/{id}/prefix`), `src/web/actions.rs` (`set_thread_prefix_action`), `src/db/moderation.rs` (`set_thread_prefix`), `src/web/forum.rs` (`prefix_options`) | `moderators_assign_thread_prefixes_and_members_cannot`, plus DB test `thread_prefix_assignment_updates_thread_and_audit_log` |
-| Schema v20/v21 tag metadata | `src/db/migrations.rs`, `src/db/tags.rs` | Full suite and schema upgrade tests |
-| Test suite | — | `cargo test`: **60 unit + 15 HTTP lifecycle tests passed**; `node --check static/js/admin.js` passed |
+| v1.0.7 security & concurrency hardening | `src/web/install.rs`, `src/security.rs`, `src/db/migrations.rs` (v22 `idx_users_username_nocase`), `src/web/actions.rs`, `src/web/account.rs`, `src/web/auth.rs`, `src/ops.rs`, `templates/admin/layout.html` | `post_install_endpoint_is_blocked_and_does_not_write_uploads`, `registration_enforces_case_insensitive_ascii_usernames`, `csp_nonce_does_not_leak_into_user_markdown_and_admin_has_no_inline_script`, `unsubscribe_token_does_not_leak_private_or_deleted_thread_titles`, `hidden_posts_muted_edits_and_private_moved_threads_are_blocked`, `fts5_search_handles_uppercase_boolean_operators_without_500`, `preview_body_requires_auth_csrf_and_supports_long_post_bodies`, `account_security_rate_limits_and_root_delete_clears_cookie_and_drafts`, `subpath_root_healthz_htmx_polling_and_mention_word_boundaries_work`, `client_ip_prefers_real_ip_and_rightmost_xff_only_when_proxy_trusted`, `uploaded_logo_reencodes_and_strips_trailing_metadata` |
+| v1.0.8 solved threads (`QAPage`), RSS, `ProfilePage`, and LCP | `src/db/migrations.rs` (v23 `threads.accepted_post_id`), `src/db/threads.rs`, `src/web/forum.rs`, `src/web/actions.rs`, `src/markdown.rs`, `templates/forum/thread.html`, `templates/forum/profile.html` | `solved_threads_emit_qapage_schema_enforce_permissions_and_support_forum_rss`, `accepted_solution_toggle_and_auto_clear_on_hide_or_delete`, `enhance_post_images_resolves_real_dimensions_and_promotes_first_image`, `schema_plain_text_strips_quoted_blocks_and_filename_alts`, `formats_sitemap_lastmod_as_utc_iso8601` |
+| v1.0.9 Guides prefix, aligned header pills, and single-line tags | `static/css/forum.css`, `static/js/prefix_tags.js`, `templates/forum/thread.html`, `templates/forum/trending.html`, `templates/forum/category.html`, `templates/forum/new_thread.html`, `templates/partials/thread_row.html` | Full regression suite + `node --check` on all custom `static/js/*.js` scripts |
+| Schema v16–v23 upgrade path | `src/db/migrations.rs`, `src/db/tests.rs` | `upgrades_schema_v16_to_current_without_losing_users_or_thread_follows`, `repairs_a_missing_v17_column_even_when_the_migration_is_marked_applied` |
+| Test suite & checks (`v1.0.9`) | — | `cargo fmt --all -- --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`: **72 unit + 25 HTTP lifecycle tests passed**; `node --check` passed on all custom `static/js/*.js` files; `cargo audit --no-fetch`: 0 vulnerabilities, 6 allowed warnings |
 
 Local verification does not include a production deploy, live reverse-proxy validation, or mail-provider delivery.
 

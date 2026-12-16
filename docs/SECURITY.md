@@ -42,8 +42,8 @@ Security-sensitive validation is enforced on the server. Browser validation is f
 | Email | Must pass the application email validator; account recovery uses a uniform response to avoid account enumeration. |
 | Passwords | 12–128 UTF-8 bytes, unchanged before hashing, with zxcvbn score 3 or higher and username/email context at account creation (username context on password reset/change). No character-class composition rule is imposed. |
 | Website and social URLs | Website fields require HTTPS; configured links are restricted to HTTP or HTTPS. Logo URLs are local `/static/` paths or HTTPS. |
-| User images | PNG, JPEG, or WebP only; declared MIME and file signature must agree; generated filenames. Logos and avatars are limited to 300 KiB decoded; post attachments use the configured per-file limit (default 2048 KB, 64–20480 KB) and images over 80 megapixels are rejected before decoding. SVG is rejected. |
-| Request bodies | 64 KiB global default, with explicit larger caps on image and email-template forms; decoded image size is checked separately. |
+| User images | PNG, JPEG, or WebP only; declared MIME and file signature must agree; generated filenames; re-encoded to strip EXIF and embedded metadata. Logos and avatars are limited to 300 KiB decoded; post attachments use the configured per-file limit (default 2048 KB, 64–20480 KB) and images over 80 megapixels are rejected before decoding. SVG is rejected. |
+| Request bodies | 64 KiB global default, with explicit larger caps on live preview (`128 KiB`), email-template (`256 KiB`), profile/settings/install image forms (`512 KiB`), and attachment uploads (`32 MiB`); decoded image size is checked separately. |
 | Forum content | Title, post, reply, search, and URL lengths are bounded in server handlers; Markdown is sanitized before HTML rendering. |
 
 Review the limits alongside `src/web/forms.rs`, `src/web/auth.rs`, `src/web/account.rs`, `src/security.rs`, and `src/web/routes.rs` when adding a new input surface.
@@ -59,7 +59,7 @@ The in-memory sliding-window limiter uses the client IP and returns `429` with `
 - Verification-email resend allows 3 per 15 minutes per user and IP.
 - Account email change and account deletion allow 5 per 15 minutes per user and IP; password change allows 10 per 15 minutes per user and IP.
 
-Limits are process-local and reset when the server restarts. Behind a reverse proxy, set `NEOFORUM_TRUST_PROXY=1` only when that proxy overwrites forwarding headers. Do not expose the application directly when trusting client-supplied forwarding headers.
+Limits are process-local with a bounded bucket cap and reset when the server restarts. Behind a reverse proxy, set `NEOFORUM_TRUST_PROXY=1` only when that proxy overwrites forwarding headers (`X-Real-IP` is preferred, falling back to the rightmost valid `IpAddr` in `X-Forwarded-For`). Do not expose the application directly when trusting client-supplied forwarding headers.
 
 ## Sessions, cookies, and browser protections
 
@@ -69,7 +69,7 @@ Limits are process-local and reset when the server restarts. Behind a reverse pr
 - Set `NEOFORUM_COOKIE_SECURE=1` behind HTTPS. The app then emits HSTS for one year. The operator's reverse proxy must actually enforce HTTPS and serve a trusted certificate; the application binary does not terminate public TLS.
 - Reset and verification email links put opaque tokens in the URL fragment. The browser moves them into a POST body and removes the fragment from the address bar. GET does not consume a verification token. Older path-style links redirect to the fragment form during their token lifetime.
 - Dynamic HTML/JSON responses, responses that set cookies, and non-GET/HEAD responses use `Cache-Control: no-store`. `Referrer-Policy: no-referrer` prevents sensitive paths from being sent as referrers.
-- Responses include CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Permissions-Policy`. Script sources are allowlisted; JSON-LD tags use a per-response nonce, and inline JavaScript/event handlers are not allowed by the policy. Inline styles remain allowed for the current HTMX and presentation behavior.
+- Responses include CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Permissions-Policy`. Script sources are allowlisted; JSON-LD tags use explicit per-template nonces (never global HTML string replacement) so user Markdown cannot leak a nonce, and inline JavaScript/event handlers (including in the admin layout) are not allowed by the policy. Inline styles remain allowed for the current HTMX and presentation behavior.
 - Authenticated changes require a session CSRF token checked in constant time. Pre-authentication forms use a double-submit `HttpOnly`, `SameSite=Strict` CSRF cookie.
 
 ## Authorization and user content
@@ -83,7 +83,7 @@ Posts use Markdown rendered by `pulldown-cmark` and sanitized by `ammonia`; raw 
 - **Authentication secrets:** passwords are Argon2id hashes; session values are server-side references; reset and verification token hashes are stored in SQLite. Never include raw passwords, cookie values, CSRF values, or email action tokens in logs or support reports.
 - **Member and forum data:** the SQLite database contains email addresses, profile fields, posts, notifications, moderation reports, and audit events. Account export is available to the authenticated member. Account deletion anonymizes the member but keeps authored discussion content readable.
 - **Email logs:** delivery logs can contain recipient addresses, provider outcomes, and diagnostic text. NeoForum does not currently apply a configurable automatic retention schedule to those logs; forum operators should restrict access and include them in their data-retention review.
-- **Backups:** database-only backups contain all database records. Full `.tar.gz` backups also contain uploads. Backups are not encrypted by NeoForum; store them with restricted access and encrypt them using the operator's backup system. Deletion from the live database does not erase older backups; expire backup copies under the operator's retention schedule.
+- **Backups:** database-only backups contain all database records. Full `.tar.gz` backups also contain uploads. Temporary backup archives are restricted to `0600` permissions on Unix. Backups are not encrypted by NeoForum; store them with restricted access and encrypt them using the operator's backup system. Deletion from the live database does not erase older backups; expire backup copies under the operator's retention schedule.
 - **Application logs:** tracing output goes to standard output/error. `systemd` deployments normally use the host journal; containers use the container runtime's log store. Operators control access and retention at that layer. Unexpected database errors are logged with context; user-facing responses are generic.
 
 ## Deployment guidance
