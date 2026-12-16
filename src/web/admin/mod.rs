@@ -90,6 +90,8 @@ pub(super) fn resolve_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("mail_test_sent") => ui.admin_notice_mail_test_sent.clone(),
         Some("mail_template_saved") => ui.admin_notice_mail_template_saved.clone(),
         Some("mail_template_reset") => ui.admin_notice_mail_template_reset.clone(),
+        Some("mail_log_retention_saved") => ui.admin_notice_mail_log_retention_saved.clone(),
+        Some("mail_logs_cleared") => ui.admin_notice_mail_logs_cleared.clone(),
         Some("tag_saved") => ui.admin_notice_tag_saved.clone(),
         Some("tag_deleted") => ui.admin_notice_tag_deleted.clone(),
         _ => String::new(),
@@ -170,6 +172,10 @@ pub(super) fn format_audit_rows(entries: Vec<AuditLogEntry>, ui: &UiText) -> Vec
                 "update_mail_settings" => (ui.audit_act_update_mail_settings.clone(), "info"),
                 "update_email_template" => (ui.audit_act_update_email_template.clone(), "info"),
                 "reset_email_template" => (ui.audit_act_reset_email_template.clone(), "warn"),
+                "update_mail_log_retention" => {
+                    (ui.audit_act_update_mail_log_retention.clone(), "info")
+                }
+                "clear_mail_logs" => (ui.audit_act_clear_mail_logs.clone(), "warn"),
                 "create_category" => (ui.audit_act_create_category.clone(), "ok"),
                 "update_category" => (ui.audit_act_update_category.clone(), "info"),
                 "reorder_category" => (ui.audit_act_reorder_category.clone(), "info"),

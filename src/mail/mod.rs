@@ -25,6 +25,20 @@ pub const API_PROVIDERS: &[&str] = &[
     "mailersend",
 ];
 
+pub const DEFAULT_MAIL_LOG_RETENTION_DAYS: u16 = 30;
+
+pub fn is_valid_mail_log_retention_days(days: u16) -> bool {
+    matches!(days, 0 | 7 | 14 | 30 | 90)
+}
+
+pub fn normalize_mail_log_retention_days(days: u16) -> u16 {
+    if is_valid_mail_log_retention_days(days) {
+        days
+    } else {
+        DEFAULT_MAIL_LOG_RETENTION_DAYS
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct MailSettings {
     pub site_base_url: String,
@@ -45,6 +59,7 @@ pub struct MailSettings {
     pub require_email_verification: bool,
     pub send_welcome_email: bool,
     pub send_followed_reply_emails: bool,
+    pub log_retention_days: u16,
 }
 
 impl MailSettings {

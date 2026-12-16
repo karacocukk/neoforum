@@ -2,6 +2,18 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [1.0.10] - 2026-12-16
+
+### Security & Operations
+
+- **Configurable email delivery log retention & manual clear:** Added `mail_log_retention_days` (default `30` days, configurable under **Admin → Email & Templates → Recent Delivery Log** to `7`, `14`, `30`, or `90` days, or count-only latest 100 entries) with automatic pruning on write, startup, and hourly background maintenance, read-only filtering on `GET`, and a CSRF-protected manual clear action (`POST /admin/email/logs/retention`, `POST /admin/email/logs/clear`) with audit logging.
+- **Closed OWASP ASVS `V14.2.1` (removed legacy path-style auth redirects):** Removed the transitional `GET /reset-password/{token}` and `GET /verify-email/{token}` redirect routes so auth tokens are accepted strictly via URL fragments and POST bodies, returning `404` without reflecting or consuming path tokens.
+- **Expanded ASVS security test coverage & documentation:** Added automated unit and HTTP lifecycle tests verifying 64-byte and 128-byte passphrases without character-class rules (`V6.2.5`, `V6.2.9`), unmodified password storage without trimming or case folding (`V6.2.8`), Argon2id default parameters (`$argon2id$v=19$m=19456,t=2,p=1$`, `V11.4.2`), and mail log retention/clear authorization and pruning; updated `docs/SECURITY.md`, `docs/ASVS_REVIEW.md`, `docs/DEPLOYMENT.md`, and `docs/ROADMAP.md`.
+
+### UI Polish
+
+- **Cleaner Admin Email logs & sidebar:** Aligned the delivery log retention selector, **Save**, and **Clear logs** buttons onto one clean baseline with consistent full-height button styling, removed the redundant log count chip, and simplified the `Email Templates` / `E-posta Şablonları` navigation and section heading.
+
 ## [1.0.9] - 2026-12-15
 
 ### UI & UX Polish

@@ -1756,6 +1756,52 @@ html[data-theme="dark"] .adm-log-err-msg {
   font-size: 0.82rem;
   white-space: nowrap;
 }
+.adm-mail-logs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--bg-zebra);
+  border: 1px solid var(--adm-border);
+}
+.adm-mail-retention-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.adm-mail-retention-field {
+  flex: 0 1 300px;
+  min-width: 220px;
+  margin: 0;
+}
+.adm-mail-clear-form {
+  flex: 0 0 auto;
+}
+@media (max-width: 680px) {
+  .adm-mail-logs-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .adm-mail-retention-form {
+    flex: 1 1 auto;
+  }
+  .adm-mail-retention-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .adm-mail-retention-form .adm-btn,
+  .adm-mail-clear-form,
+  .adm-mail-clear-form .adm-btn {
+    width: 100%;
+  }
+}
 
 /* ===== Admin Forum Permissions Box ===== */
 .adm-perm-box {

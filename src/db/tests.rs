@@ -1163,3 +1163,97 @@ fn accepted_solution_toggle_and_auto_clear_on_hide_or_delete() {
     let (thread, _) = db.get_thread_and_posts(tid, false).unwrap().unwrap();
     assert_eq!(thread.accepted_post_id, None);
 }
+
+#[test]
+fn passwords_are_stored_unmodified_with_argon2id_default_parameters() {
+    let db = Db::open(":memory:").unwrap();
+    let exact_password = "  Cedar Lantern River Quartz 94  ";
+    let user_id = db
+        .register_user("exactpass", "exact@example.test", exact_password)
+        .unwrap();
+
+    // Verify Argon2id v19 default parameters (m=19456 KiB, t=2, p=1) per ASVS V11.4.2.
+    let stored_hash: String = db
+        .conn
+        .lock()
+        .unwrap()
+        .query_row(
+            "SELECT password_hash FROM users WHERE id = ?1",
+            rusqlite::params![user_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(
+        stored_hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
+        "unexpected Argon2 hash prefix: {stored_hash}"
+    );
+
+    // Verify no trimming or case folding is applied (ASVS V6.2.8).
+    assert!(db
+        .login_user("exactpass", exact_password)
+        .unwrap()
+        .is_some());
+    assert!(db
+        .login_user("exactpass", exact_password.trim())
+        .unwrap()
+        .is_none());
+    assert!(db
+        .login_user("exactpass", &exact_password.to_lowercase())
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn mail_log_retention_prunes_expired_entries_and_manual_clear_audits() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin("admin", "admin@example.test", "Cedar-Lantern-Quartz-94!")
+        .unwrap();
+    assert_eq!(db.mail_settings().log_retention_days, 30);
+
+    // Insert an old 45-day log and a 10-day log directly, plus a fresh log via record_mail_log.
+    let old_ts = (chrono::Utc::now() - chrono::Duration::days(45)).to_rfc3339();
+    let mid_ts = (chrono::Utc::now() - chrono::Duration::days(10)).to_rfc3339();
+    {
+        let conn = db.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO mail_logs (template_key, recipient, provider, status, error_message, created_at)
+             VALUES ('welcome', 'old@example.test', 'resend', 'sent', '', ?1)",
+            rusqlite::params![old_ts],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO mail_logs (template_key, recipient, provider, status, error_message, created_at)
+             VALUES ('welcome', 'mid@example.test', 'resend', 'sent', '', ?1)",
+            rusqlite::params![mid_ts],
+        )
+        .unwrap();
+    }
+
+    // Read-only listing already filters out entries older than 30 days.
+    let visible = db.list_recent_mail_logs(20).unwrap();
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].recipient, "mid@example.test");
+
+    // Pruning deletes the 45-day row while keeping the 10-day row.
+    assert_eq!(db.prune_expired_mail_logs().unwrap(), 1);
+
+    // Recording a new log keeps both the 10-day and fresh logs under 30-day retention.
+    db.record_mail_log("test_email", "fresh@example.test", "resend", "sent", "");
+    assert_eq!(db.list_recent_mail_logs(20).unwrap().len(), 2);
+
+    // Tightening retention to 7 days immediately prunes the 10-day log and records an audit entry.
+    let pruned = db.update_mail_log_retention(1, 7).unwrap();
+    assert_eq!(pruned, 1);
+    assert_eq!(db.mail_settings().log_retention_days, 7);
+    let remaining = db.list_recent_mail_logs(20).unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].recipient, "fresh@example.test");
+
+    // Manual clear deletes all remaining rows and records an audit entry.
+    assert_eq!(db.clear_mail_logs(1).unwrap(), 1);
+    assert!(db.list_recent_mail_logs(20).unwrap().is_empty());
+
+    let logs = db.list_recent_audit_logs(20).unwrap();
+    assert!(logs.iter().any(|l| l.action == "update_mail_log_retention"));
+    assert!(logs.iter().any(|l| l.action == "clear_mail_logs"));
+}

@@ -55,6 +55,10 @@ impl AppState {
         self.view_tracker.flush_to_db(&self.db)
     }
 
+    pub fn prune_expired_mail_logs(&self) -> rusqlite::Result<usize> {
+        self.db.prune_expired_mail_logs()
+    }
+
     pub fn with_uploads_dir(mut self, uploads_dir: impl Into<PathBuf>) -> Self {
         self.uploads_dir = uploads_dir.into();
         self

@@ -189,6 +189,12 @@ async fn main() {
         .init();
 
     let db = Db::open(&config.db_path).expect("Failed to initialize SQLite database");
+    if let Err(err) = db.prune_expired_mail_logs() {
+        tracing::warn!(
+            ?err,
+            "failed to prune expired mail delivery logs on startup"
+        );
+    }
     let mut state = AppState::with_config(db, config.db_path.clone(), config.bind_addr.clone());
     if let Some(uploads_dir) = config.uploads_dir {
         state = state.with_uploads_dir(uploads_dir);
@@ -203,16 +209,30 @@ async fn main() {
             let mut interval = tokio::time::interval(std::time::Duration::from_secs(20));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             interval.tick().await;
+            let mut ticks: u64 = 0;
             loop {
                 interval.tick().await;
+                ticks = ticks.wrapping_add(1);
                 let state = flush_state.clone();
-                match tokio::task::spawn_blocking(move || state.flush_pending_views()).await {
-                    Ok(Ok(_)) => {}
+                let prune_mail_logs = ticks.is_multiple_of(180);
+                match tokio::task::spawn_blocking(move || {
+                    state.flush_pending_views()?;
+                    if prune_mail_logs {
+                        let _ = state.prune_expired_mail_logs()?;
+                    }
+                    Ok::<(), rusqlite::Error>(())
+                })
+                .await
+                {
+                    Ok(Ok(())) => {}
                     Ok(Err(err)) => {
-                        tracing::warn!(?err, "failed to flush buffered thread views");
+                        tracing::warn!(?err, "failed periodic background database maintenance");
                     }
                     Err(err) => {
-                        tracing::warn!(?err, "buffered thread view flush task panicked");
+                        tracing::warn!(
+                            ?err,
+                            "periodic background database maintenance task panicked"
+                        );
                     }
                 }
             }

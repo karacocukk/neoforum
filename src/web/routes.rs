@@ -233,16 +233,8 @@ fn auth_routes() -> Router<AppState> {
             get(auth::reset_password_page).post(auth::reset_password_action),
         )
         .route(
-            "/reset-password/{token}",
-            get(auth::legacy_reset_password_redirect),
-        )
-        .route(
             "/verify-email",
             get(auth::verify_email_page).post(auth::verify_email_action),
-        )
-        .route(
-            "/verify-email/{token}",
-            get(auth::legacy_verify_email_redirect),
         )
 }
 
@@ -309,6 +301,14 @@ fn admin_routes() -> Router<AppState> {
         .route(
             "/admin/email/templates/{key}/reset",
             post(admin::email::admin_email_template_reset_action),
+        )
+        .route(
+            "/admin/email/logs/retention",
+            post(admin::email::admin_email_log_retention_action),
+        )
+        .route(
+            "/admin/email/logs/clear",
+            post(admin::email::admin_email_logs_clear_action),
         )
         .route("/admin/forums", get(admin::forums::admin_forums_page))
         .route(

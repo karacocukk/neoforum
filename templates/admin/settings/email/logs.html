@@ -4,7 +4,29 @@
         <h2>{{ ui.admin_mail_logs_title }}</h2>
         <p>{{ ui.admin_mail_logs_hint }}</p>
       </div>
-      <span class="adm-count-chip">{{ mail_logs.len() }}</span>
+    </div>
+
+    <div class="adm-mail-logs-bar">
+      <form method="post" action="{{ base_path }}/admin/email/logs/retention" class="adm-mail-retention-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="adm-field adm-mail-retention-field">
+          <label for="mail_log_retention_days">{{ ui.admin_mail_logs_retention_label }}</label>
+          <select id="mail_log_retention_days" name="retention_days">
+            <option value="7" {% if mail.log_retention_days == 7 %}selected{% endif %}>{{ ui.admin_mail_logs_retention_7 }}</option>
+            <option value="14" {% if mail.log_retention_days == 14 %}selected{% endif %}>{{ ui.admin_mail_logs_retention_14 }}</option>
+            <option value="30" {% if mail.log_retention_days == 30 %}selected{% endif %}>{{ ui.admin_mail_logs_retention_30 }}</option>
+            <option value="90" {% if mail.log_retention_days == 90 %}selected{% endif %}>{{ ui.admin_mail_logs_retention_90 }}</option>
+            <option value="0" {% if mail.log_retention_days == 0 %}selected{% endif %}>{{ ui.admin_mail_logs_retention_count_only }}</option>
+          </select>
+        </div>
+        <button type="submit" class="adm-btn adm-btn-ghost">{{ ui.admin_mail_logs_retention_save }}</button>
+      </form>
+      {% if !mail_logs.is_empty() %}
+      <form method="post" action="{{ base_path }}/admin/email/logs/clear" class="adm-inline-form adm-mail-clear-form" data-adm-confirm="{{ ui.admin_mail_logs_clear_confirm }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="adm-btn adm-btn-ghost">{{ ui.admin_mail_logs_clear_btn }}</button>
+      </form>
+      {% endif %}
     </div>
 
     {% if mail_logs.is_empty() %}

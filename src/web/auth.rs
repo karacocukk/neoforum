@@ -7,8 +7,8 @@ use crate::{
     web::{context::*, forms::*, templates::*},
 };
 use axum::{
-    extract::{ConnectInfo, Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    extract::{ConnectInfo, Query, State},
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form,
 };
@@ -592,38 +592,6 @@ pub(crate) async fn forgot_password_action(
         }
     }
     Redirect::to(&state.url("/forgot-password?notice=sent")).into_response()
-}
-
-pub(crate) async fn legacy_reset_password_redirect(
-    State(state): State<AppState>,
-    Path(token): Path<String>,
-) -> Response {
-    let target = if valid_auth_link_token(&token) {
-        state.url(&format!("/reset-password#{token}"))
-    } else {
-        state.url("/reset-password?err=invalid_token")
-    };
-    let mut response = Redirect::to(&target).into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-pub(crate) async fn legacy_verify_email_redirect(
-    State(state): State<AppState>,
-    Path(token): Path<String>,
-) -> Response {
-    let target = if valid_auth_link_token(&token) {
-        state.url(&format!("/verify-email#{token}"))
-    } else {
-        state.url("/verify-email")
-    };
-    let mut response = Redirect::to(&target).into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
 }
 
 pub(crate) async fn reset_password_page(

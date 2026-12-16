@@ -1306,12 +1306,9 @@ async fn authentication_tokens_stay_out_of_paths_and_get_is_read_only() {
         None,
     )
     .await;
-    assert_eq!(legacy_verify.status, 303);
-    assert_eq!(
-        legacy_verify.header("location"),
-        Some(format!("/verify-email#{verification_token}").as_str())
-    );
-    assert_eq!(legacy_verify.header("cache-control"), Some("no-store"));
+    assert_eq!(legacy_verify.status, 404);
+    assert!(legacy_verify.header("location").is_none());
+    assert!(!legacy_verify.body.contains(&verification_token));
     assert!(db
         .peek_valid_auth_token(&verification_token, "email_verify")
         .unwrap()
@@ -1362,12 +1359,9 @@ async fn authentication_tokens_stay_out_of_paths_and_get_is_read_only() {
         None,
     )
     .await;
-    assert_eq!(legacy_reset.status, 303);
-    assert_eq!(
-        legacy_reset.header("location"),
-        Some(format!("/reset-password#{reset_token}").as_str())
-    );
-    assert_eq!(legacy_reset.header("cache-control"), Some("no-store"));
+    assert_eq!(legacy_reset.status, 404);
+    assert!(legacy_reset.header("location").is_none());
+    assert!(!legacy_reset.body.contains(&reset_token));
     assert!(db
         .peek_valid_auth_token(&reset_token, "password_reset")
         .unwrap()
@@ -4597,4 +4591,112 @@ async fn solved_threads_emit_qapage_schema_enforce_permissions_and_support_forum
     assert!(json_ld_schema(&unmarked.body, "DiscussionForumPosting").is_some());
 
     let _ = std::fs::remove_dir_all(&uploads_dir);
+}
+
+#[tokio::test]
+async fn admin_mail_log_retention_and_clear_enforce_auth_and_prune_expired_logs() {
+    let db = Db::open(":memory:").unwrap();
+    db.create_first_admin(
+        "admin",
+        "admin@example.test",
+        "Hawk-River-Lantern-Quartz!37",
+    )
+    .unwrap();
+    db.register_user(
+        "member",
+        "member@example.test",
+        "Hawk-River-Lantern-Quartz!37",
+    )
+    .unwrap();
+    db.record_mail_log("test_email", "fresh@example.test", "resend", "sent", "");
+    let addr = spawn_app(AppState::new(db.clone())).await;
+
+    let (member_cookie, member_csrf, _) =
+        login_session(&db, "member", "Hawk-River-Lantern-Quartz!37");
+    let denied_retention = send_http(
+        addr,
+        "POST",
+        "/admin/email/logs/retention",
+        Some(&member_cookie),
+        &[],
+        Some(&format!("csrf_token={member_csrf}&retention_days=7")),
+    )
+    .await;
+    assert_eq!(denied_retention.status, 403);
+    assert_eq!(db.mail_settings().log_retention_days, 30);
+
+    let denied_clear = send_http(
+        addr,
+        "POST",
+        "/admin/email/logs/clear",
+        Some(&member_cookie),
+        &[],
+        Some(&format!("csrf_token={member_csrf}")),
+    )
+    .await;
+    assert_eq!(denied_clear.status, 403);
+    assert_eq!(db.list_recent_mail_logs(20).unwrap().len(), 1);
+
+    let (admin_cookie, admin_csrf, _) = login_session(&db, "admin", "Hawk-River-Lantern-Quartz!37");
+
+    let logs_page = send_http(
+        addr,
+        "GET",
+        "/admin/settings/email/logs",
+        Some(&admin_cookie),
+        &[],
+        None,
+    )
+    .await;
+    assert_eq!(logs_page.status, 200);
+    assert!(logs_page.body.contains("fresh@example.test"));
+    assert!(logs_page.body.contains("name=\"retention_days\""));
+
+    let invalid_retention = send_http(
+        addr,
+        "POST",
+        "/admin/email/logs/retention",
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&retention_days=999")),
+    )
+    .await;
+    assert_eq!(invalid_retention.status, 303);
+    assert_eq!(
+        invalid_retention.header("location"),
+        Some("/admin/settings/email/logs?err=mail_invalid")
+    );
+    assert_eq!(db.mail_settings().log_retention_days, 30);
+
+    let save_retention = send_http(
+        addr,
+        "POST",
+        "/admin/email/logs/retention",
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}&retention_days=7")),
+    )
+    .await;
+    assert_eq!(save_retention.status, 303);
+    assert_eq!(
+        save_retention.header("location"),
+        Some("/admin/settings/email/logs?notice=mail_log_retention_saved")
+    );
+    assert_eq!(db.mail_settings().log_retention_days, 7);
+
+    let clear_logs = send_http(
+        addr,
+        "POST",
+        "/admin/email/logs/clear",
+        Some(&admin_cookie),
+        &[],
+        Some(&format!("csrf_token={admin_csrf}")),
+    )
+    .await;
+    assert_eq!(clear_logs.status, 303);
+    assert_eq!(
+        clear_logs.header("location"),
+        Some("/admin/settings/email/logs?notice=mail_logs_cleared")
+    );
+    assert!(db.list_recent_mail_logs(20).unwrap().is_empty());
 }

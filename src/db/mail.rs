@@ -6,10 +6,38 @@ use rusqlite::{params, OptionalExtension, Result};
 use crate::i18n::format_relative_time;
 use crate::mail::{
     api_key_setting_name, default_email_template, hash_token, is_api_provider,
-    is_valid_template_key, normalize_mail_provider, normalize_mailgun_region,
-    normalize_smtp_security, EmailTemplateRow, MailLogEntry, MailSettings, API_PROVIDERS,
-    TEMPLATE_KEYS,
+    is_valid_template_key, normalize_mail_log_retention_days, normalize_mail_provider,
+    normalize_mailgun_region, normalize_smtp_security, EmailTemplateRow, MailLogEntry,
+    MailSettings, API_PROVIDERS, DEFAULT_MAIL_LOG_RETENTION_DAYS, TEMPLATE_KEYS,
 };
+
+fn read_mail_log_retention_days(conn: &rusqlite::Connection) -> u16 {
+    conn.query_row(
+        "SELECT value FROM forum_settings WHERE key = 'mail_log_retention_days'",
+        [],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .and_then(|v| v.trim().parse::<u16>().ok())
+    .map(normalize_mail_log_retention_days)
+    .unwrap_or(DEFAULT_MAIL_LOG_RETENTION_DAYS)
+}
+
+fn prune_mail_logs_conn(conn: &rusqlite::Connection, retention_days: u16) -> Result<usize> {
+    let mut deleted = 0usize;
+    if retention_days > 0 {
+        let cutoff = (Utc::now() - Duration::days(i64::from(retention_days))).to_rfc3339();
+        deleted += conn.execute(
+            "DELETE FROM mail_logs WHERE created_at < ?1",
+            params![cutoff],
+        )?;
+    }
+    deleted += conn.execute(
+        "DELETE FROM mail_logs WHERE id NOT IN (SELECT id FROM mail_logs ORDER BY id DESC LIMIT 100)",
+        [],
+    )?;
+    Ok(deleted)
+}
 
 impl Db {
     pub fn mail_settings(&self) -> MailSettings {
@@ -75,6 +103,7 @@ impl Db {
             require_email_verification: get("require_email_verification", "0") == "1",
             send_welcome_email: get("send_welcome_email", "0") == "1",
             send_followed_reply_emails: get("send_followed_reply_emails", "0") == "1",
+            log_retention_days: read_mail_log_retention_days(&conn),
         }
     }
 
@@ -277,23 +306,68 @@ impl Db {
                     Utc::now().to_rfc3339()
                 ],
             );
-            let _ = conn.execute(
-                "DELETE FROM mail_logs WHERE id NOT IN (SELECT id FROM mail_logs ORDER BY id DESC LIMIT 100)",
-                [],
-            );
+            let retention_days = read_mail_log_retention_days(&conn);
+            let _ = prune_mail_logs_conn(&conn, retention_days);
         }
+    }
+
+    pub fn prune_expired_mail_logs(&self) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        let retention_days = read_mail_log_retention_days(&conn);
+        prune_mail_logs_conn(&conn, retention_days)
+    }
+
+    pub fn update_mail_log_retention(&self, actor_id: i64, days: u16) -> Result<usize> {
+        let normalized = normalize_mail_log_retention_days(days);
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO forum_settings (key, value) VALUES ('mail_log_retention_days', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![normalized.to_string()],
+        )?;
+        let pruned = prune_mail_logs_conn(&conn, normalized)?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "update_mail_log_retention",
+            "settings",
+            0,
+            &format!("days={normalized}, pruned={pruned}"),
+        )?;
+        Ok(pruned)
+    }
+
+    pub fn clear_mail_logs(&self, actor_id: i64) -> Result<usize> {
+        let conn = self.conn.lock().unwrap();
+        let deleted = conn.execute("DELETE FROM mail_logs", [])?;
+        record_audit_log(
+            &conn,
+            actor_id,
+            "clear_mail_logs",
+            "mail_logs",
+            0,
+            &format!("deleted={deleted}"),
+        )?;
+        Ok(deleted)
     }
 
     pub fn list_recent_mail_logs(&self, limit: usize) -> Result<Vec<MailLogEntry>> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
+        let retention_days = read_mail_log_retention_days(&conn);
+        let cutoff = if retention_days > 0 {
+            (Utc::now() - Duration::days(i64::from(retention_days))).to_rfc3339()
+        } else {
+            String::new()
+        };
         let mut stmt = conn.prepare(
             "SELECT id, template_key, recipient, provider, status, error_message, created_at
              FROM mail_logs
+             WHERE (?1 = '' OR created_at >= ?1)
              ORDER BY id DESC
-             LIMIT ?1",
+             LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![limit as i64], |r| {
+        let rows = stmt.query_map(params![cutoff, limit as i64], |r| {
             let created_raw: String = r.get(6)?;
             Ok(MailLogEntry {
                 id: r.get(0)?,

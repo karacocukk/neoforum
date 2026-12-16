@@ -857,6 +857,21 @@ mod tests {
     }
 
     #[test]
+    fn password_policy_accepts_64_and_128_byte_passphrases_without_character_rules() {
+        let sixty_four = "cedar lantern quartz harbor meadow velvet pebble compass orchard";
+        assert_eq!(sixty_four.len(), 64);
+        assert!(password_meets_policy(sixty_four, &[]));
+
+        let one_twenty_eight = format!("{sixty_four} {sixty_four}")
+            .chars()
+            .take(128)
+            .collect::<String>();
+        assert_eq!(one_twenty_eight.len(), 128);
+        assert!(password_meets_policy(&one_twenty_eight, &[]));
+        assert!(!password_meets_policy(&format!("{one_twenty_eight}a"), &[]));
+    }
+
+    #[test]
     fn secure_cookie_names_use_the_secure_prefix() {
         let name = cookie_name("neoforum_session");
         if cookie_secure_flag().is_empty() {

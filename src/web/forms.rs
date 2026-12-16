@@ -396,6 +396,12 @@ pub(crate) struct AdminMailTemplateForm {
 }
 
 #[derive(Deserialize)]
+pub(crate) struct AdminMailLogRetentionForm {
+    pub(crate) retention_days: u16,
+    pub(crate) csrf_token: String,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ForgotPasswordForm {
     pub(crate) email: String,
     pub(crate) csrf_token: String,

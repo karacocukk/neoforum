@@ -5,8 +5,8 @@ use super::{
 use crate::{
     db::MailSettingsUpdate,
     mail::{
-        is_valid_template_key, render_followed_reply_template, render_template,
-        resolve_public_base_url, send_email, FollowedReplyVars, TemplateVars,
+        is_valid_mail_log_retention_days, is_valid_template_key, render_followed_reply_template,
+        render_template, resolve_public_base_url, send_email, FollowedReplyVars, TemplateVars,
     },
     security::{client_ip, rate_limited_response},
     web::{auth::valid_email, context::*, forms::*, templates::*},
@@ -373,5 +373,46 @@ pub(crate) async fn admin_email_template_reset_action(
         )))
         .into_response(),
         Err(err) => db_error_response(&state, err, "reset_email_template"),
+    }
+}
+
+pub(crate) async fn admin_email_log_retention_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<AdminMailLogRetentionForm>,
+) -> Response {
+    let ctx = match require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    if !is_valid_mail_log_retention_days(form.retention_days) {
+        return Redirect::to(&state.url("/admin/settings/email/logs?err=mail_invalid"))
+            .into_response();
+    }
+    match state
+        .db
+        .update_mail_log_retention(ctx.user_id, form.retention_days)
+    {
+        Ok(_) => {
+            Redirect::to(&state.url("/admin/settings/email/logs?notice=mail_log_retention_saved"))
+                .into_response()
+        }
+        Err(err) => db_error_response(&state, err, "update_mail_log_retention"),
+    }
+}
+
+pub(crate) async fn admin_email_logs_clear_action(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let ctx = match require_admin_post(&state, &headers, &form.csrf_token) {
+        Ok(c) => c,
+        Err(resp) => return *resp,
+    };
+    match state.db.clear_mail_logs(ctx.user_id) {
+        Ok(_) => Redirect::to(&state.url("/admin/settings/email/logs?notice=mail_logs_cleared"))
+            .into_response(),
+        Err(err) => db_error_response(&state, err, "clear_mail_logs"),
     }
 }
