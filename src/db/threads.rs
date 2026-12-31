@@ -139,25 +139,26 @@ struct NewThread<'a> {
     prefix: Option<&'a str>,
     body_md: &'a str,
     is_wiki: bool,
+    pending_approval: bool,
 }
 
 impl Db {
     pub fn get_stats(&self) -> Result<ForumStats> {
         let conn = self.conn.lock().unwrap();
         let total_threads: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL",
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND pending_approval = 0",
             [],
             |r| r.get(0),
         )?;
         let total_posts: i64 = conn.query_row(
             "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
-             WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL",
+             WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL AND p.pending_approval = 0 AND t.pending_approval = 0",
             [],
             |r| r.get(0),
         )?;
         let total_users: i64 = conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
         let unanswered_threads: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND reply_count = 0",
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND pending_approval = 0 AND reply_count = 0",
             [],
             |r| r.get(0),
         )?;
@@ -249,7 +250,7 @@ impl Db {
             JOIN categories c ON t.category_id = c.id
             JOIN users u ON t.author_id = u.id
             JOIN users lp ON t.last_poster_id = lp.id
-            WHERE t.deleted_at IS NULL AND (?1 IS NULL OR c.slug = ?1)
+            WHERE t.deleted_at IS NULL AND t.pending_approval = 0 AND (?1 IS NULL OR c.slug = ?1)
             ORDER BY t.is_pinned DESC, t.last_post_at DESC
         ";
         let mut stmt = conn.prepare(sql)?;
@@ -817,7 +818,62 @@ impl Db {
         load_post_reactions(&conn, post_id)
     }
 
+    pub fn should_hold_for_link_approval(
+        &self,
+        user_id: i64,
+        can_moderate: bool,
+        body_md: &str,
+        own_host: Option<&str>,
+    ) -> bool {
+        if can_moderate {
+            return false;
+        }
+        if !self.forum_extended_settings().link_approval_enabled {
+            return false;
+        }
+        if !crate::security::contains_external_link(body_md, own_host) {
+            return false;
+        }
+        let conn = self.conn.lock().unwrap();
+        let approved_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*)
+                 FROM posts p
+                 JOIN threads t ON t.id = p.thread_id
+                 WHERE p.author_id = ?1
+                   AND p.deleted_at IS NULL
+                   AND t.deleted_at IS NULL
+                   AND p.is_hidden = 0
+                   AND p.pending_approval = 0
+                   AND t.pending_approval = 0",
+                params![user_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        approved_count < 2
+    }
+
+    pub fn is_thread_pending(&self, thread_id: i64) -> Result<Option<bool>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT COALESCE(pending_approval, 0) FROM threads WHERE id = ?1 AND deleted_at IS NULL",
+            params![thread_id],
+            |r| Ok(r.get::<_, i64>(0)? == 1),
+        )
+        .optional()
+    }
+
     pub fn add_reply(&self, thread_id: i64, user_id: i64, body_md: &str) -> Result<PostView> {
+        self.add_reply_with_approval(thread_id, user_id, body_md, false)
+    }
+
+    pub fn add_reply_with_approval(
+        &self,
+        thread_id: i64,
+        user_id: i64,
+        body_md: &str,
+        pending_approval: bool,
+    ) -> Result<PostView> {
         let conn = self.conn.lock().unwrap();
         let language = db_language(&conn);
         let op_user_id: i64 = conn.query_row(
@@ -834,71 +890,81 @@ impl Db {
         let body_html = render_safe_markdown(body_md);
 
         conn.execute(
-            "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![thread_id, user_id, next_num, body_md, body_html, now],
+            "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at, is_hidden, pending_approval)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+            params![
+                thread_id,
+                user_id,
+                next_num,
+                body_md,
+                body_html,
+                now,
+                if pending_approval { 1 } else { 0 }
+            ],
         )?;
         let post_id = conn.last_insert_rowid();
 
-        conn.execute(
-            "INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at)
-             SELECT f.user_id, ?1, ?2, ?3, 'reply', ?4 FROM thread_follows f
-             WHERE f.thread_id=?3 AND f.user_id<>?1",
-            params![user_id, post_id, thread_id, now],
-        )?;
-        let (mentioned_names, quoted_names) = extract_reply_target_usernames(body_md);
-        for name in mentioned_names {
-            if let Some(target_id) = conn
-                .query_row(
-                    "SELECT id FROM users WHERE id<>?1 AND username=?2 COLLATE NOCASE",
-                    params![user_id, name],
-                    |r| r.get::<_, i64>(0),
-                )
-                .optional()?
-            {
-                conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'mention',?5)", params![target_id,user_id,post_id,thread_id,now])?;
+        if !pending_approval {
+            conn.execute(
+                "INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at)
+                 SELECT f.user_id, ?1, ?2, ?3, 'reply', ?4 FROM thread_follows f
+                 WHERE f.thread_id=?3 AND f.user_id<>?1",
+                params![user_id, post_id, thread_id, now],
+            )?;
+            let (mentioned_names, quoted_names) = extract_reply_target_usernames(body_md);
+            for name in mentioned_names {
+                if let Some(target_id) = conn
+                    .query_row(
+                        "SELECT id FROM users WHERE id<>?1 AND username=?2 COLLATE NOCASE",
+                        params![user_id, name],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .optional()?
+                {
+                    conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'mention',?5)", params![target_id,user_id,post_id,thread_id,now])?;
+                }
             }
-        }
-        for name in quoted_names {
-            if let Some(target_id) = conn
-                .query_row(
-                    "SELECT id FROM users WHERE id<>?1 AND username=?2 COLLATE NOCASE",
-                    params![user_id, name],
-                    |r| r.get::<_, i64>(0),
-                )
-                .optional()?
-            {
-                // A direct quote is more specific than the thread-follow reply alert.
-                // Replace it so the same post does not create duplicate notifications.
-                conn.execute(
-                    "DELETE FROM user_notifications
-                     WHERE user_id=?1 AND actor_id=?2 AND post_id=?3 AND kind='reply'",
-                    params![target_id, user_id, post_id],
-                )?;
-                conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'quote',?5)", params![target_id,user_id,post_id,thread_id,now])?;
+            for name in quoted_names {
+                if let Some(target_id) = conn
+                    .query_row(
+                        "SELECT id FROM users WHERE id<>?1 AND username=?2 COLLATE NOCASE",
+                        params![user_id, name],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .optional()?
+                {
+                    // A direct quote is more specific than the thread-follow reply alert.
+                    // Replace it so the same post does not create duplicate notifications.
+                    conn.execute(
+                        "DELETE FROM user_notifications
+                         WHERE user_id=?1 AND actor_id=?2 AND post_id=?3 AND kind='reply'",
+                        params![target_id, user_id, post_id],
+                    )?;
+                    conn.execute("INSERT OR IGNORE INTO user_notifications(user_id,actor_id,post_id,thread_id,kind,created_at) VALUES(?1,?2,?3,?4,'quote',?5)", params![target_id,user_id,post_id,thread_id,now])?;
+                }
             }
+
+            conn.execute(
+                "UPDATE threads
+                 SET reply_count = reply_count + 1, last_post_at = ?1, last_poster_id = ?2
+                 WHERE id = ?3",
+                params![now, user_id, thread_id],
+            )?;
+            conn.execute(
+                "UPDATE users SET post_count = post_count + 1 WHERE id = ?1",
+                params![user_id],
+            )?;
+
+            let title: String = conn.query_row(
+                "SELECT title FROM threads WHERE id = ?1",
+                params![thread_id],
+                |r| r.get(0),
+            )?;
+            conn.execute(
+                "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+                params![thread_id, title, body_md],
+            )?;
         }
-
-        conn.execute(
-            "UPDATE threads
-             SET reply_count = reply_count + 1, last_post_at = ?1, last_poster_id = ?2
-             WHERE id = ?3",
-            params![now, user_id, thread_id],
-        )?;
-        conn.execute(
-            "UPDATE users SET post_count = post_count + 1 WHERE id = ?1",
-            params![user_id],
-        )?;
-
-        let title: String = conn.query_row(
-            "SELECT title FROM threads WHERE id = ?1",
-            params![thread_id],
-            |r| r.get(0),
-        )?;
-        conn.execute(
-            "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
-            params![thread_id, title, body_md],
-        )?;
 
         let (uname, init, color, avatar_url, role, sig, u_joined, uposts): (
             String,
@@ -938,7 +1004,7 @@ impl Db {
             created_exact: format_exact_date(&now, &language),
             created_at_raw: now.clone(),
             edited_at_raw: None,
-            is_hidden: false,
+            is_hidden: pending_approval,
             edited_ago: None,
             is_recent: true,
             is_bookmarked: false,
@@ -975,6 +1041,7 @@ impl Db {
             prefix,
             body_md,
             is_wiki,
+            pending_approval: false,
         })
     }
 
@@ -987,6 +1054,28 @@ impl Db {
         body_md: &str,
         is_wiki: bool,
     ) -> Result<(i64, String)> {
+        self.create_thread_with_tags_pending(
+            category_id,
+            author_id,
+            title,
+            tags,
+            body_md,
+            is_wiki,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_thread_with_tags_pending(
+        &self,
+        category_id: i64,
+        author_id: i64,
+        title: &str,
+        tags: &[String],
+        body_md: &str,
+        is_wiki: bool,
+        pending_approval: bool,
+    ) -> Result<(i64, String)> {
         // User-entered composer tags stay in thread_tags and render in the meta
         // row. A prefix is only assigned later by an explicit moderation action.
         self.create_thread_record(NewThread {
@@ -997,6 +1086,7 @@ impl Db {
             prefix: None,
             body_md,
             is_wiki,
+            pending_approval,
         })
     }
 
@@ -1009,6 +1099,7 @@ impl Db {
             prefix,
             body_md,
             is_wiki,
+            pending_approval,
         } = new_thread;
         let conn = self.conn.lock().unwrap();
         let slug = slugify(title);
@@ -1026,8 +1117,8 @@ impl Db {
             "INSERT INTO threads (
                 category_id, author_id, title, slug, prefix, prefix_color,
                 view_count, reply_count, reaction_count, is_pinned, is_wiki,
-                created_at, last_post_at, last_poster_id
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, 0, 0, 0, ?7, ?8, ?8, ?2)",
+                pending_approval, created_at, last_post_at, last_poster_id
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, 0, 0, 0, ?7, ?8, ?9, ?9, ?2)",
             params![
                 category_id,
                 author_id,
@@ -1036,6 +1127,7 @@ impl Db {
                 prefix,
                 prefix_color,
                 if is_wiki { 1 } else { 0 },
+                if pending_approval { 1 } else { 0 },
                 now
             ],
         )?;
@@ -1050,18 +1142,27 @@ impl Db {
         let body_html = render_safe_markdown(body_md);
 
         conn.execute(
-            "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at)
-             VALUES (?1, ?2, 1, ?3, ?4, ?5)",
-            params![thread_id, author_id, body_md, body_html, now],
+            "INSERT INTO posts (thread_id, author_id, post_number, body_md, body_html, created_at, is_hidden, pending_approval)
+             VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?6)",
+            params![
+                thread_id,
+                author_id,
+                body_md,
+                body_html,
+                now,
+                if pending_approval { 1 } else { 0 }
+            ],
         )?;
-        conn.execute(
-            "UPDATE users SET post_count = post_count + 1 WHERE id = ?1",
-            params![author_id],
-        )?;
-        conn.execute(
-            "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
-            params![thread_id, title.trim(), body_md],
-        )?;
+        if !pending_approval {
+            conn.execute(
+                "UPDATE users SET post_count = post_count + 1 WHERE id = ?1",
+                params![author_id],
+            )?;
+            conn.execute(
+                "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+                params![thread_id, title.trim(), body_md],
+            )?;
+        }
 
         Ok((thread_id, slug))
     }
@@ -1324,42 +1425,92 @@ impl Db {
         new_body_md: &str,
         is_mod_edit: bool,
     ) -> Result<Option<(i64, String)>> {
+        self.update_post_body_with_approval(post_id, actor_id, new_body_md, is_mod_edit, false)
+    }
+
+    pub fn update_post_body_with_approval(
+        &self,
+        post_id: i64,
+        actor_id: i64,
+        new_body_md: &str,
+        is_mod_edit: bool,
+        hold_pending: bool,
+    ) -> Result<Option<(i64, String)>> {
         let conn = self.conn.lock().unwrap();
-        let row: rusqlite::Result<(i64, String, String)> = conn.query_row(
-            "SELECT p.thread_id, t.slug, t.title
+        let row: rusqlite::Result<(i64, String, String, i64, i64)> = conn.query_row(
+            "SELECT p.thread_id, t.slug, t.title, p.post_number, p.author_id
              FROM posts p JOIN threads t ON t.id = p.thread_id
              WHERE p.id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             params![post_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         );
-        let (thread_id, slug, title) = match row {
+        let (thread_id, slug, title, post_number, author_id) = match row {
             Ok(v) => v,
             Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
             Err(e) => return Err(e),
         };
         let body_html = render_safe_markdown(new_body_md);
         let now = Utc::now().to_rfc3339();
-        conn.execute(
-            "UPDATE posts SET body_md = ?1, body_html = ?2, edited_at = ?3 WHERE id = ?4",
-            params![new_body_md, body_html, now, post_id],
-        )?;
+        if hold_pending {
+            conn.execute(
+                "UPDATE posts SET body_md = ?1, body_html = ?2, edited_at = ?3, is_hidden = 1, pending_approval = 1 WHERE id = ?4",
+                params![new_body_md, body_html, now, post_id],
+            )?;
+            if post_number == 1 {
+                conn.execute(
+                    "UPDATE threads SET pending_approval = 1 WHERE id = ?1",
+                    params![thread_id],
+                )?;
+            }
+            let reply_count: i64 = conn.query_row(
+                "SELECT MAX(0, COUNT(*) - 1) FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND pending_approval = 0",
+                params![thread_id],
+                |r| r.get(0),
+            )?;
+            conn.execute(
+                "UPDATE threads SET reply_count = ?1 WHERE id = ?2",
+                params![reply_count, thread_id],
+            )?;
+            let count: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
+                 WHERE p.author_id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL AND p.pending_approval = 0 AND t.pending_approval = 0",
+                params![author_id],
+                |r| r.get(0),
+            )?;
+            conn.execute(
+                "UPDATE users SET post_count = ?1 WHERE id = ?2",
+                params![count, author_id],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE posts SET body_md = ?1, body_html = ?2, edited_at = ?3 WHERE id = ?4",
+                params![new_body_md, body_html, now, post_id],
+            )?;
+        }
         // Refresh FTS rows for this thread so search reflects the edited text
         conn.execute(
             "DELETE FROM threads_fts WHERE thread_id = ?1",
             params![thread_id],
         )?;
-        let mut p_stmt = conn.prepare(
-            "SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND is_hidden = 0",
+        let thread_pending: i64 = conn.query_row(
+            "SELECT COALESCE(pending_approval, 0) FROM threads WHERE id = ?1",
+            params![thread_id],
+            |r| r.get(0),
         )?;
-        let bodies: Vec<String> = p_stmt
-            .query_map(params![thread_id], |r| r.get(0))?
-            .collect::<Result<Vec<_>>>()?;
-        drop(p_stmt);
-        for b in bodies {
-            conn.execute(
-                "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
-                params![thread_id, title, b],
+        if thread_pending == 0 {
+            let mut p_stmt = conn.prepare(
+                "SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND is_hidden = 0 AND pending_approval = 0",
             )?;
+            let bodies: Vec<String> = p_stmt
+                .query_map(params![thread_id], |r| r.get(0))?
+                .collect::<Result<Vec<_>>>()?;
+            drop(p_stmt);
+            for b in bodies {
+                conn.execute(
+                    "INSERT INTO threads_fts (thread_id, title, body) VALUES (?1, ?2, ?3)",
+                    params![thread_id, title, b],
+                )?;
+            }
         }
         if is_mod_edit {
             record_audit_log(
@@ -1551,7 +1702,7 @@ impl Db {
         let mut stmt = conn.prepare(
             "SELECT id, slug, category_id, last_post_at
              FROM threads
-             WHERE deleted_at IS NULL
+             WHERE deleted_at IS NULL AND pending_approval = 0
              ORDER BY last_post_at DESC",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -1607,8 +1758,10 @@ impl Db {
              JOIN users u ON u.id = t.author_id
              JOIN posts p ON p.thread_id = t.id AND p.post_number = 1
              WHERE t.deleted_at IS NULL
+               AND t.pending_approval = 0
                AND p.deleted_at IS NULL
                AND p.is_hidden = 0
+               AND p.pending_approval = 0
              ORDER BY t.created_at DESC",
         )?;
         let rows = stmt.query_map([], |r| {

@@ -5,8 +5,8 @@ mod user;
 pub use admin::{
     AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, AuditLogEntry, CustomNavigationLink,
     FeedNavigationSettings, ForumExtendedSettings, ForumModeratorOption, ForumModeratorTarget,
-    PrimaryNavigationSettings, ReportItem, SiteNavigationSettings, SocialLinks, TrashedPostItem,
-    TrashedThreadItem, TurnstileSettings,
+    PendingPostItem, PrimaryNavigationSettings, ReportItem, SiteNavigationSettings, SocialLinks,
+    TrashedPostItem, TrashedThreadItem, TurnstileSettings,
 };
 pub use forum::{
     classify_prefix_tone, encode_tag_component, BookmarkItem, Category, EditablePost, ForumGroup,

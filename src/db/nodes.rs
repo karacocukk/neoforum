@@ -377,12 +377,12 @@ impl Db {
                 COALESCE(c.display_in_list, 1), COALESCE(c.allow_posting, 1),
                 COALESCE(c.view_access, 'everyone'), COALESCE(c.post_access, 'members'), COALESCE(c.reply_access, 'members'),
                 COALESCE(c.link_url, ''),
-                (SELECT COUNT(*) FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL) AS thread_count,
-                (SELECT COUNT(*) FROM posts p JOIN threads t ON p.thread_id = t.id WHERE t.category_id = c.id AND t.deleted_at IS NULL AND p.deleted_at IS NULL) AS post_count,
-                (SELECT t.title FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_title,
-                (SELECT t.slug || '.' || t.id FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_slug,
-                (SELECT t.last_post_at FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_at,
-                (SELECT u.username FROM threads t JOIN users u ON u.id = t.last_poster_id WHERE t.category_id = c.id AND t.deleted_at IS NULL ORDER BY t.last_post_at DESC LIMIT 1) AS latest_user,
+                (SELECT COUNT(*) FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL AND t.pending_approval = 0) AS thread_count,
+                (SELECT COUNT(*) FROM posts p JOIN threads t ON p.thread_id = t.id WHERE t.category_id = c.id AND t.deleted_at IS NULL AND t.pending_approval = 0 AND p.deleted_at IS NULL AND p.pending_approval = 0) AS post_count,
+                (SELECT t.title FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL AND t.pending_approval = 0 ORDER BY t.last_post_at DESC LIMIT 1) AS latest_title,
+                (SELECT t.slug || '.' || t.id FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL AND t.pending_approval = 0 ORDER BY t.last_post_at DESC LIMIT 1) AS latest_slug,
+                (SELECT t.last_post_at FROM threads t WHERE t.category_id = c.id AND t.deleted_at IS NULL AND t.pending_approval = 0 ORDER BY t.last_post_at DESC LIMIT 1) AS latest_at,
+                (SELECT u.username FROM threads t JOIN users u ON u.id = t.last_poster_id WHERE t.category_id = c.id AND t.deleted_at IS NULL AND t.pending_approval = 0 ORDER BY t.last_post_at DESC LIMIT 1) AS latest_user,
                 COALESCE(c.subnav_enabled, 0), COALESCE(c.subnav_label, ''), COALESCE(c.subnav_order, 0)
             FROM categories c
             ORDER BY c.sort_order ASC, c.id ASC

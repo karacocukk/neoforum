@@ -1925,6 +1925,10 @@ pub(crate) async fn thread_page(
         let heading = chrome.ui.error_discussion_not_found.clone();
         return not_found_response(&state, chrome, heading, start);
     }
+    if !actor.can_moderate() && state.db.is_thread_pending(thread_id).ok().flatten() == Some(true) {
+        let heading = chrome.ui.error_discussion_not_found.clone();
+        return not_found_response(&state, chrome, heading, start);
+    }
     let (id, canonical_slug) = match state.db.get_thread_canonical(thread_id) {
         Ok(Some(v)) => v,
         Ok(None) => {

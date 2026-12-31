@@ -537,7 +537,7 @@ impl Db {
         };
 
         let thread_count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE author_id = ?1 AND deleted_at IS NULL",
+            "SELECT COUNT(*) FROM threads WHERE author_id = ?1 AND deleted_at IS NULL AND pending_approval = 0",
             params![id],
             |r| r.get(0),
         )?;
@@ -577,7 +577,7 @@ impl Db {
              JOIN categories c ON t.category_id = c.id
              JOIN users u ON t.author_id = u.id
              JOIN users lp ON t.last_poster_id = lp.id
-             WHERE t.author_id = ?1 AND t.deleted_at IS NULL
+             WHERE t.author_id = ?1 AND t.deleted_at IS NULL AND t.pending_approval = 0
              ORDER BY t.created_at DESC
              LIMIT 30",
         )?;

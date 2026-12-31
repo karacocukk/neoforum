@@ -4,9 +4,9 @@ use crate::{
     models::{
         AdminDashboardMetrics, AdminMemberRow, AdminSystemInfo, BookmarkItem, Category,
         CustomNavigationLink, EditablePost, ForumExtendedSettings, ForumGroup,
-        ForumModeratorOption, ForumModeratorTarget, ForumStats, Pagination, PostView,
-        ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail, ThreadPreview,
-        ThreadSummary, TrashedPostItem, TrashedThreadItem, UserProfile,
+        ForumModeratorOption, ForumModeratorTarget, ForumStats, Pagination, PendingPostItem,
+        PostView, ProfilePostSummary, ReactionCount, ReportItem, SearchHit, ThreadDetail,
+        ThreadPreview, ThreadSummary, TrashedPostItem, TrashedThreadItem, UserProfile,
     },
 };
 use askama::Template;
@@ -464,6 +464,8 @@ pub(crate) struct AdminSecurityTemplate {
     pub(crate) cookie_secure: bool,
     pub(crate) trust_proxy: bool,
     pub(crate) require_email_verification: bool,
+    pub(crate) stopforumspam_enabled: bool,
+    pub(crate) link_approval_enabled: bool,
 }
 
 #[derive(Template)]
@@ -556,6 +558,7 @@ pub(crate) struct AdminModerationTemplate {
     pub(crate) error_text: String,
     pub(crate) reports: Vec<ReportItem>,
     pub(crate) report_status: String,
+    pub(crate) pending_posts: Vec<PendingPostItem>,
     pub(crate) trashed_threads: Vec<TrashedThreadItem>,
     pub(crate) trashed_posts: Vec<TrashedPostItem>,
     pub(crate) is_admin: bool,

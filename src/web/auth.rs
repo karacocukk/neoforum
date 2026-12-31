@@ -160,6 +160,7 @@ pub(crate) async fn register_page(
     let turnstile_enabled = turnstile.is_enabled();
     let error_text = match query.err.as_deref() {
         Some("turnstile") => ui.auth_turnstile_error.clone(),
+        Some("spam_blocked") => ui.auth_spam_blocked_error.clone(),
         _ => String::new(),
     };
     let csrf_token = pre_auth_csrf_token(&headers);
@@ -233,11 +234,8 @@ pub(crate) async fn register_action(
         )
             .into_response();
     }
-    let turnstile = state
-        .db
-        .forum_extended_settings()
-        .turnstile
-        .with_env_fallback();
+    let extended = state.db.forum_extended_settings();
+    let turnstile = extended.turnstile.with_env_fallback();
     if !verify_registration_turnstile(
         &turnstile,
         form.turnstile_token.as_deref().unwrap_or_default(),
@@ -247,6 +245,17 @@ pub(crate) async fn register_action(
     .await
     {
         return Redirect::to(&state.url("/register?err=turnstile")).into_response();
+    }
+    if check_stopforumspam(
+        extended.stopforumspam_enabled,
+        email,
+        &ip,
+        username,
+        STOPFORUMSPAM_API_URL,
+    )
+    .await
+    {
+        return Redirect::to(&state.url("/register?err=spam_blocked")).into_response();
     }
     let register_res = {
         let db = state.db.clone();
@@ -464,6 +473,79 @@ fn parse_turnstile_siteverify(status_success: bool, response_body: &str) -> bool
     status_success
         && serde_json::from_str::<TurnstileSiteverifyResponse>(response_body)
             .is_ok_and(|result| result.success)
+}
+
+const STOPFORUMSPAM_API_URL: &str = "https://api.stopforumspam.org/api";
+
+#[derive(serde::Deserialize)]
+struct StopForumSpamField {
+    appears: u8,
+    #[serde(default)]
+    confidence: f64,
+}
+
+#[derive(serde::Deserialize)]
+struct StopForumSpamResponse {
+    success: u8,
+    email: Option<StopForumSpamField>,
+    ip: Option<StopForumSpamField>,
+    username: Option<StopForumSpamField>,
+}
+
+fn parse_stopforumspam_response(response_body: &str) -> bool {
+    let Ok(parsed) = serde_json::from_str::<StopForumSpamResponse>(response_body) else {
+        return false;
+    };
+    if parsed.success != 1 {
+        return false;
+    }
+    let email_bad = parsed.email.is_some_and(|f| f.appears == 1);
+    let ip_bad = parsed
+        .ip
+        .is_some_and(|f| f.appears == 1 && f.confidence >= 50.0);
+    let user_bad = parsed
+        .username
+        .is_some_and(|f| f.appears == 1 && f.confidence >= 90.0);
+    email_bad || ip_bad || user_bad
+}
+
+async fn check_stopforumspam(
+    enabled: bool,
+    email: &str,
+    ip: &str,
+    username: &str,
+    endpoint: &str,
+) -> bool {
+    if !enabled {
+        return false;
+    }
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()
+    else {
+        return false;
+    };
+    let res = client
+        .get(endpoint)
+        .query(&[
+            ("email", email),
+            ("ip", ip),
+            ("username", username),
+            ("json", ""),
+        ])
+        .send()
+        .await;
+    let Ok(response) = res else {
+        tracing::warn!("stopforumspam lookup failed; failing open");
+        return false;
+    };
+    if !response.status().is_success() {
+        return false;
+    }
+    response
+        .text()
+        .await
+        .is_ok_and(|body| parse_stopforumspam_response(&body))
 }
 
 pub(crate) async fn logout(
@@ -903,5 +985,19 @@ mod tests {
         let register_disabled = render_access("register", false);
         assert!(!register_disabled.contains("cf-turnstile"));
         assert!(!register_disabled.contains("api.js"));
+    }
+
+    #[test]
+    fn stopforumspam_parser_blocks_known_spammers_and_avoids_low_confidence_fps() {
+        let bad_email = r#"{"success":1,"email":{"appears":1,"confidence":100},"ip":{"appears":0,"confidence":0},"username":{"appears":0,"confidence":0}}"#;
+        assert!(super::parse_stopforumspam_response(bad_email));
+
+        let bad_ip = r#"{"success":1,"email":{"appears":0},"ip":{"appears":1,"confidence":75.5},"username":{"appears":0}}"#;
+        assert!(super::parse_stopforumspam_response(bad_ip));
+
+        let shared_ip_low = r#"{"success":1,"email":{"appears":0},"ip":{"appears":1,"confidence":12.0},"username":{"appears":1,"confidence":25.0}}"#;
+        assert!(!super::parse_stopforumspam_response(shared_ip_low));
+
+        assert!(!super::parse_stopforumspam_response("invalid-json"));
     }
 }

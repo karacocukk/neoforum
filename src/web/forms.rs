@@ -260,6 +260,9 @@ pub(crate) struct AdminSecuritySettingsForm {
     pub(crate) turnstile_site_key: Option<String>,
     pub(crate) turnstile_secret_key: Option<String>,
     pub(crate) clear_turnstile_secret: Option<String>,
+    pub(crate) spam_settings_present: Option<String>,
+    pub(crate) stopforumspam_enabled: Option<String>,
+    pub(crate) link_approval_enabled: Option<String>,
     pub(crate) csrf_token: String,
 }
 

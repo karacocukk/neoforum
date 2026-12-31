@@ -65,7 +65,7 @@ pub(crate) async fn admin_members_page(
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
-        .map(|m| m.open_reports)
+        .map(|m| m.open_reports + m.pending_approvals)
         .unwrap_or(0);
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());
@@ -128,7 +128,7 @@ pub(crate) async fn forum_moderation_page(
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
-        .map(|m| m.open_reports)
+        .map(|m| m.open_reports + m.pending_approvals)
         .unwrap_or(0);
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());
@@ -322,5 +322,43 @@ pub(crate) async fn revoke_user_sessions_action(
         }
         Ok(None) => StatusCode::FORBIDDEN.into_response(),
         Err(err) => db_error_response(&state, err, "revoke_user_sessions"),
+    }
+}
+
+pub(crate) async fn clean_spam_action(
+    State(state): State<AppState>,
+    Path(target_id): Path<i64>,
+    headers: HeaderMap,
+    Form(form): Form<CsrfOnlyForm>,
+) -> Response {
+    let Some(token) = session_token(&headers) else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    let Some(ctx) = state.db.session_context(&token).ok().flatten() else {
+        return Redirect::to(&state.url("/login")).into_response();
+    };
+    if !ctx.actor().can_moderate() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !state
+        .db
+        .validate_csrf(&token, &form.csrf_token)
+        .unwrap_or(false)
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            ui_text(&state).error_admin_session_expired,
+        )
+            .into_response();
+    }
+    match state
+        .db
+        .clean_spam_user(target_id, ctx.user_id, ctx.is_admin)
+    {
+        Ok(Some(_)) => {
+            Redirect::to(&state.url("/admin/members?notice=spam_cleaned")).into_response()
+        }
+        Ok(None) => StatusCode::FORBIDDEN.into_response(),
+        Err(err) => db_error_response(&state, err, "clean_spam_user"),
     }
 }

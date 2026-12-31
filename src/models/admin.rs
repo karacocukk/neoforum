@@ -255,9 +255,93 @@ pub struct ForumExtendedSettings {
     pub site_navigation_custom_links_configured: bool,
     pub social_links: SocialLinks,
     pub turnstile: TurnstileSettings,
+    pub stopforumspam_enabled: bool,
+    pub link_approval_enabled: bool,
     pub upload_max_kb: i64,
     pub upload_webp_enabled: bool,
     pub upload_max_dimension: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminDashboardMetrics {
+    pub total_users: i64,
+    pub new_users_7d: i64,
+    pub total_threads: i64,
+    pub new_threads_7d: i64,
+    pub total_posts: i64,
+    pub total_categories: i64,
+    pub open_reports: i64,
+    pub pending_approvals: i64,
+    pub banned_users: i64,
+    pub active_sessions: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdminSystemInfo {
+    pub integrity: String,
+    pub journal_mode: String,
+    pub schema_version: i64,
+    pub db_size_display: String,
+    pub uploads_count: usize,
+    pub uploads_size_display: String,
+    pub active_sessions: i64,
+    pub expired_sessions: i64,
+    pub cookie_secure: bool,
+    pub trust_proxy: bool,
+    pub bind_addr: String,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReportItem {
+    pub id: i64,
+    pub post_id: i64,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub post_author: String,
+    pub post_author_id: i64,
+    pub reporter_name: String,
+    pub snippet: String,
+    pub status: String,
+    pub created_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PendingPostItem {
+    pub post_id: i64,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub thread_slug: String,
+    pub category_name: String,
+    pub is_first_post: bool,
+    pub author_id: i64,
+    pub author_name: String,
+    pub snippet: String,
+    pub created_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrashedThreadItem {
+    pub id: i64,
+    pub title: String,
+    pub category_name: String,
+    pub author_name: String,
+    pub deleted_by_name: String,
+    pub reply_count: i64,
+    pub deleted_ago: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrashedPostItem {
+    pub id: i64,
+    pub thread_id: i64,
+    pub thread_title: String,
+    pub thread_deleted: bool,
+    pub post_number: i64,
+    pub author_name: String,
+    pub deleted_by_name: String,
+    pub snippet: String,
+    pub deleted_ago: String,
 }
 
 #[cfg(test)]
@@ -315,71 +399,4 @@ mod tests {
         assert!(!TurnstileSettings::valid_key("site key"));
         assert!(!TurnstileSettings::valid_key(&"x".repeat(513)));
     }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct AdminDashboardMetrics {
-    pub total_users: i64,
-    pub new_users_7d: i64,
-    pub total_threads: i64,
-    pub new_threads_7d: i64,
-    pub total_posts: i64,
-    pub total_categories: i64,
-    pub open_reports: i64,
-    pub banned_users: i64,
-    pub active_sessions: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct AdminSystemInfo {
-    pub integrity: String,
-    pub journal_mode: String,
-    pub schema_version: i64,
-    pub db_size_display: String,
-    pub uploads_count: usize,
-    pub uploads_size_display: String,
-    pub active_sessions: i64,
-    pub expired_sessions: i64,
-    pub cookie_secure: bool,
-    pub trust_proxy: bool,
-    pub bind_addr: String,
-    pub version: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct ReportItem {
-    pub id: i64,
-    pub post_id: i64,
-    pub thread_id: i64,
-    pub thread_title: String,
-    pub post_author: String,
-    pub post_author_id: i64,
-    pub reporter_name: String,
-    pub snippet: String,
-    pub status: String,
-    pub created_ago: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct TrashedThreadItem {
-    pub id: i64,
-    pub title: String,
-    pub category_name: String,
-    pub author_name: String,
-    pub deleted_by_name: String,
-    pub reply_count: i64,
-    pub deleted_ago: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct TrashedPostItem {
-    pub id: i64,
-    pub thread_id: i64,
-    pub thread_title: String,
-    pub thread_deleted: bool,
-    pub post_number: i64,
-    pub author_name: String,
-    pub deleted_by_name: String,
-    pub snippet: String,
-    pub deleted_ago: String,
 }

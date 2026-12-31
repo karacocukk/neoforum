@@ -245,6 +245,10 @@ fn admin_routes() -> Router<AppState> {
             post(admin::members::toggle_moderator_action),
         )
         .route("/users/{id}/ban", post(admin::members::toggle_ban_action))
+        .route(
+            "/users/{id}/clean-spam",
+            post(admin::members::clean_spam_action),
+        )
         .route("/users/{id}/mute", post(admin::members::mute_action))
         .route("/users/{id}/unmute", post(admin::members::unmute_action))
         .route("/users/{id}/warn", post(admin::members::warn_action))
@@ -344,6 +348,18 @@ fn admin_routes() -> Router<AppState> {
         .route(
             "/admin/reports/{id}/resolve",
             post(admin::moderation::resolve_report_action),
+        )
+        .route(
+            "/admin/queue/{id}/approve",
+            post(admin::moderation::approve_pending_post_action),
+        )
+        .route(
+            "/admin/queue/{id}/reject",
+            post(admin::moderation::reject_pending_post_action),
+        )
+        .route(
+            "/admin/queue/{id}/clean-spam",
+            post(admin::moderation::clean_spam_from_queue_action),
         )
         .route(
             "/admin/trash/threads/{id}/restore",

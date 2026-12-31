@@ -313,6 +313,8 @@ impl Db {
             site_key: get_str("turnstile_site_key", ""),
             secret_key: get_str("turnstile_secret_key", ""),
         };
+        let stopforumspam_enabled = get_str("spam_stopforumspam_enabled", "0") == "1";
+        let link_approval_enabled = get_str("spam_link_approval_enabled", "1") != "0";
         let upload_max_kb = get_str("upload_max_kb", "2048")
             .parse::<i64>()
             .unwrap_or(2048)
@@ -377,6 +379,8 @@ impl Db {
             site_navigation_custom_links_configured,
             social_links,
             turnstile,
+            stopforumspam_enabled,
+            link_approval_enabled,
             upload_max_kb,
             upload_webp_enabled,
             upload_max_dimension,
@@ -436,6 +440,22 @@ impl Db {
         upsert("social_discord_url", &settings.social_links.discord)?;
         upsert("turnstile_site_key", &settings.turnstile.site_key)?;
         upsert("turnstile_secret_key", &settings.turnstile.secret_key)?;
+        upsert(
+            "spam_stopforumspam_enabled",
+            if settings.stopforumspam_enabled {
+                "1"
+            } else {
+                "0"
+            },
+        )?;
+        upsert(
+            "spam_link_approval_enabled",
+            if settings.link_approval_enabled {
+                "1"
+            } else {
+                "0"
+            },
+        )?;
         upsert(
             "upload_max_kb",
             &settings.upload_max_kb.clamp(64, 20480).to_string(),

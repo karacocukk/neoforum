@@ -1,0 +1,45 @@
+  <section class="adm-card" id="queue">
+    <div class="adm-card-head">
+      <div>
+        <h2>{{ ui.admin_queue_title }}</h2>
+        <p>{{ ui.admin_queue_hint }}</p>
+      </div>
+      <span class="adm-count-chip">{{ pending_posts.len() }}</span>
+    </div>
+
+    {% if !pending_posts.is_empty() %}
+    <div class="adm-list">
+      {% for item in pending_posts %}
+      <div class="adm-report-card">
+        <div class="adm-list-main">
+          <div class="adm-cat-title-line">
+            <a href="{{ base_path }}/threads/{{ item.thread_slug }}.{{ item.thread_id }}/" class="adm-row-title">{{ item.thread_title }}</a>
+            <span class="adm-pill is-neutral">{% if item.is_first_post %}{{ ui.admin_trash_kind_thread }}{% else %}{{ ui.admin_trash_kind_reply }}{% endif %}</span>
+            <span class="adm-pill is-neutral">{{ item.category_name }}</span>
+          </div>
+          <p class="adm-row-snippet">{{ item.snippet }}</p>
+          <small class="adm-row-meta">{{ item.author_name }} &middot; {{ item.created_ago }}</small>
+        </div>
+        <div class="adm-action-group">
+          <form method="post" action="{{ base_path }}/admin/queue/{{ item.post_id }}/approve" class="adm-inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-primary adm-btn-sm">{{ ui.admin_queue_approve }}</button>
+          </form>
+          <form method="post" action="{{ base_path }}/admin/queue/{{ item.post_id }}/reject" class="adm-inline-form" data-adm-confirm="{{ ui.admin_queue_confirm_reject }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-ghost adm-btn-sm">{{ ui.admin_queue_reject }}</button>
+          </form>
+          <form method="post" action="{{ base_path }}/admin/queue/{{ item.author_id }}/clean-spam" class="adm-inline-form" data-adm-confirm="{{ ui.admin_confirm_clean_spam }}: {{ item.author_name }}?">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="adm-btn adm-btn-danger-ghost adm-btn-sm">{{ ui.admin_clean_spam }}</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="adm-empty">
+      <p>{{ ui.admin_queue_empty }}</p>
+    </div>
+    {% endif %}
+  </section>

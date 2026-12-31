@@ -65,7 +65,7 @@ async fn render_email_page(
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
-        .map(|m| m.open_reports)
+        .map(|m| m.open_reports + m.pending_approvals)
         .unwrap_or(0);
     let admin_email = state
         .db

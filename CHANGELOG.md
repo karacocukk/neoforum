@@ -2,6 +2,24 @@
 
 NeoForum release notes are recorded here. Versioned releases are tagged `vMAJOR.MINOR.PATCH`; release assets include checksums.
 
+## [1.0.11] - 2026-12-31
+
+### Anti-Spam & Moderation
+
+- **New-member external link approval queue (schema v24):** Threads, replies, and post edits from non-staff accounts with fewer than 2 approved posts that contain external links are automatically held in `pending_approval = 1`, hidden from public listings, search, RSS, sitemap, notifications, and counts until approved under **Admin → Moderation → Approval queue**.
+- **Optional StopForumSpam signup check:** Added a fail-open 3-second signup check against the StopForumSpam API for registration IP and email, configurable under **Admin → Security → Anti-spam & Registration**.
+- **One-click Spam Cleaner:** Added transactional spam cleanup (`POST /users/{id}/clean-spam` and `/admin/queue/{id}/clean-spam`) that bans the account, revokes active sessions, soft-deletes all threads and posts, removes pending queue items, recomputes counters and FTS5 index, and logs an audit entry.
+
+### Security & Dependencies
+
+- **Patched `RUSTSEC-2026-0716`:** Upgraded `ammonia` from `4.2.5` to `4.2.9` and refreshed yanked transitive crates (`pin-project-lite` `0.2.19`, `serde` `1.0.230`) so `cargo audit` reports zero vulnerabilities.
+- **Rust 1.101 Clippy compatibility:** Moved the `#[cfg(test)] mod tests` block to the end of `src/models/admin.rs` to satisfy `clippy::items_after_test_module`.
+
+### Admin UI Polish
+
+- **Calmer, high-signal Admin console:** Replaced pastel bordered pills and geometric icons across the moderation log, dashboard KPIs, queues, trash, and member rows with restrained status dots and plain typography while preserving NeoForum's brand palette and sidebar geometry.
+- **Compact member row actions:** Consolidated member row buttons into a floating **Actions** dropdown menu that stays unclipped inside tables and after live search updates, and shortened the Trash heading and navigation label.
+
 ## [1.0.10] - 2026-12-16
 
 ### Security & Operations

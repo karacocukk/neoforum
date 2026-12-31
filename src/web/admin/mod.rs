@@ -78,9 +78,12 @@ pub(super) fn resolve_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("category_reordered") => ui.admin_notice_category_reordered.clone(),
         Some("category_deleted") => ui.admin_notice_category_deleted.clone(),
         Some("member_updated") => ui.admin_notice_member_updated.clone(),
+        Some("spam_cleaned") => ui.admin_notice_spam_cleaned.clone(),
         Some("forum_scopes_updated") => ui.admin_notice_forum_scopes_updated.clone(),
         Some("sessions_revoked") => ui.admin_notice_sessions_revoked.clone(),
         Some("report_updated") => ui.admin_notice_report_updated.clone(),
+        Some("post_approved") => ui.admin_notice_post_approved.clone(),
+        Some("post_rejected") => ui.admin_notice_post_rejected.clone(),
         Some("thread_restored") => ui.admin_notice_thread_restored.clone(),
         Some("thread_purged") => ui.admin_notice_thread_purged.clone(),
         Some("post_restored") => ui.admin_notice_post_restored.clone(),
@@ -167,6 +170,9 @@ pub(super) fn format_audit_rows(entries: Vec<AuditLogEntry>, ui: &UiText) -> Vec
                 }
                 "ban_user" => (ui.audit_act_ban_user.clone(), "danger"),
                 "unban_user" => (ui.audit_act_unban_user.clone(), "ok"),
+                "clean_spam" => (ui.audit_act_clean_spam.clone(), "danger"),
+                "approve_post" => (ui.audit_act_approve_post.clone(), "ok"),
+                "reject_pending" => (ui.audit_act_reject_pending.clone(), "danger"),
                 "revoke_sessions" => (ui.audit_act_revoke_sessions.clone(), "warn"),
                 "update_settings" => (ui.audit_act_update_settings.clone(), "info"),
                 "update_mail_settings" => (ui.audit_act_update_mail_settings.clone(), "info"),
@@ -245,7 +251,7 @@ pub(crate) async fn admin_dashboard(
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());
     let has_custom_logo = !logo_url.trim().is_empty();
-    let open_reports_count = metrics.open_reports;
+    let open_reports_count = metrics.open_reports + metrics.pending_approvals;
     render_html(AdminDashboardTemplate {
         ui,
         base_path: state.base_path.clone(),
@@ -315,7 +321,7 @@ pub(crate) async fn admin_settings_page(
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
-        .map(|m| m.open_reports)
+        .map(|m| m.open_reports + m.pending_approvals)
         .unwrap_or(0);
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());
@@ -379,7 +385,7 @@ async fn render_security_page(
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
-        .map(|metrics| metrics.open_reports)
+        .map(|metrics| metrics.open_reports + metrics.pending_approvals)
         .unwrap_or(0);
     let (site_name, logo_url) = branded(&state);
     render_html(AdminSecurityTemplate {
@@ -401,6 +407,8 @@ async fn render_security_page(
         cookie_secure: !cookie_secure_flag().is_empty(),
         trust_proxy: trust_proxy_enabled(),
         require_email_verification: state.db.mail_settings().require_email_verification,
+        stopforumspam_enabled: settings.stopforumspam_enabled,
+        link_approval_enabled: settings.link_approval_enabled,
     })
 }
 
@@ -442,6 +450,16 @@ pub(crate) async fn admin_security_settings_action(
         site_key: site_key.to_string(),
         secret_key,
     };
+    if form.spam_settings_present.as_deref() == Some("1") {
+        settings.stopforumspam_enabled = matches!(
+            form.stopforumspam_enabled.as_deref(),
+            Some("1") | Some("on") | Some("true")
+        );
+        settings.link_approval_enabled = matches!(
+            form.link_approval_enabled.as_deref(),
+            Some("1") | Some("on") | Some("true")
+        );
+    }
     match state.db.save_extended_settings(ctx.user_id, &settings) {
         Ok(()) => {
             Redirect::to(&state.url("/admin/settings/security/turnstile?notice=settings_saved"))
@@ -520,7 +538,7 @@ async fn render_system_page(
         bind_addr: state.bind_addr.clone(),
         version: env!("CARGO_PKG_VERSION").to_string(),
     };
-    let open_reports_count = metrics.open_reports;
+    let open_reports_count = metrics.open_reports + metrics.pending_approvals;
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());
     render_html(AdminSystemTemplate {
@@ -1007,6 +1025,8 @@ pub(crate) async fn admin_settings_action(
         site_navigation_custom_links_configured,
         social_links,
         turnstile: existing.turnstile,
+        stopforumspam_enabled: existing.stopforumspam_enabled,
+        link_approval_enabled: existing.link_approval_enabled,
         upload_max_kb,
         upload_webp_enabled,
         upload_max_dimension,

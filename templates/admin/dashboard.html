@@ -8,7 +8,7 @@
   <article class="adm-kpi-card">
     <div class="adm-kpi-head">
       <span class="adm-kpi-label">{{ ui.admin_kpi_members }}</span>
-      <span class="adm-kpi-pill is-info">+{{ metrics.new_users_7d }} {{ ui.admin_last_7d }}</span>
+      <span class="adm-kpi-delta">+{{ metrics.new_users_7d }} {{ ui.admin_last_7d }}</span>
     </div>
     <strong class="adm-kpi-value">{{ metrics.total_users }}</strong>
     <span class="adm-kpi-sub">{{ metrics.active_sessions }} {{ ui.admin_active_sessions_short }} · {{ metrics.banned_users }} {{ ui.admin_banned_short }}</span>
@@ -17,7 +17,7 @@
   <article class="adm-kpi-card">
     <div class="adm-kpi-head">
       <span class="adm-kpi-label">{{ ui.admin_kpi_threads }}</span>
-      <span class="adm-kpi-pill is-info">+{{ metrics.new_threads_7d }} {{ ui.admin_last_7d }}</span>
+      <span class="adm-kpi-delta">+{{ metrics.new_threads_7d }} {{ ui.admin_last_7d }}</span>
     </div>
     <strong class="adm-kpi-value">{{ metrics.total_threads }}</strong>
     <span class="adm-kpi-sub">{{ metrics.total_categories }} {{ ui.admin_categories_short }}</span>
@@ -37,7 +37,7 @@
       {% if metrics.open_reports > 0 %}
       <span class="adm-kpi-pill is-danger">{{ ui.admin_needs_review }}</span>
       {% else %}
-      <span class="adm-kpi-pill is-ok">{{ ui.admin_all_clear }}</span>
+      <span class="adm-kpi-delta">{{ ui.admin_all_clear }}</span>
       {% endif %}
     </div>
     <strong class="adm-kpi-value">{{ metrics.open_reports }}</strong>
@@ -140,7 +140,7 @@
       <div class="adm-list-row">
         <div class="adm-list-main">
           <div class="adm-audit-line">
-            <span class="adm-pill is-{{ entry.action_tone }}">{{ entry.action_label }}</span>
+            <span class="adm-action-text is-{{ entry.action_tone }}">{{ entry.action_label }}</span>
             <strong>{{ entry.actor_name }}</strong>
           </div>
           {% if entry.details != "" %}<small class="adm-row-meta">{{ entry.details }}</small>{% endif %}

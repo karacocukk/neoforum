@@ -263,6 +263,7 @@ fn account_notice_text(ui: &UiText, code: Option<&str>) -> String {
         Some("registration_verification_sent") => {
             ui.account_notice_registration_verification_sent.clone()
         }
+        Some("pending_approval") => ui.notice_pending_approval.clone(),
         _ => String::new(),
     }
 }

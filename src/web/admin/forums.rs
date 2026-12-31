@@ -39,7 +39,7 @@ pub(crate) async fn admin_forums_page(
     let open_reports_count = state
         .db
         .admin_dashboard_metrics()
-        .map(|m| m.open_reports)
+        .map(|m| m.open_reports + m.pending_approvals)
         .unwrap_or(0);
     let notice_text = resolve_notice_text(&ui, query.notice.as_deref());
     let error_text = resolve_error_text(&ui, query.err.as_deref());

@@ -259,12 +259,26 @@ pub(crate) async fn create_thread_action(
             .into_response();
     }
     let is_wiki = form.is_wiki.as_deref() == Some("on");
-    match state
-        .db
-        .create_thread_with_tags(form.category_id, user_id, title, &tags, body, is_wiki)
-    {
+    let origin = crate::web::forum::seo_public_origin_url(&state, &headers);
+    let hold_pending =
+        state
+            .db
+            .should_hold_for_link_approval(user_id, actor.can_moderate(), body, Some(&origin));
+    match state.db.create_thread_with_tags_pending(
+        form.category_id,
+        user_id,
+        title,
+        &tags,
+        body,
+        is_wiki,
+        hold_pending,
+    ) {
         Ok((id, slug)) => {
-            Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, id))).into_response()
+            if hold_pending {
+                Redirect::to(&state.url("/account?notice=pending_approval")).into_response()
+            } else {
+                Redirect::to(&state.url(&format!("/threads/{}.{}/", slug, id))).into_response()
+            }
         }
         Err(err) => db_error_response(&state, err, "create_thread"),
     }
@@ -366,6 +380,13 @@ pub(crate) async fn add_reply_htmx(
             ui_text(&state).error_posting_muted,
         );
     }
+    if !can_moderate && state.db.is_thread_pending(thread_id).ok().flatten() == Some(true) {
+        return (
+            StatusCode::NOT_FOUND,
+            ui_text(&state).error_discussion_not_found,
+        )
+            .into_response();
+    }
     let body = form.body.trim();
     if body.chars().count() < 2 {
         return (StatusCode::BAD_REQUEST, ui_text(&state).error_reply_empty).into_response();
@@ -377,9 +398,27 @@ pub(crate) async fn add_reply_htmx(
         )
             .into_response();
     }
-    match state.db.add_reply(thread_id, user_id, body) {
+    let origin = crate::web::forum::seo_public_origin_url(&state, &headers);
+    let hold_pending =
+        state
+            .db
+            .should_hold_for_link_approval(user_id, can_moderate, body, Some(&origin));
+    match state
+        .db
+        .add_reply_with_approval(thread_id, user_id, body, hold_pending)
+    {
         Ok(mut post) => {
             let _ = state.db.delete_reply_draft(user_id, thread_id);
+            if hold_pending {
+                let ui = ui_text(&state);
+                let msg = ammonia::clean_text(&ui.notice_pending_approval);
+                return (
+                    StatusCode::OK,
+                    [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                    format!("<div class=\"post-card\" role=\"status\"><div class=\"post-body\"><p>{msg}</p></div></div>"),
+                )
+                    .into_response();
+            }
             if mail_cfg.is_enabled() && mail_cfg.send_followed_reply_emails {
                 if let Ok(targets) = state.db.collect_followed_reply_email_targets(
                     thread_id,
@@ -1493,11 +1532,25 @@ pub(crate) async fn edit_post_action(
             .into_response();
     }
     let is_mod_edit = editable.author_id != ctx.user_id;
-    match state
-        .db
-        .update_post_body(post_id, ctx.user_id, body, is_mod_edit)
-    {
-        Ok(Some(_)) => Redirect::to(&state.url(&format!("/posts/{post_id}"))).into_response(),
+    let origin = crate::web::forum::seo_public_origin_url(&state, &headers);
+    let hold_pending = !can_moderate
+        && state
+            .db
+            .should_hold_for_link_approval(ctx.user_id, false, body, Some(&origin));
+    match state.db.update_post_body_with_approval(
+        post_id,
+        ctx.user_id,
+        body,
+        is_mod_edit,
+        hold_pending,
+    ) {
+        Ok(Some(_)) => {
+            if hold_pending {
+                Redirect::to(&state.url("/account?notice=pending_approval")).into_response()
+            } else {
+                Redirect::to(&state.url(&format!("/posts/{post_id}"))).into_response()
+            }
+        }
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(err) => db_error_response(&state, err, "update_post_body"),
     }

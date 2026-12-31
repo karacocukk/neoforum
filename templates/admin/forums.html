@@ -175,9 +175,9 @@
                 {% if category.is_category() %}
                 <span class="adm-pill is-info">{{ ui.admin_node_type_category }}</span>
                 {% else if category.is_link() %}
-                <span class="adm-pill is-neutral">{{ ui.admin_node_type_link }}</span>
+                <span class="adm-inline-meta">{{ ui.admin_node_type_link }}</span>
                 {% else %}
-                <span class="adm-pill is-neutral">{{ ui.admin_node_type_forum }}</span>
+                <span class="adm-inline-meta">{{ ui.admin_node_type_forum }}</span>
                 {% endif %}
                 {% if !category.display_in_list %}<span class="adm-pill is-warn">{{ ui.admin_node_hidden_badge }}</span>{% endif %}
                 {% if category.view_access == "members" %}<span class="adm-pill is-info">{{ ui.perm_badge_members }}</span>{% endif %}

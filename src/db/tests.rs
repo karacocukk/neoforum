@@ -1026,7 +1026,7 @@ fn upgrades_schema_v16_to_current_without_losing_users_or_thread_follows() {
             row.get(0)
         })
         .unwrap();
-    assert_eq!(schema_version, 23);
+    assert_eq!(schema_version, 24);
     let username_nocase_idx_exists: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_users_username_nocase'",
@@ -1256,4 +1256,124 @@ fn mail_log_retention_prunes_expired_entries_and_manual_clear_audits() {
     let logs = db.list_recent_audit_logs(20).unwrap();
     assert!(logs.iter().any(|l| l.action == "update_mail_log_retention"));
     assert!(logs.iter().any(|l| l.action == "clear_mail_logs"));
+}
+
+#[test]
+fn link_approval_queue_and_clean_spam_user_work() {
+    let db = Db::open(":memory:").expect("in-memory db");
+    db.create_first_admin("admin", "admin@example.com", "strong-pass-1234")
+        .unwrap();
+    let cat_id = db.create_category("General", "General talk").unwrap();
+    let spammer_id = db
+        .register_user("luckywin", "spam@example.com", "strong-pass-1234")
+        .unwrap();
+    let clean_user_id = db
+        .register_user("alice", "alice@example.com", "strong-pass-1234")
+        .unwrap();
+
+    // New user with external link should be held; internal link or plain text should not.
+    assert!(db.should_hold_for_link_approval(
+        spammer_id,
+        false,
+        "Play now https://luckywinz.dev/bonus",
+        Some("https://getneotiler.com"),
+    ));
+    assert!(!db.should_hold_for_link_approval(
+        spammer_id,
+        false,
+        "See https://getneotiler.com/macos-window-shortcuts",
+        Some("https://getneotiler.com"),
+    ));
+    assert!(!db.should_hold_for_link_approval(
+        1,
+        true,
+        "Admin link https://example.org",
+        Some("https://getneotiler.com"),
+    ));
+
+    // Pending thread stays out of public listings, search, sitemap, RSS, and post counts.
+    let (pending_tid, _) = db
+        .create_thread_with_tags_pending(
+            cat_id,
+            spammer_id,
+            "Luckywin casino bonus",
+            &[],
+            "Visit https://luckywinz.dev/bonus today",
+            false,
+            true,
+        )
+        .unwrap();
+    assert_eq!(db.is_thread_pending(pending_tid).unwrap(), Some(true));
+    assert_eq!(db.count_pending_approvals_scoped(None).unwrap(), 1);
+    assert!(db
+        .fetch_all_thread_summaries(Some("general"))
+        .unwrap()
+        .is_empty());
+    assert!(db
+        .search_fts_for("luckywinz", Actor::default())
+        .unwrap()
+        .is_empty());
+    assert!(db.list_public_sitemap_entries().unwrap().threads.is_empty());
+    assert!(db.list_public_rss_threads(10).unwrap().is_empty());
+    assert_eq!(db.admin_dashboard_metrics().unwrap().pending_approvals, 1);
+    assert_eq!(db.admin_dashboard_metrics().unwrap().total_threads, 0);
+
+    // Approving makes it visible everywhere and increments post count.
+    let pending = db.list_pending_posts_scoped(10, None).unwrap();
+    assert_eq!(pending.len(), 1);
+    assert!(db
+        .approve_pending_post(pending[0].post_id, 1)
+        .unwrap()
+        .is_some());
+    assert_eq!(db.is_thread_pending(pending_tid).unwrap(), Some(false));
+    assert_eq!(db.count_pending_approvals_scoped(None).unwrap(), 0);
+    assert_eq!(
+        db.search_fts_for("luckywinz", Actor::default())
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Normal user creates thread, then spammer drops a reply and we test edit hold loophole.
+    let (clean_tid, _) = db
+        .create_thread(
+            cat_id,
+            clean_user_id,
+            "Real Mac discussion",
+            None,
+            "Great app",
+            false,
+        )
+        .unwrap();
+    let reply = db
+        .add_reply_with_approval(clean_tid, spammer_id, "Clean reply first", false)
+        .unwrap();
+    assert!(db
+        .update_post_body_with_approval(
+            reply.id,
+            spammer_id,
+            "Edited with https://evil-casino.example",
+            false,
+            true,
+        )
+        .unwrap()
+        .is_some());
+    assert_eq!(db.count_pending_approvals_scoped(None).unwrap(), 1);
+
+    // One-click clean_spam_user bans the spammer, revokes sessions, trashes thread & reply,
+    // and leaves clean_user's thread intact.
+    let (_, deleted_threads, deleted_posts) = db
+        .clean_spam_user(spammer_id, 1, true)
+        .unwrap()
+        .expect("spammer cleaned");
+    assert_eq!(deleted_threads, 1);
+    assert_eq!(deleted_posts, 2);
+    assert_eq!(db.count_pending_approvals_scoped(None).unwrap(), 0);
+    assert_eq!(db.admin_dashboard_metrics().unwrap().total_threads, 1);
+    assert_eq!(db.admin_dashboard_metrics().unwrap().banned_users, 1);
+    assert!(db
+        .list_recent_audit_logs(20)
+        .unwrap()
+        .iter()
+        .any(|l| l.action == "clean_spam"));
 }

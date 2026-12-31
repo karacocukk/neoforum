@@ -26,7 +26,7 @@
         <tbody>
           {% for entry in audit_logs %}
           <tr>
-            <td><span class="adm-pill is-{{ entry.action_tone }}">{{ entry.action_label }}</span></td>
+            <td><span class="adm-action-text is-{{ entry.action_tone }}">{{ entry.action_label }}</span></td>
             <td><strong>{{ entry.actor_name }}</strong></td>
             <td><span class="adm-row-meta">{{ entry.details }}</span></td>
             <td class="adm-col-right"><span class="adm-time-cell">{{ entry.created_ago }}</span></td>

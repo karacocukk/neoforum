@@ -383,11 +383,59 @@
 
   document.querySelectorAll('.adm-shell select').forEach(enhanceSelect);
 
-  document.addEventListener('click', function () {
+  document.addEventListener('click', function (ev) {
     closeAllSelects(null);
+    var openMenus = document.querySelectorAll('.adm-menu[open]');
+    openMenus.forEach(function (menu) {
+      if (!menu.contains(ev.target)) menu.removeAttribute('open');
+    });
   });
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape') closeAllSelects(null);
+    if (ev.key === 'Escape') {
+      closeAllSelects(null);
+      document.querySelectorAll('.adm-menu[open]').forEach(function (menu) {
+        menu.removeAttribute('open');
+      });
+    }
+  });
+
+  // Floating row action menus (.adm-menu): position with fixed coords so tables never clip
+  function positionRowMenu(menu) {
+    var summary = menu.querySelector('summary');
+    var panel = menu.querySelector('.adm-menu-panel');
+    if (!summary || !panel) return;
+    var rect = summary.getBoundingClientRect();
+    var panelW = panel.offsetWidth || 196;
+    var panelH = panel.offsetHeight || 220;
+    var left = Math.max(8, Math.min(rect.right - panelW, window.innerWidth - panelW - 8));
+    var spaceBelow = window.innerHeight - rect.bottom - 8;
+    var top = spaceBelow < panelH && rect.top > spaceBelow
+      ? Math.max(8, rect.top - panelH - 4)
+      : Math.min(window.innerHeight - panelH - 8, rect.bottom + 4);
+    panel.style.left = left + 'px';
+    panel.style.top = top + 'px';
+  }
+
+  document.addEventListener('toggle', function (ev) {
+    var menu = ev.target;
+    if (!menu || !menu.classList || !menu.classList.contains('adm-menu')) return;
+    if (!menu.open) return;
+    document.querySelectorAll('.adm-menu[open]').forEach(function (other) {
+      if (other !== menu) other.removeAttribute('open');
+    });
+    positionRowMenu(menu);
+  }, true);
+
+  var mainWrap = document.querySelector('.adm-main-wrap');
+  if (mainWrap) {
+    mainWrap.addEventListener('scroll', function () {
+      document.querySelectorAll('.adm-menu[open]').forEach(function (menu) {
+        menu.removeAttribute('open');
+      });
+    }, { passive: true });
+  }
+  window.addEventListener('resize', function () {
+    document.querySelectorAll('.adm-menu[open]').forEach(positionRowMenu);
   });
 
   document.querySelectorAll('[data-add-child]').forEach(function (btn) {

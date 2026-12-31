@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use crate::i18n::{format_joined_date, format_relative_time};
 use crate::markdown::plain_snippet;
 use crate::models::{
-    AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, ForumModeratorTarget, ReportItem,
-    TrashedPostItem, TrashedThreadItem,
+    AdminDashboardMetrics, AdminMemberRow, AuditLogEntry, ForumModeratorTarget, PendingPostItem,
+    ReportItem, TrashedPostItem, TrashedThreadItem,
 };
 
 fn category_scope_clause(scope: Option<&[i64]>) -> String {
@@ -34,7 +34,11 @@ fn recompute_user_post_counts(conn: &Connection, author_ids: &[i64]) -> Result<(
             "SELECT COUNT(*)
              FROM posts p
              JOIN threads t ON t.id = p.thread_id
-             WHERE p.author_id = ?1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
+             WHERE p.author_id = ?1
+               AND p.deleted_at IS NULL
+               AND t.deleted_at IS NULL
+               AND p.pending_approval = 0
+               AND t.pending_approval = 0",
             params![uid],
             |r| r.get(0),
         )?;
@@ -47,25 +51,25 @@ fn recompute_user_post_counts(conn: &Connection, author_ids: &[i64]) -> Result<(
 }
 
 fn recompute_thread_and_fts(conn: &Connection, thread_id: i64) -> Result<()> {
-    let row: Option<(String, Option<String>)> = conn
+    let row: Option<(String, Option<String>, i64)> = conn
         .query_row(
-            "SELECT title, deleted_at FROM threads WHERE id = ?1",
+            "SELECT title, deleted_at, COALESCE(pending_approval, 0) FROM threads WHERE id = ?1",
             params![thread_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
     conn.execute(
         "DELETE FROM threads_fts WHERE thread_id = ?1",
         params![thread_id],
     )?;
-    let Some((title, deleted_at)) = row else {
+    let Some((title, deleted_at, thread_pending)) = row else {
         return Ok(());
     };
     let last_post: Option<(String, i64)> = conn
         .query_row(
             "SELECT created_at, author_id
              FROM posts
-             WHERE thread_id = ?1 AND deleted_at IS NULL
+             WHERE thread_id = ?1 AND deleted_at IS NULL AND pending_approval = 0
              ORDER BY post_number DESC
              LIMIT 1",
             params![thread_id],
@@ -73,7 +77,9 @@ fn recompute_thread_and_fts(conn: &Connection, thread_id: i64) -> Result<()> {
         )
         .optional()?;
     let reply_count: i64 = conn.query_row(
-        "SELECT MAX(0, COUNT(*) - 1) FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL",
+        "SELECT MAX(0, COUNT(*) - 1)
+         FROM posts
+         WHERE thread_id = ?1 AND deleted_at IS NULL AND pending_approval = 0",
         params![thread_id],
         |r| r.get(0),
     )?;
@@ -90,9 +96,9 @@ fn recompute_thread_and_fts(conn: &Connection, thread_id: i64) -> Result<()> {
             params![reply_count, thread_id],
         )?;
     }
-    if deleted_at.is_none() {
+    if deleted_at.is_none() && thread_pending == 0 {
         let mut p_stmt = conn.prepare(
-            "SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND is_hidden = 0",
+            "SELECT body_md FROM posts WHERE thread_id = ?1 AND deleted_at IS NULL AND is_hidden = 0 AND pending_approval = 0",
         )?;
         let bodies: Vec<String> = p_stmt
             .query_map(params![thread_id], |r| r.get(0))?
@@ -1217,6 +1223,240 @@ impl Db {
         Ok(Some(username))
     }
 
+    pub fn count_pending_approvals_scoped(&self, scope: Option<&[i64]>) -> Result<i64> {
+        let conn = self.conn.lock().unwrap();
+        let scope_clause = category_scope_clause(scope);
+        let sql = format!(
+            "SELECT COUNT(*)
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             WHERE p.pending_approval = 1
+               AND p.deleted_at IS NULL
+               AND t.deleted_at IS NULL{scope_clause}"
+        );
+        conn.query_row(&sql, [], |r| r.get(0))
+    }
+
+    pub fn list_pending_posts_scoped(
+        &self,
+        limit: usize,
+        scope: Option<&[i64]>,
+    ) -> Result<Vec<PendingPostItem>> {
+        let conn = self.conn.lock().unwrap();
+        let language = db_language(&conn);
+        let scope_clause = category_scope_clause(scope);
+        let sql = format!(
+            "SELECT p.id, p.thread_id, t.title, t.slug, c.name, p.post_number,
+                    p.author_id, u.username, p.body_md, p.created_at
+             FROM posts p
+             JOIN threads t ON t.id = p.thread_id
+             JOIN categories c ON c.id = t.category_id
+             JOIN users u ON u.id = p.author_id
+             WHERE p.pending_approval = 1
+               AND p.deleted_at IS NULL
+               AND t.deleted_at IS NULL{scope_clause}
+             ORDER BY p.created_at DESC
+             LIMIT ?1"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![limit.clamp(1, 200) as i64], |r| {
+            let body_md: String = r.get(8)?;
+            let created_raw: String = r.get(9)?;
+            Ok(PendingPostItem {
+                post_id: r.get(0)?,
+                thread_id: r.get(1)?,
+                thread_title: r.get(2)?,
+                thread_slug: r.get(3)?,
+                category_name: r.get(4)?,
+                is_first_post: r.get::<_, i64>(5)? == 1,
+                author_id: r.get(6)?,
+                author_name: r.get(7)?,
+                snippet: plain_snippet(&body_md, 220),
+                created_ago: format_relative_time(&created_raw, &language),
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub fn approve_pending_post(
+        &self,
+        post_id: i64,
+        actor_id: i64,
+    ) -> Result<Option<(i64, String)>> {
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(i64, String, i64, i64, String)> = conn
+            .query_row(
+                "SELECT p.thread_id, t.slug, p.post_number, p.author_id, t.title
+                 FROM posts p
+                 JOIN threads t ON t.id = p.thread_id
+                 WHERE p.id = ?1
+                   AND p.pending_approval = 1
+                   AND p.deleted_at IS NULL
+                   AND t.deleted_at IS NULL",
+                params![post_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?;
+        let Some((thread_id, slug, post_number, author_id, title)) = row else {
+            return Ok(None);
+        };
+        conn.execute(
+            "UPDATE posts SET pending_approval = 0, is_hidden = 0 WHERE id = ?1",
+            params![post_id],
+        )?;
+        if post_number == 1 {
+            conn.execute(
+                "UPDATE threads SET pending_approval = 0 WHERE id = ?1",
+                params![thread_id],
+            )?;
+        }
+        recompute_thread_and_fts(&conn, thread_id)?;
+        recompute_user_post_counts(&conn, &[author_id])?;
+        record_audit_log(&conn, actor_id, "approve_post", "post", post_id, &title)?;
+        Ok(Some((thread_id, slug)))
+    }
+
+    pub fn reject_pending_post(&self, post_id: i64, actor_id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        let row: Option<(i64, i64, String)> = conn
+            .query_row(
+                "SELECT p.thread_id, p.post_number, t.title
+                 FROM posts p
+                 JOIN threads t ON t.id = p.thread_id
+                 WHERE p.id = ?1
+                   AND p.pending_approval = 1
+                   AND p.deleted_at IS NULL
+                   AND t.deleted_at IS NULL",
+                params![post_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((thread_id, post_number, title)) = row else {
+            return Ok(false);
+        };
+        let mut authors_stmt =
+            conn.prepare("SELECT DISTINCT author_id FROM posts WHERE thread_id = ?1")?;
+        let author_ids: Vec<i64> = authors_stmt
+            .query_map(params![thread_id], |r| r.get(0))?
+            .collect::<Result<Vec<_>>>()?;
+        drop(authors_stmt);
+
+        let now = Utc::now().to_rfc3339();
+        if post_number == 1 {
+            conn.execute(
+                "UPDATE threads SET deleted_at = ?1, deleted_by = ?2, pending_approval = 0 WHERE id = ?3",
+                params![now, actor_id, thread_id],
+            )?;
+            conn.execute(
+                "UPDATE posts SET pending_approval = 0 WHERE id = ?1",
+                params![post_id],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE posts SET deleted_at = ?1, deleted_by = ?2, pending_approval = 0 WHERE id = ?3",
+                params![now, actor_id, post_id],
+            )?;
+        }
+        recompute_thread_and_fts(&conn, thread_id)?;
+        recompute_user_post_counts(&conn, &author_ids)?;
+        record_audit_log(&conn, actor_id, "reject_pending", "post", post_id, &title)?;
+        Ok(true)
+    }
+
+    pub fn clean_spam_user(
+        &self,
+        target_user_id: i64,
+        actor_id: i64,
+        actor_is_admin: bool,
+    ) -> Result<Option<(String, usize, usize)>> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let row: rusqlite::Result<(String, i64, i64)> = tx.query_row(
+            "SELECT username, is_admin, COALESCE(is_moderator, 0) FROM users WHERE id = ?1",
+            params![target_user_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        );
+        let (username, target_is_admin, target_is_mod) = match row {
+            Ok(v) => v,
+            Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if target_is_admin == 1 || (target_is_mod == 1 && !actor_is_admin) {
+            return Ok(None);
+        }
+
+        let now = Utc::now().to_rfc3339();
+        tx.execute(
+            "UPDATE users SET is_banned = 1 WHERE id = ?1",
+            params![target_user_id],
+        )?;
+        tx.execute(
+            "DELETE FROM user_sessions WHERE user_id = ?1",
+            params![target_user_id],
+        )?;
+
+        let mut thread_ids = HashSet::new();
+        let mut t_stmt =
+            tx.prepare("SELECT id FROM threads WHERE author_id = ?1 AND deleted_at IS NULL")?;
+        for id in t_stmt.query_map(params![target_user_id], |r| r.get::<_, i64>(0))? {
+            thread_ids.insert(id?);
+        }
+        drop(t_stmt);
+
+        let mut affected_threads = thread_ids.clone();
+        let mut rt_stmt = tx.prepare(
+            "SELECT DISTINCT thread_id FROM posts WHERE author_id = ?1 AND deleted_at IS NULL",
+        )?;
+        for id in rt_stmt.query_map(params![target_user_id], |r| r.get::<_, i64>(0))? {
+            affected_threads.insert(id?);
+        }
+        drop(rt_stmt);
+
+        let mut affected_authors = vec![target_user_id];
+        for &tid in &thread_ids {
+            let mut a_stmt =
+                tx.prepare("SELECT DISTINCT author_id FROM posts WHERE thread_id = ?1")?;
+            for uid in a_stmt.query_map(params![tid], |r| r.get::<_, i64>(0))? {
+                affected_authors.push(uid?);
+            }
+            drop(a_stmt);
+        }
+
+        let deleted_threads = tx.execute(
+            "UPDATE threads
+             SET deleted_at = ?1, deleted_by = ?2, pending_approval = 0
+             WHERE author_id = ?3 AND deleted_at IS NULL",
+            params![now, actor_id, target_user_id],
+        )?;
+        let deleted_posts = tx.execute(
+            "UPDATE posts
+             SET deleted_at = ?1, deleted_by = ?2, pending_approval = 0
+             WHERE author_id = ?3 AND deleted_at IS NULL",
+            params![now, actor_id, target_user_id],
+        )?;
+        tx.execute(
+            "UPDATE post_reports SET status = 'resolved'
+             WHERE status = 'open'
+               AND post_id IN (SELECT id FROM posts WHERE author_id = ?1)",
+            params![target_user_id],
+        )?;
+
+        for tid in affected_threads {
+            recompute_thread_and_fts(&tx, tid)?;
+        }
+        recompute_user_post_counts(&tx, &affected_authors)?;
+        record_audit_log(
+            &tx,
+            actor_id,
+            "clean_spam",
+            "user",
+            target_user_id,
+            &format!("{username} ({deleted_threads} threads, {deleted_posts} posts)"),
+        )?;
+        tx.commit()?;
+        Ok(Some((username, deleted_threads, deleted_posts)))
+    }
+
     pub fn list_members_filtered(
         &self,
         query: &str,
@@ -1379,18 +1619,18 @@ impl Db {
             |r| r.get(0),
         )?;
         let total_threads: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL",
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND pending_approval = 0",
             [],
             |r| r.get(0),
         )?;
         let new_threads_7d: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND created_at >= ?1",
+            "SELECT COUNT(*) FROM threads WHERE deleted_at IS NULL AND pending_approval = 0 AND created_at >= ?1",
             params![since_7d],
             |r| r.get(0),
         )?;
         let total_posts: i64 = conn.query_row(
             "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
-             WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL",
+             WHERE p.deleted_at IS NULL AND t.deleted_at IS NULL AND p.pending_approval = 0 AND t.pending_approval = 0",
             [],
             |r| r.get(0),
         )?;
@@ -1398,6 +1638,12 @@ impl Db {
             conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
         let open_reports: i64 = conn.query_row(
             "SELECT COUNT(*) FROM post_reports WHERE status = 'open'",
+            [],
+            |r| r.get(0),
+        )?;
+        let pending_approvals: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM posts p JOIN threads t ON t.id = p.thread_id
+             WHERE p.pending_approval = 1 AND p.deleted_at IS NULL AND t.deleted_at IS NULL",
             [],
             |r| r.get(0),
         )?;
@@ -1419,6 +1665,7 @@ impl Db {
             total_posts,
             total_categories,
             open_reports,
+            pending_approvals,
             banned_users,
             active_sessions,
         })

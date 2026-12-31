@@ -47,6 +47,7 @@ impl Db {
                 is_pinned INTEGER NOT NULL DEFAULT 0,
                 is_locked INTEGER NOT NULL DEFAULT 0,
                 is_wiki INTEGER NOT NULL DEFAULT 0,
+                pending_approval INTEGER NOT NULL DEFAULT 0,
                 accepted_post_id INTEGER,
                 created_at TEXT NOT NULL,
                 last_post_at TEXT NOT NULL,
@@ -62,7 +63,8 @@ impl Db {
                 body_html TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 edited_at TEXT,
-                is_hidden INTEGER NOT NULL DEFAULT 0
+                is_hidden INTEGER NOT NULL DEFAULT 0,
+                pending_approval INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS thread_views (
@@ -385,6 +387,7 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         (21, "tag_colors"),
         (22, "case_insensitive_unique_usernames"),
         (23, "thread_accepted_answer"),
+        (24, "spam_protection_approval_queue"),
     ];
     let now = Utc::now().to_rfc3339();
     for &(version, name) in migrations {
@@ -591,6 +594,28 @@ fn apply_versioned_migrations(conn: &Connection) -> Result<()> {
         {
             conn.execute(
                 "ALTER TABLE threads ADD COLUMN accepted_post_id INTEGER",
+                [],
+            )?;
+        }
+        if version == 24 && !already_applied {
+            if !column_exists(conn, "threads", "pending_approval")? {
+                conn.execute(
+                    "ALTER TABLE threads ADD COLUMN pending_approval INTEGER NOT NULL DEFAULT 0",
+                    [],
+                )?;
+            }
+            if !column_exists(conn, "posts", "pending_approval")? {
+                conn.execute(
+                    "ALTER TABLE posts ADD COLUMN pending_approval INTEGER NOT NULL DEFAULT 0",
+                    [],
+                )?;
+            }
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_threads_pending ON threads(pending_approval) WHERE pending_approval = 1",
+                [],
+            )?;
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_posts_pending ON posts(pending_approval) WHERE pending_approval = 1",
                 [],
             )?;
         }

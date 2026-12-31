@@ -663,6 +663,85 @@ pub fn remove_uploaded_avatar(uploads_dir: &std::path::Path, user_id: i64) {
     }
 }
 
+pub fn extract_host(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let rest = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or(trimmed);
+    let authority = rest
+        .split(['/', '?', '#', '\\'])
+        .next()
+        .unwrap_or("")
+        .rsplit('@')
+        .next()
+        .unwrap_or("")
+        .trim();
+    let host = if let Some(v6) = authority.strip_prefix('[') {
+        v6.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    let lower = host
+        .trim_end_matches(['.', ',', ';', ':', ')', ']', '>', '"', '\''])
+        .to_ascii_lowercase();
+    let normalized = lower.strip_prefix("www.").unwrap_or(&lower);
+    if normalized.is_empty() || !normalized.contains('.') {
+        None
+    } else {
+        Some(normalized.to_string())
+    }
+}
+
+/// Returns true if Markdown/plain text contains an external URL or domain link
+/// pointing outside `own_host`. Used to hold first posts from brand-new accounts
+/// in the moderation approval queue.
+pub fn contains_external_link(text: &str, own_host: Option<&str>) -> bool {
+    let own = own_host.and_then(extract_host).unwrap_or_default();
+    let is_external = |candidate: &str| -> bool {
+        let Some(host) = extract_host(candidate) else {
+            return false;
+        };
+        if own.is_empty() {
+            return true;
+        }
+        host != own && !host.ends_with(&format!(".{own}"))
+    };
+
+    let lower = text.to_ascii_lowercase();
+    for needle in ["http://", "https://", "www."] {
+        let mut search = lower.as_str();
+        while let Some(pos) = search.find(needle) {
+            let slice = &search[pos..];
+            let end = slice
+                .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"' | '\''))
+                .unwrap_or(slice.len());
+            if is_external(&slice[..end]) {
+                return true;
+            }
+            search = &slice[needle.len()..];
+        }
+    }
+
+    // Markdown links such as [anchor](spam.example/path) without scheme
+    let mut rest = lower.as_str();
+    while let Some(pos) = rest.find("](") {
+        let after = &rest[pos + 2..];
+        let end = after.find(')').unwrap_or(after.len());
+        let target = after[..end].trim();
+        if !target.starts_with('/')
+            && !target.starts_with('#')
+            && !target.starts_with("mailto:")
+            && is_external(target)
+        {
+            return true;
+        }
+        rest = &after[end..];
+    }
+
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1044,5 +1123,38 @@ mod tests {
         assert_eq!(decoded.width(), 4);
         assert_eq!(decoded.height(), 4);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn external_link_detector_flags_spam_links_and_allows_own_host() {
+        use super::contains_external_link;
+        assert!(contains_external_link(
+            "Check https://luckywinz.dev/bonus now",
+            Some("https://getneotiler.com")
+        ));
+        assert!(contains_external_link(
+            "Visit http://www.bydfi.com/trade",
+            Some("https://getneotiler.com")
+        ));
+        assert!(contains_external_link(
+            "Try www.casino-example.net",
+            Some("getneotiler.com")
+        ));
+        assert!(contains_external_link(
+            "[bonus](evilgetneotiler.com/promo)",
+            Some("https://getneotiler.com")
+        ));
+        assert!(!contains_external_link(
+            "See https://getneotiler.com/blog/macos-dock-window-previews/",
+            Some("https://getneotiler.com")
+        ));
+        assert!(!contains_external_link(
+            "See [guide](/social/threads/test.1/) or #top",
+            Some("https://getneotiler.com")
+        ));
+        assert!(!contains_external_link(
+            "No links here, just macOS 27.3 discussion.",
+            Some("https://getneotiler.com")
+        ));
     }
 }

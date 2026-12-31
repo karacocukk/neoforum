@@ -14,5 +14,19 @@
       {% if turnstile_secret_saved %}<div class="adm-field adm-field-full"><label><input type="checkbox" name="clear_turnstile_secret" value="1" /> {{ ui.admin_turnstile_clear_secret }}</label></div>{% endif %}
       <div class="adm-field adm-field-full"><p class="field-help">{{ ui.admin_turnstile_env_hint }} <code class="adm-code-pill">NEOFORUM_TURNSTILE_SITE_KEY</code> <span aria-hidden="true">·</span> <code class="adm-code-pill">NEOFORUM_TURNSTILE_SECRET_KEY</code></p></div>
     </div>
+    <input type="hidden" name="spam_settings_present" value="1" />
+    <div class="adm-card-head adm-section-divider">
+      <div><h2>{{ ui.admin_antispam_title }}</h2><p>{{ ui.admin_antispam_hint }}</p></div>
+    </div>
+    <div class="adm-form-grid">
+      <div class="adm-field adm-field-full">
+        <label><input type="checkbox" name="link_approval_enabled" value="1" {% if link_approval_enabled %}checked{% endif %} /> {{ ui.admin_antispam_link_approval }}</label>
+        <p class="field-help">{{ ui.admin_antispam_link_approval_hint }}</p>
+      </div>
+      <div class="adm-field adm-field-full">
+        <label><input type="checkbox" name="stopforumspam_enabled" value="1" {% if stopforumspam_enabled %}checked{% endif %} /> {{ ui.admin_antispam_stopforumspam }}</label>
+        <p class="field-help">{{ ui.admin_antispam_stopforumspam_hint }}</p>
+      </div>
+    </div>
     <div class="adm-save-bar"><button type="submit" class="adm-btn adm-btn-primary">{{ ui.save }}</button></div>
   </form>

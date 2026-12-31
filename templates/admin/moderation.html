@@ -5,7 +5,9 @@
 
 {% block content %}
 <div class="adm-stack">
-{% if settings_section == "trash" %}
+{% if settings_section == "queue" %}
+  {% include "admin/settings/moderation/queue.html" %}
+{% else if settings_section == "trash" %}
   {% include "admin/settings/moderation/trash.html" %}
 {% else if settings_section == "audit" %}
   {% if section != "moderation_mod" %}{% include "admin/settings/moderation/audit.html" %}{% endif %}
